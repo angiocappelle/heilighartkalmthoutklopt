@@ -1,0 +1,749 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireAdmin } from "@/features/admin/access";
+import { ensureSchoolSchema } from "@/features/profile/schema";
+import { readLens } from "@/features/preview/lens";
+import type { AccessPerson, AccountRole, FamilyChild, GuardianSlot, Language, MailLink, MailLog, MyAccount, SchoolDesk, SentMail } from "@/features/profile/types";
+import type { Sql } from "@/lib/db";
+import { authMiddleware } from "@/lib/auth/middleware";
+
+const languages = new Set<Language>(["nl", "fr", "en"]);
+
+function text(value: unknown, max: number): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/[<>]/g, "").trim().replace(/\s+/g, " ").slice(0, max);
+}
+
+function emailOf(value: unknown): string {
+  const email = text(value, 120).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Dat e-mailadres is ongeldig.");
+  return email;
+}
+
+function languageOf(value: unknown): Language {
+  return languages.has(value as Language) ? (value as Language) : "nl";
+}
+
+function flag(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function num(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function day(value: string | Date | null): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+const emptySlots = (): [GuardianSlot, GuardianSlot] => [
+  { slot: 1, name: "", email: "" },
+  { slot: 2, name: "", email: "" },
+];
+
+function splitName(name: string): { firstName: string; lastName: string } {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
+}
+
+function photoOf(value: string | null | undefined): string {
+  return value && value.startsWith("data:image/") ? value : "";
+}
+
+type Prefs = { phone: string; language: Language; notifyMail: boolean; notifyPlanner: boolean; notifyGrades: boolean };
+
+function prefsFrom(row: { phone?: string; language?: string; notify_mail?: boolean; notify_planner?: boolean; notify_grades?: boolean } | undefined, fallback: Prefs): Prefs {
+  if (!row) return fallback;
+  return {
+    phone: row.phone ?? fallback.phone,
+    language: languageOf(row.language ?? fallback.language),
+    notifyMail: row.notify_mail ?? fallback.notifyMail,
+    notifyPlanner: row.notify_planner ?? fallback.notifyPlanner,
+    notifyGrades: row.notify_grades ?? fallback.notifyGrades,
+  };
+}
+
+async function assignmentLines(sql: Sql, teacherId: string): Promise<string[]> {
+  const rows = await sql<{ subject: string; class_name: string | null }>`
+    select s.name as subject, c.name as class_name
+    from teacher_subjects ts
+    join subjects s on s.id = ts.subject_id
+    left join teacher_subject_classes tsc on tsc.teacher_subject_id = ts.id
+    left join school_classes c on c.id = tsc.class_id and coalesce(c.closed_on, '') = ''
+    where ts.teacher_id = ${teacherId}
+    order by s.name, c.name
+  `;
+  const grouped = new Map<string, string[]>();
+  for (const row of rows) {
+    const classes = grouped.get(row.subject) ?? [];
+    if (row.class_name && !classes.includes(row.class_name)) classes.push(row.class_name);
+    grouped.set(row.subject, classes);
+  }
+  return [...grouped.entries()].map(([subject, classes]) => (classes.length > 0 ? `${subject} · ${classes.join(", ")}` : subject));
+}
+
+type Sink = { userId: string | null; studentId: string | null; teacherId: string | null };
+
+async function sinkFor(sql: Sql, actorId: string): Promise<Sink> {
+  const lens = await readLens(sql, actorId);
+  if (lens?.kind === "student") {
+    const rows = await sql<{ user_id: string | null }>`select user_id from students where id = ${lens.personId} limit 1`;
+    return { userId: rows[0]?.user_id ?? null, studentId: lens.personId, teacherId: null };
+  }
+  if (lens?.kind === "teacher") {
+    const rows = await sql<{ user_id: string | null }>`select user_id from teachers where id = ${lens.personId} limit 1`;
+    return { userId: rows[0]?.user_id ?? null, studentId: null, teacherId: lens.personId };
+  }
+  const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${actorId} and role = 'admin' limit 1`;
+  if (admin[0]) return { userId: actorId, studentId: null, teacherId: null };
+  const students = await sql<{ id: string }>`select id from students where user_id = ${actorId} limit 1`;
+  const teachers = await sql<{ id: string }>`select id from teachers where user_id = ${actorId} limit 1`;
+  return { userId: actorId, studentId: students[0]?.id ?? null, teacherId: teachers[0]?.id ?? null };
+}
+
+async function linkIdentity(sql: Sql, userId: string, email: string) {
+  const address = email.toLowerCase();
+  if (!address) return;
+  await sql`
+    update students set user_id = ${userId}
+    where lower(email) = ${address} and (user_id is null or user_id = ${userId})
+  `;
+  await sql`
+    update teachers set user_id = ${userId}
+    where lower(email) = ${address} and (user_id is null or user_id = ${userId})
+  `;
+  await sql`
+    update guardians set user_id = ${userId}
+    where lower(email) = ${address} and (user_id is null or user_id = ${userId})
+  `;
+}
+
+async function readAccount(sql: Sql, userId: string): Promise<MyAccount> {
+  const users = await sql<{ name: string; email: string }>`select name, email from "user" where id = ${userId} limit 1`;
+  const user = users[0];
+  if (!user) throw new Error("Account niet gevonden.");
+  await linkIdentity(sql, userId, user.email);
+  const admins = await sql<{ user_id: string }>`select user_id from staff_roles where role = 'admin' limit 1`;
+  if (admins.length === 0) {
+    await sql`insert into staff_roles (user_id, role) values (${userId}, 'admin') on conflict (user_id) do nothing`;
+  }
+  await sql`
+    insert into mailbox (user_id, message_id, folder, owner_kind, owner_id)
+    select g.user_id, r.message_id, 'inbox', 'parent', g.id
+    from guardians g
+    join message_recipients r on r.person_id = g.id and r.kind = 'parent'
+    where g.user_id = ${userId}
+    on conflict (owner_kind, owner_id, message_id, folder) do nothing
+  `;
+
+  const settings = await sql<{ phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean }>`
+    select phone, language, notify_mail, notify_planner, notify_grades from user_settings where user_id = ${userId}
+  `;
+  const setting = settings[0];
+  const passwords = await sql<{ id: string }>`
+    select id from "account" where "userId" = ${userId} and "providerId" = 'credential' and password is not null limit 1
+  `;
+  const admin = await sql<{ role: string }>`select role from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
+  const teacherRows = await sql<{ id: string; first_name: string; last_name: string; code: string; photo: string; phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean }>`
+    select id, first_name, last_name, code, photo, phone, language, notify_mail, notify_planner, notify_grades
+    from teachers where user_id = ${userId} limit 1
+  `;
+  const teacher = teacherRows[0] ?? null;
+  const studentRows = await sql<{ id: string; first_name: string; last_name: string; class_name: string | null; photo: string; phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean; student_number: string }>`
+    select s.id, s.first_name, s.last_name, c.name as class_name, s.photo, s.phone, s.language, s.notify_mail, s.notify_planner, s.notify_grades, s.student_number
+    from students s
+    left join school_classes c on c.id = s.class_id
+    where s.user_id = ${userId}
+    limit 1
+  `;
+  const student = studentRows[0] ?? null;
+  const slots = emptySlots();
+  if (student) {
+    const rows = await sql<{ slot: number; name: string; email: string }>`
+      select slot, name, email from guardians where student_id = ${student.id} order by slot
+    `;
+    for (const row of rows) {
+      if (row.slot === 1 || row.slot === 2) slots[row.slot - 1] = { slot: row.slot, name: row.name, email: row.email };
+    }
+  }
+
+  const role: AccountRole = admin[0] ? "admin" : teacher ? "teacher" : student ? "student" : "member";
+  const children = await readChildren(sql, userId);
+  const resolved: AccountRole = role === "member" && children.length > 0 ? "parent" : role;
+  const fallback = prefsFrom(setting, { phone: "", language: "nl", notifyMail: true, notifyPlanner: true, notifyGrades: true });
+  let prefs = fallback;
+  if (!setting && resolved === "student" && student) prefs = prefsFrom(student, fallback);
+  if (!setting && resolved === "teacher" && teacher) prefs = prefsFrom(teacher, fallback);
+  if (!setting && (resolved === "student" || resolved === "teacher")) {
+    await sql`
+      insert into user_settings (user_id, phone, language, notify_mail, notify_planner, notify_grades)
+      values (${userId}, ${prefs.phone}, ${prefs.language}, ${prefs.notifyMail}, ${prefs.notifyPlanner}, ${prefs.notifyGrades})
+      on conflict (user_id) do nothing
+    `;
+  }
+  const named = splitName(user.name);
+  const firstName = student?.first_name ?? (resolved === "teacher" ? teacher?.first_name : named.firstName) ?? "";
+  const lastName = student?.last_name ?? (resolved === "teacher" ? teacher?.last_name : named.lastName) ?? "";
+  const photo = photoOf(student?.photo || (resolved === "teacher" ? teacher?.photo : ""));
+  const assignments = teacher && resolved === "teacher" ? await assignmentLines(sql, teacher.id) : [];
+
+  const account: MyAccount = {
+    role: resolved,
+    name: student ? `${student.first_name} ${student.last_name}` : resolved === "teacher" && teacher ? `${teacher.first_name} ${teacher.last_name}` : user.name,
+    firstName,
+    lastName,
+    email: user.email,
+    phone: prefs.phone,
+    photo,
+    className: student?.class_name ?? null,
+    studentNumber: student?.student_number ?? "",
+    code: resolved === "teacher" ? teacher?.code ?? "" : "",
+    assignments,
+    personId: null,
+    personKind: null,
+    language: prefs.language,
+    notifyMail: prefs.notifyMail,
+    notifyPlanner: prefs.notifyPlanner,
+    notifyGrades: prefs.notifyGrades,
+    hasPassword: Boolean(passwords[0]),
+    student: student ? { id: student.id, name: `${student.first_name} ${student.last_name}`, className: student.class_name, photo: photoOf(student.photo) } : null,
+    guardians: slots,
+    children,
+    viewing: null,
+  };
+  const lens = await readLens(sql, userId);
+  if (lens?.kind === "student") {
+    const rows = await sql<{ id: string; first_name: string; last_name: string; email: string; class_name: string | null; photo: string; phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean; student_number: string; user_id: string | null }>`
+      select s.id, s.first_name, s.last_name, s.email, c.name as class_name, s.photo, s.phone, s.language, s.notify_mail, s.notify_planner, s.notify_grades, s.student_number, s.user_id
+      from students s left join school_classes c on c.id = s.class_id
+      where s.id = ${lens.personId} limit 1
+    `;
+    const person = rows[0];
+    if (person) {
+      const guardianRows = await sql<{ slot: number; name: string; email: string }>`
+        select slot, name, email from guardians where student_id = ${person.id} order by slot
+      `;
+      const next = emptySlots();
+      for (const row of guardianRows) {
+        if (row.slot === 1 || row.slot === 2) next[row.slot - 1] = { slot: row.slot, name: row.name, email: row.email };
+      }
+      const linked = person.user_id
+        ? await sql<{ phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean }>`
+            select phone, language, notify_mail, notify_planner, notify_grades from user_settings where user_id = ${person.user_id}
+          `
+        : [];
+      const viewPrefs = prefsFrom(linked[0] ?? person, prefsFrom(person, fallback));
+      const viewPhoto = photoOf(person.photo);
+      return {
+        ...account,
+        role: "student",
+        name: `${person.first_name} ${person.last_name}`,
+        firstName: person.first_name,
+        lastName: person.last_name,
+        email: person.email || "geen schoolmail",
+        phone: viewPrefs.phone,
+        photo: viewPhoto,
+        className: person.class_name,
+        studentNumber: person.student_number,
+        code: "",
+        assignments: [],
+        personId: person.id,
+        personKind: "student",
+        language: viewPrefs.language,
+        notifyMail: viewPrefs.notifyMail,
+        notifyPlanner: viewPrefs.notifyPlanner,
+        notifyGrades: viewPrefs.notifyGrades,
+        student: { id: person.id, name: `${person.first_name} ${person.last_name}`, className: person.class_name, photo: viewPhoto },
+        guardians: next,
+        children: [],
+        viewing: { kind: "student", name: `${person.first_name} ${person.last_name}` },
+      };
+    }
+  }
+  if (lens?.kind === "teacher") {
+    const rows = await sql<{ id: string; first_name: string; last_name: string; email: string; code: string; photo: string; phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean; user_id: string | null }>`
+      select id, first_name, last_name, email, code, photo, phone, language, notify_mail, notify_planner, notify_grades, user_id
+      from teachers where id = ${lens.personId} limit 1
+    `;
+    const person = rows[0];
+    if (person) {
+      const linked = person.user_id
+        ? await sql<{ phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean }>`
+            select phone, language, notify_mail, notify_planner, notify_grades from user_settings where user_id = ${person.user_id}
+          `
+        : [];
+      const viewPrefs = prefsFrom(linked[0] ?? person, prefsFrom(person, fallback));
+      return {
+        ...account,
+        role: "teacher",
+        name: `${person.first_name} ${person.last_name}`,
+        firstName: person.first_name,
+        lastName: person.last_name,
+        email: person.email || "geen schoolmail",
+        phone: viewPrefs.phone,
+        photo: photoOf(person.photo),
+        className: null,
+        studentNumber: "",
+        code: person.code,
+        assignments: await assignmentLines(sql, person.id),
+        personId: person.id,
+        personKind: "teacher",
+        language: viewPrefs.language,
+        notifyMail: viewPrefs.notifyMail,
+        notifyPlanner: viewPrefs.notifyPlanner,
+        notifyGrades: viewPrefs.notifyGrades,
+        student: null,
+        children: [],
+        viewing: { kind: "teacher", name: `${person.first_name} ${person.last_name}` },
+      };
+    }
+  }
+  return account;
+}
+
+async function readChildren(sql: Sql, userId: string): Promise<FamilyChild[]> {
+  const kids = await sql<{ id: string; first_name: string; last_name: string; class_name: string | null; class_id: string | null }>`
+    select distinct s.id, s.first_name, s.last_name, c.name as class_name, s.class_id
+    from guardians g
+    join students s on s.id = g.student_id
+    left join school_classes c on c.id = s.class_id
+    where g.user_id = ${userId}
+    order by s.last_name, s.first_name
+  `;
+  if (kids.length === 0) return [];
+  const planner = await sql<{ id: string; class_id: string; title: string; body: string; due_on: string | Date | null }>`
+    select p.id, p.class_id, p.title, p.body, p.due_on
+    from planner_items p
+    join students s on s.class_id = p.class_id
+    join guardians g on g.student_id = s.id
+    where g.user_id = ${userId}
+    order by p.due_on nulls last, p.created_at desc
+  `;
+  const marks = await sql<{ id: string; student_id: string; subject: string; score: number | string; max_score: number | string; note: string; graded_on: string | Date }>`
+    select e.id, e.student_id, sub.name as subject, e.score, a.max_score, e.comment as note, a.assessed_on as graded_on
+    from score_entries e
+    join assessments a on a.id = e.assessment_id
+    join subjects sub on sub.id = a.subject_id
+    join guardians g on g.student_id = e.student_id
+    where g.user_id = ${userId} and e.score is not null
+      and (a.visible_on is null or a.visible_on <= current_date)
+      and not exists (select 1 from school_flags f where f.id = 'school' and f.hide_scores)
+  `;
+  return kids.map((kid) => ({
+    id: kid.id,
+    name: `${kid.first_name} ${kid.last_name}`,
+    className: kid.class_name,
+    planner: planner
+      .filter((item) => item.class_id === kid.class_id)
+      .slice(0, 20)
+      .map((item) => ({ id: item.id, title: item.title, body: item.body, dueOn: day(item.due_on) })),
+    grades: marks
+      .filter((item) => item.student_id === kid.id)
+      .slice(0, 30)
+      .map((item) => ({
+        id: item.id,
+        subject: item.subject,
+        score: num(item.score),
+        maxScore: num(item.max_score),
+        note: item.note,
+        gradedOn: day(item.graded_on) ?? "",
+      })),
+  }));
+}
+
+export const getMyAccount = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<MyAccount> => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    return readAccount(await getSql(), context.userId);
+  });
+
+export const saveStudentPhoto = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((content: string) => {
+    if (typeof content !== "string" || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(content) || content.length > 180_000) {
+      throw new Error("Kies een kleinere foto.");
+    }
+    return content;
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const lens = await readLens(sql, context.userId);
+    const { recordAudit } = await import("@/features/audit/log");
+    if (lens?.kind === "student") {
+      const who = await sql<{ first_name: string; last_name: string }>`select first_name, last_name from students where id = ${lens.personId} limit 1`;
+      await sql`update students set photo = ${data} where id = ${lens.personId}`;
+      await recordAudit(sql, { actorId: context.userId, area: "profiel", action: "foto", target: who[0] ? `${who[0].first_name} ${who[0].last_name}` : "leerling", detail: "foto gewijzigd" });
+      return;
+    }
+    if (lens?.kind === "teacher") {
+      const who = await sql<{ first_name: string; last_name: string }>`select first_name, last_name from teachers where id = ${lens.personId} limit 1`;
+      await sql`update teachers set photo = ${data} where id = ${lens.personId}`;
+      await recordAudit(sql, { actorId: context.userId, area: "profiel", action: "foto", target: who[0] ? `${who[0].first_name} ${who[0].last_name}` : "leerkracht", detail: "foto gewijzigd" });
+      return;
+    }
+    const ownStudent = await sql<{ id: string }>`select id from students where user_id = ${context.userId} limit 1`;
+    if (ownStudent[0]) {
+      await sql`update students set photo = ${data} where id = ${ownStudent[0].id}`;
+      return;
+    }
+    const ownTeacher = await sql<{ id: string }>`select id from teachers where user_id = ${context.userId} limit 1`;
+    if (!ownTeacher[0]) throw new Error("Enkel een leerling of leerkracht zet hier een foto.");
+    await sql`update teachers set photo = ${data} where id = ${ownTeacher[0].id}`;
+  });
+
+export const saveSettings = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { phone: string; language: Language; notifyMail: boolean; notifyPlanner: boolean; notifyGrades: boolean }) => {
+    const phone = text(input.phone, 30);
+    if (phone && !/^[0-9+().\s-]{6,30}$/.test(phone)) throw new Error("Telefoonnummer is ongeldig.");
+    return {
+      phone,
+      language: languageOf(input.language),
+      notifyMail: flag(input.notifyMail, true),
+      notifyPlanner: flag(input.notifyPlanner, true),
+      notifyGrades: flag(input.notifyGrades, true),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const sink = await sinkFor(sql, context.userId);
+    if (sink.userId) {
+      await sql`
+        insert into user_settings (user_id, phone, language, notify_mail, notify_planner, notify_grades)
+        values (${sink.userId}, ${data.phone}, ${data.language}, ${data.notifyMail}, ${data.notifyPlanner}, ${data.notifyGrades})
+        on conflict (user_id) do update set
+          phone = excluded.phone,
+          language = excluded.language,
+          notify_mail = excluded.notify_mail,
+          notify_planner = excluded.notify_planner,
+          notify_grades = excluded.notify_grades,
+          updated_at = now()
+      `;
+    }
+    if (sink.studentId) {
+      await sql`
+        update students set phone = ${data.phone}, language = ${data.language},
+          notify_mail = ${data.notifyMail}, notify_planner = ${data.notifyPlanner}, notify_grades = ${data.notifyGrades}
+        where id = ${sink.studentId}
+      `;
+    }
+    if (sink.teacherId) {
+      await sql`
+        update teachers set phone = ${data.phone}, language = ${data.language},
+          notify_mail = ${data.notifyMail}, notify_planner = ${data.notifyPlanner}, notify_grades = ${data.notifyGrades}
+        where id = ${sink.teacherId}
+      `;
+    }
+  });
+
+export const saveProfile = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { firstName: string; lastName: string; phone: string }) => {
+    const firstName = text(input.firstName, 80);
+    const lastName = text(input.lastName, 80);
+    const phone = text(input.phone, 30);
+    if (firstName.length < 2) throw new Error("De naam is te kort.");
+    if (phone && !/^[0-9+().\s-]{6,30}$/.test(phone)) throw new Error("Telefoonnummer is ongeldig.");
+    return { firstName, lastName, phone };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const sink = await sinkFor(sql, context.userId);
+    if ((sink.studentId || sink.teacherId) && data.lastName.length < 2) throw new Error("Vul ook de achternaam in.");
+    const full = `${data.firstName} ${data.lastName}`.trim();
+    if (sink.studentId) {
+      await sql`update students set first_name = ${data.firstName}, last_name = ${data.lastName}, phone = ${data.phone} where id = ${sink.studentId}`;
+    }
+    if (sink.teacherId) {
+      await sql`update teachers set first_name = ${data.firstName}, last_name = ${data.lastName}, phone = ${data.phone} where id = ${sink.teacherId}`;
+    }
+    if (sink.userId) {
+      await sql`update "user" set name = ${full}, "updatedAt" = now() where id = ${sink.userId}`;
+      await sql`
+        insert into user_settings (user_id, phone)
+        values (${sink.userId}, ${data.phone})
+        on conflict (user_id) do update set phone = excluded.phone, updated_at = now()
+      `;
+    }
+  });
+
+export const saveGuardians = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { guardians: { slot: number; name: string; email: string }[] }) => {
+    const rows = [1, 2].map((slot) => {
+      const row = input.guardians?.find((item) => item.slot === slot);
+      const name = text(row?.name, 80);
+      const email = emailOf(row?.email);
+      if (name.length < 2) throw new Error(`Naam van ouder ${slot} ontbreekt.`);
+      return { slot: slot as 1 | 2, name, email };
+    });
+    if (rows[0].email === rows[1].email) throw new Error("De twee ouderadressen moeten verschillen.");
+    return rows;
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    if (await readLens(sql, context.userId)) throw new Error("Je bekijkt een voorbeeld. De ouderaccounts van deze leerling wijzig je niet van hier.");
+    const users = await sql<{ email: string }>`select email from "user" where id = ${context.userId} limit 1`;
+    const mine = users[0]?.email?.toLowerCase() ?? "";
+    await linkIdentity(sql, context.userId, mine);
+    const students = await sql<{ id: string; email: string }>`select id, email from students where user_id = ${context.userId} limit 1`;
+    const student = students[0];
+    if (!student) throw new Error("Alleen de leerling zelf vult de ouderaccounts in.");
+    if (data.some((row) => row.email === mine || row.email === student.email.toLowerCase())) {
+      throw new Error("Een ouderadres mag niet het adres van de leerling zijn.");
+    }
+    for (const row of data) {
+      const id = crypto.randomUUID();
+      await sql`
+        insert into guardians (id, student_id, slot, name, email)
+        values (${id}, ${student.id}, ${row.slot}, ${row.name}, ${row.email})
+        on conflict (student_id, slot) do update set
+          name = excluded.name,
+          email = excluded.email,
+          user_id = case when lower(guardians.email) = lower(excluded.email) then guardians.user_id else null end
+      `;
+    }
+    await sql`
+      update guardians g set user_id = u.id
+      from "user" u
+      where g.student_id = ${student.id} and lower(u.email) = lower(g.email)
+    `;
+  });
+
+export const getSchoolDesk = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<SchoolDesk> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const classes = await sql<{ id: string; name: string }>`select id, name from school_classes where closed_on = '' order by name`;
+    const students = await sql<{ id: string; first_name: string; last_name: string; class_name: string | null }>`
+      select s.id, s.first_name, s.last_name, c.name as class_name
+      from students s
+      left join school_classes c on c.id = s.class_id
+      where coalesce(c.closed_on, '') = ''
+      order by s.last_name, s.first_name
+    `;
+    const planner = await sql<{ id: string; class_name: string; title: string; due_on: string | Date | null }>`
+      select p.id, c.name as class_name, p.title, p.due_on
+      from planner_items p
+      join school_classes c on c.id = p.class_id and c.closed_on = ''
+      order by p.created_at desc
+      limit 20
+    `;
+    const marks = await sql<{ id: string; first_name: string; last_name: string; subject: string; score: number | string; max_score: number | string }>`
+      select e.id, s.first_name, s.last_name, sub.name as subject, e.score, a.max_score
+      from score_entries e
+      join assessments a on a.id = e.assessment_id
+      join students s on s.id = e.student_id
+      join subjects sub on sub.id = a.subject_id
+      where e.score is not null
+      order by a.assessed_on desc
+      limit 20
+    `;
+    return {
+      classes,
+      students: students.map((row) => ({ id: row.id, name: `${row.first_name} ${row.last_name}`, className: row.class_name })),
+      planner: planner.map((row) => ({ id: row.id, className: row.class_name, title: row.title, dueOn: day(row.due_on) })),
+      grades: marks.map((row) => ({
+        id: row.id,
+        studentName: `${row.first_name} ${row.last_name}`,
+        subject: row.subject,
+        score: num(row.score),
+        maxScore: num(row.max_score),
+      })),
+    };
+  });
+
+export const savePlannerItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { classId: string; title: string; body: string; dueOn: string }) => {
+    const title = text(input.title, 120);
+    if (!input.classId || title.length < 2) throw new Error("Klas en titel zijn verplicht.");
+    const dueOn = /^\d{4}-\d{2}-\d{2}$/.test(input.dueOn ?? "") ? input.dueOn : "";
+    return { classId: input.classId, title, body: text(input.body, 2000), dueOn };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const found = await sql<{ id: string }>`select id from school_classes where id = ${data.classId}`;
+    if (!found[0]) throw new Error("Die klas bestaat niet.");
+    const id = crypto.randomUUID();
+    await sql`
+      insert into planner_items (id, class_id, title, body, due_on, created_by)
+      values (${id}, ${data.classId}, ${data.title}, ${data.body}, ${data.dueOn || null}, ${context.userId})
+    `;
+  });
+
+export const saveGrade = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { studentId: string; subject: string; score: number; maxScore: number; note: string }) => {
+    const subject = text(input.subject, 80);
+    const score = num(input.score);
+    const maxScore = num(input.maxScore);
+    if (!input.studentId || subject.length < 1) throw new Error("Leerling en vak zijn verplicht.");
+    if (maxScore <= 0 || maxScore > 100 || score < 0 || score > maxScore) throw new Error("Die punten kloppen niet.");
+    return { studentId: input.studentId, subject, score, maxScore, note: text(input.note, 300) };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const found = await sql<{ id: string; class_id: string | null; first_name: string; last_name: string }>`
+      select id, class_id, first_name, last_name from students where id = ${data.studentId}
+    `;
+    const student = found[0];
+    if (!student) throw new Error("Die leerling bestaat niet.");
+    if (!student.class_id) throw new Error("Deze leerling zit nog niet in een klas.");
+    const known = await sql<{ id: string }>`select id from subjects where lower(name) = lower(${data.subject}) limit 1`;
+    let subjectId = known[0]?.id ?? "";
+    if (!subjectId) {
+      subjectId = crypto.randomUUID();
+      await sql`insert into subjects (id, name) values (${subjectId}, ${data.subject})`;
+    }
+    const periods = await sql<{ id: string }>`
+      select id from evaluation_periods
+      where starts_on <= current_date and ends_on >= current_date
+      order by starts_on desc limit 1
+    `;
+    const periodId = periods[0]?.id ?? (await sql<{ id: string }>`select id from evaluation_periods order by starts_on desc limit 1`)[0]?.id ?? "";
+    if (!periodId) throw new Error("Er is nog geen evaluatieperiode. Maak die eerst onder Punten.");
+    const assessmentId = crypto.randomUUID();
+    await sql`
+      insert into assessments (id, class_id, subject_id, period_id, title, kind, max_score, weight, assessed_on)
+      values (${assessmentId}, ${student.class_id}, ${subjectId}, ${periodId}, ${data.subject}, 'task', ${data.maxScore}, 1, current_date)
+    `;
+    await sql`
+      insert into score_entries (id, assessment_id, student_id, score, comment)
+      values (${crypto.randomUUID()}, ${assessmentId}, ${student.id}, ${data.score}, ${data.note})
+    `;
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, {
+      actorId: context.userId,
+      area: "punten",
+      action: "punt",
+      target: `${student.first_name} ${student.last_name}`,
+      detail: `${data.subject}: leeg → ${data.score}/${data.maxScore}`,
+    });
+  });
+
+function personKind(value: unknown): AccessPerson["kind"] {
+  if (value === "student" || value === "teacher" || value === "parent") return value;
+  throw new Error("Kies een leerling, leerkracht of ouder.");
+}
+
+function personId(value: unknown): string {
+  const id = text(value, 80);
+  if (!/^[\w.-]+$/.test(id)) throw new Error("Die persoon bestaat niet.");
+  return id;
+}
+
+export const noteOwnPassword = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, { actorId: context.userId, area: "wachtwoord", action: "gewijzigd", target: "eigen account", detail: "zelf gekozen" });
+  });
+
+export const listAccessPeople = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<AccessPerson[]> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const { listPeople } = await import("./password-server");
+    return listPeople(sql);
+  });
+
+export const listPasswordMails = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<MailLog[]> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const { listMails } = await import("./password-server");
+    return listMails(sql);
+  });
+
+export const wipePassword = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { kind: AccessPerson["kind"]; id: string }) => ({ kind: personKind(input?.kind), id: personId(input?.id) }))
+  .handler(async ({ context, data }): Promise<SentMail> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const { wipeAndMail } = await import("./password-server");
+    return wipeAndMail(sql, context.userId, data.kind, data.id);
+  });
+
+export const getMailLink = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<MailLink> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const { readMailLink } = await import("./password-server");
+    return readMailLink(sql);
+  });
+
+export const saveMailLink = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { host: string; port: number; username: string; password: string; from: string }) => {
+    const host = text(input.host, 200).replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    const port = Math.round(num(input.port)) || 587;
+    const username = text(input.username, 120);
+    const password = typeof input.password === "string" ? input.password.slice(0, 200) : "";
+    const from = text(input.from, 120);
+    if (host && !/^[a-z0-9.-]+$/i.test(host)) throw new Error("Dat mailadres van de server klopt niet.");
+    if (port < 1 || port > 65535) throw new Error("Die poort klopt niet.");
+    if (from && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) throw new Error("Het afzenderadres is ongeldig.");
+    return { host, port, username, password, from };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const { writeMailLink } = await import("./password-server");
+    await writeMailLink(sql, data);
+  });
+
+export const askPasswordMail = createServerFn({ method: "POST" })
+  .validator((email: string) => {
+    const address = text(email, 120).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return "";
+    return address;
+  })
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    if (!data) return { ok: true as const };
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const { requestByEmail } = await import("./password-server");
+    await requestByEmail(await getSql(), data);
+    return { ok: true as const };
+  });
+
+export const setPasswordFromMail = createServerFn({ method: "POST" })
+  .validator((input: { token: string; password: string }) => {
+    const token = typeof input.token === "string" ? input.token.trim().slice(0, 200) : "";
+    const password = typeof input.password === "string" ? input.password : "";
+    if (!token) throw new Error("Deze knop is ongeldig.");
+    return { token, password };
+  })
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const { resetWithToken } = await import("./password-server");
+    return resetWithToken(await getSql(), data.token, data.password);
+  });

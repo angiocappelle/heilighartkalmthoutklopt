@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/planner",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Planner — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 308,
+      "bodyTextHash": "c3c4d8712df31057b03397f265cf11cc5f2d8cff0e2d956dff97a34d9c175b6a",
+      "bodyTextPrefix": "A Aanmelden Start Menu Planner Meld je aan om het rooster, de ta",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/planner-dev.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Planner — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 308,
+      "bodyTextHash": "c3c4d8712df31057b03397f265cf11cc5f2d8cff0e2d956dff97a34d9c175b6a",
+      "bodyTextPrefix": "A Aanmelden Start Menu Planner Meld je aan om het rooster, de ta",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/planner-dev-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/planner-dev.json"
+}

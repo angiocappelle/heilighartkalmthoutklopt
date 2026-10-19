@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1623,
+      "bodyTextHash": "3a4ce16a86b7a1b00177d7322d207057c1b48eee095d0fa07c01c4d8f4e4c3c4",
+      "bodyTextPrefix": "AC Angio Cappelle Start Ga naar Vakken Links Afwezigheden Berich",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/start-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1623,
+      "bodyTextHash": "8e932a3b74a615e435c07db272cedfc4c7e6112c8ea5431431fb2fa4dcb0f29f",
+      "bodyTextPrefix": "AC Angio Cappelle 335 Start Ga naar Vakken Links Afwezigheden Be",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/start-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/start-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

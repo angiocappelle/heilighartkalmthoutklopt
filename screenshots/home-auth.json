@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1607,
+      "bodyTextHash": "5ab48fb9cb36c9994985201b66c0b392bc14dbfb6ea019056ce8efcc7aa8eb7b",
+      "bodyTextPrefix": "… Start Ga naar Vakken Links Afwezigheden Berichten 2 Planner 33",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/home-auth.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1607,
+      "bodyTextHash": "250fc79d07785867b33f20b5be5f613a15c8212a0cc1af3d26cf205f832ae5d6",
+      "bodyTextPrefix": "… 335 Start Ga naar Vakken Links Afwezigheden Berichten 2 Planne",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/home-auth-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/home-auth.json"
+}

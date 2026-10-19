@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1633,
+      "bodyTextHash": "ae4963963db11bbb7afcd8e10db15e1c9d23ac99b254d67dfc7043f58747a395",
+      "bodyTextPrefix": "A Aanmelden Start Menu Mededelingen MYRO Beste ouders Klik hier ",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/nav-links-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1633,
+      "bodyTextHash": "ae4963963db11bbb7afcd8e10db15e1c9d23ac99b254d67dfc7043f58747a395",
+      "bodyTextPrefix": "A Aanmelden Start Menu Mededelingen MYRO Beste ouders Klik hier ",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/nav-links-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/nav-links-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

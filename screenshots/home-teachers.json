@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1617,
+      "bodyTextHash": "7c557308208c62bf8bbdc6842439255733fd46369ad87f9393780b0b0efa2ff3",
+      "bodyTextPrefix": "A Aanmelden Start Ga naar Vakken Links Afwezigheden Berichten 2 ",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/home-teachers.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1617,
+      "bodyTextHash": "9163b711a11351436c80f01fb58d07d8a387b311b33d8529c3be869aca03db0e",
+      "bodyTextPrefix": "A Aanmelden 335 Start Ga naar Vakken Links Afwezigheden Berichte",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/home-teachers-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/home-teachers.json"
+}

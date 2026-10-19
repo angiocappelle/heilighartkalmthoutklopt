@@ -1,0 +1,1 @@
+import{i as e}from"./preload-helper-qRiKlokO.js";import{t}from"./index-B0MbWUU4.js";import{n}from"./page-BdfriEuO.js";var r=e(),i=function(){let{courseId:e}=t.useParams();return(0,r.jsx)(n,{courseId:e})};export{i as component};

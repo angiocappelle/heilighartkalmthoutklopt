@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/vakken",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Vakken — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 283,
+      "bodyTextHash": "2cc6a436428ba276f01106bf6950a3ab1d842ac1934782bd80de3d1c0a218b73",
+      "bodyTextPrefix": "A Aanmelden Start Menu Vakken Meld je aan om je vakken te openen",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/vakken-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Vakken — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 283,
+      "bodyTextHash": "2cc6a436428ba276f01106bf6950a3ab1d842ac1934782bd80de3d1c0a218b73",
+      "bodyTextPrefix": "A Aanmelden Start Menu Vakken Meld je aan om je vakken te openen",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/vakken-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/vakken-preview.json"
+}

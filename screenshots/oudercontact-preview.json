@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/oudercontact",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Oudercontact — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 12,
+      "bodyTextHash": "084f90d06beb5f9f4ca238fef3dd26f5f7fb7d82f379167e85c64e6e93df829e",
+      "bodyTextPrefix": "… Start Menu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/oudercontact-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Oudercontact — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 12,
+      "bodyTextHash": "084f90d06beb5f9f4ca238fef3dd26f5f7fb7d82f379167e85c64e6e93df829e",
+      "bodyTextPrefix": "… Start Menu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/oudercontact-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/oudercontact-preview.json"
+}

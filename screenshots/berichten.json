@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/berichten",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Berichten — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 383,
+      "bodyTextHash": "37c3c4e40309cdac49a60776391523bc5aa8f1caa72c1c6cd86c236897def0fc",
+      "bodyTextPrefix": "A Aanmelden Start Ga naar Vakken Links Afwezigheden Berichten Pl",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/berichten.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Berichten — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 383,
+      "bodyTextHash": "37c3c4e40309cdac49a60776391523bc5aa8f1caa72c1c6cd86c236897def0fc",
+      "bodyTextPrefix": "A Aanmelden Start Ga naar Vakken Links Afwezigheden Berichten Pl",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/berichten-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/berichten.json"
+}

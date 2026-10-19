@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/planner",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Planner — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 94,
+      "bodyTextHash": "a2626e3b997d58c24c9190b86a0eccda8fadb1b2a5d34211cddb6bad389cbede",
+      "bodyTextPrefix": "… Start Ga naar Vakken Links Afwezigheden Berichten Planner Oude",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/planner.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Planner — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 390,
+      "bodyTextHash": "7a1d12dd23b69ad1f51b4c2489d3896f09468d1da8c5e5c9f8115fede484a742",
+      "bodyTextPrefix": "A Aanmelden Start Ga naar Vakken Links Afwezigheden Berichten Pl",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/planner-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/planner.json"
+}

@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8081/profiel",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Profiel — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 178,
+      "bodyTextHash": "cdd65340422d07744a144ed0fd5f7fc20afa786c37d43c4de4aaeaa5eeff9e4d",
+      "bodyTextPrefix": "A Aanmelden Start Ga naar Vakken Links Afwezigheden Berichten 2 ",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/profiel-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Profiel — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 178,
+      "bodyTextHash": "bff48d012b75e8b78891f012d6adecd67bd3706872921729262cd4d31b34db10",
+      "bodyTextPrefix": "A Aanmelden 335 Start Ga naar Vakken Links Afwezigheden Berichte",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/profiel-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/profiel-built.json"
+}

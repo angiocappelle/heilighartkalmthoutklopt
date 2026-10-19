@@ -1,0 +1,41 @@
+{
+  "url": "http://127.0.0.1:8081/oudercontact",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Oudercontact — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 341,
+      "bodyTextHash": "0b455eb400a3fb2539087513eb4a1aad5280a6153a5c06e11e5cf549616b2f18",
+      "bodyTextPrefix": "A Aanmelden Start Menu Oudercontact Meld je aan. Ouders kiezen h",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/oudercontact-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Oudercontact — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 341,
+      "bodyTextHash": "0b455eb400a3fb2539087513eb4a1aad5280a6153a5c06e11e5cf549616b2f18",
+      "bodyTextPrefix": "A Aanmelden Start Menu Oudercontact Meld je aan. Ouders kiezen h",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/oudercontact-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/oudercontact-built.json",
+  "divergesFromBaseline": true,
+  "baselineReasons": [
+    "desktop: body text changed (12 -> 341 chars, hash mismatch)",
+    "mobile: body text changed (12 -> 341 chars, hash mismatch)"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/oudercontact",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Oudercontact — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 94,
+      "bodyTextHash": "a2626e3b997d58c24c9190b86a0eccda8fadb1b2a5d34211cddb6bad389cbede",
+      "bodyTextPrefix": "… Start Ga naar Vakken Links Afwezigheden Berichten Planner Oude",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/oudercontact.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Oudercontact — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 94,
+      "bodyTextHash": "a2626e3b997d58c24c9190b86a0eccda8fadb1b2a5d34211cddb6bad389cbede",
+      "bodyTextPrefix": "… Start Ga naar Vakken Links Afwezigheden Berichten Planner Oude",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/oudercontact-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/oudercontact.json"
+}

@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/mijn-vakken",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Klassen en collega's — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 321,
+      "bodyTextHash": "9dd18774e7e5c9c4577578af5a51f1a370f772639122559e4ae3452537f0d4e0",
+      "bodyTextPrefix": "A Aanmelden Start Menu Klassen en collega's Meld je aan als leer",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/mijn-vakken-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Klassen en collega's — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 321,
+      "bodyTextHash": "9dd18774e7e5c9c4577578af5a51f1a370f772639122559e4ae3452537f0d4e0",
+      "bodyTextPrefix": "A Aanmelden Start Menu Klassen en collega's Meld je aan als leer",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/mijn-vakken-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/mijn-vakken-preview.json"
+}
