@@ -46,7 +46,7 @@ export function ReportSheet({
         if (block === "header") {
           return (
             <header key={block} className="grid grid-cols-[88px_1fr_180px] items-start gap-3 text-sm">
-              <img src={layout.logo || "/favicon.svg"} alt="" className="h-14 w-14 object-contain" />
+              <img src={layout.logo || "/logo-ihh.png"} alt="" className="h-14 w-auto object-contain" />
               <p className="pt-3 text-center">Schooljaar: {layout.schoolYear}</p>
               <div className="text-right">
                 <p>Naam: {student.name}</p>
@@ -89,7 +89,7 @@ export function ReportSheet({
             <table key={block} className="mt-3 w-64 border-collapse text-sm">
               <tbody>
                 <tr>
-                  <td className="border border-ink px-2 py-1 font-semibold">Totaal dagelijks werk</td>
+                  <td className="border border-ink px-2 py-1 font-semibold">Totaal</td>
                   <td className={`w-16 border border-ink px-2 py-1 ${isLow(total, layout) ? "bg-[#d9d9d9]" : ""}`}>{total ?? ""}</td>
                 </tr>
               </tbody>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { getDirectory, getMailGroupDesk, removeMailGroup, saveMailGroup } from "@/features/messages/api";
+import { getDirectory, getMailGroupDesk, refreshClassGroups, removeMailGroup, saveMailGroup } from "@/features/messages/api";
 import type { DirectoryPerson, MailGroup, MailGroupMember, PersonKind } from "@/features/messages/types";
+import { SchoolFiles } from "@/features/intake/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -12,6 +13,8 @@ function errorText(error: unknown): string {
 export function MailGroupsAdmin() {
   const [groups, setGroups] = useState<MailGroup[]>([]);
   const [subjects, setSubjects] = useState<{ name: string; teachers: { id: string; name: string }[] }[]>([]);
+  const [classes, setClasses] = useState<{ id: string; name: string; teachers: { id: string; name: string }[]; students: { id: string; name: string }[] }[]>([]);
+  const [classId, setClassId] = useState("");
   const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -26,6 +29,7 @@ export function MailGroupsAdmin() {
       .then(([desk, people]) => {
         setGroups(desk.groups);
         setSubjects(desk.subjects);
+        setClasses(desk.classes);
         setDirectory(people);
       })
       .catch((caught) => setError(errorText(caught)));
@@ -61,11 +65,24 @@ export function MailGroupsAdmin() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Mailgroepen</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted">Maak een kleine groep, bijvoorbeeld alle leerkrachten van een vak, het secretariaat of ICT. In een bericht kies je de groep in één keer.</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted">Groepen voor een klas, een vak, een jaar en een graad ontstaan vanzelf. Hieronder kun je ze bekijken of zelf een extra groep maken.</p>
         </div>
         <Button type="button" onClick={() => openGroup(null)}>Nieuwe groep</Button>
       </div>
+      <SchoolFiles onDone={load} />
       {error ? <p className="mt-3 text-sm text-danger" role="alert">{error}</p> : null}
+      <ClassLists
+        classes={classes}
+        classId={classId}
+        onClass={setClassId}
+        onRefresh={(id) => {
+          setBusy(true);
+          refreshClassGroups({ data: id })
+            .then(() => load())
+            .catch((caught) => setError(errorText(caught)))
+            .finally(() => setBusy(false));
+        }}
+      />
       <ul className="mt-4 flex flex-col gap-2">
         {groups.length === 0 ? <li className="text-sm text-muted">Nog geen groepen.</li> : null}
         {groups.map((group) => (
@@ -164,5 +181,51 @@ export function MailGroupsAdmin() {
         </form>
       ) : null}
     </section>
+  );
+}
+
+function ClassLists({
+  classes,
+  classId,
+  onClass,
+  onRefresh,
+}: {
+  classes: { id: string; name: string; teachers: { id: string; name: string }[]; students: { id: string; name: string }[] }[];
+  classId: string;
+  onClass: (id: string) => void;
+  onRefresh: (id: string) => void;
+}) {
+  const chosen = classes.find((item) => item.id === classId) ?? classes[0] ?? null;
+  if (!chosen) return null;
+  return (
+    <div className="mt-4 rounded-2xl border border-line bg-page p-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <label className="text-sm font-medium">
+          Klas
+          <select className="mt-1 block h-10 rounded-xl border border-line bg-surface px-2 font-normal" value={chosen.id} onChange={(event) => onClass(event.target.value)}>
+            {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => onRefresh(chosen.id)}>Mailgroepen van deze klas</Button>
+          <Button type="button" variant="outline" onClick={() => onRefresh("all")}>Alle klassen</Button>
+        </div>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div>
+          <p className="text-sm font-semibold">Leerkrachten · {chosen.teachers.length}</p>
+          <ul className="mt-1 text-sm">
+            {chosen.teachers.length === 0 ? <li className="text-muted">Nog niemand gekoppeld aan deze klas.</li> : chosen.teachers.map((person) => <li key={person.id}>{person.name}</li>)}
+          </ul>
+        </div>
+        <div>
+          <p className="text-sm font-semibold">Leerlingen · {chosen.students.length}</p>
+          <ul className="mt-1 max-h-48 overflow-auto text-sm">
+            {chosen.students.length === 0 ? <li className="text-muted">Geen leerlingen in deze klas.</li> : chosen.students.map((person) => <li key={person.id}>{person.name}</li>)}
+          </ul>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-muted">De knop ververst alle automatische groepen: klas, vak, jaar en graad. Eigen groepen blijven staan. Bestaande mails ook.</p>
+    </div>
   );
 }

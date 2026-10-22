@@ -2,6 +2,7 @@ import { genericOAuthClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
+import { clearSchoolLogin, markSchoolLogin } from "./school-login";
 
 /**
  * Better Auth client for this React SPA (browser-side).
@@ -212,9 +213,15 @@ function waitForPopupToken(popup: Window): Promise<string | null> {
  * partitioned and would otherwise be invisible.
  */
 export async function signInWithEmail(email: string, password: string, callbackURL = "/"): Promise<void> {
-  const { data, error } = await authClient.signIn.email({ email, password, callbackURL });
-  if (error) throw new Error(error.message ?? "Aanmelden mislukt");
-  await finishEmailSession(data?.token, callbackURL);
+  markSchoolLogin();
+  try {
+    const { data, error } = await authClient.signIn.email({ email, password, callbackURL });
+    if (error) throw new Error(error.message ?? "Aanmelden mislukt");
+    await finishEmailSession(data?.token, callbackURL);
+  } catch (err) {
+    clearSchoolLogin();
+    throw err;
+  }
 }
 
 /**
@@ -237,19 +244,29 @@ export async function changePassword(currentPassword: string, newPassword: strin
 }
 
 /** Create an account with email and password, then open a session the same way. */
-export async function signUpWithEmail(input: { email: string; password: string; name: string; callbackURL?: string }): Promise<void> {
+export async function signUpWithEmail(input: { email: string; password: string; name: string; claim?: string; callbackURL?: string }): Promise<void> {
   const callbackURL = input.callbackURL ?? "/";
-  const { data, error } = await authClient.signUp.email({
-    email: input.email,
-    password: input.password,
-    name: input.name,
-    callbackURL,
-  });
-  if (error) throw new Error(error.message ?? "Account maken mislukt");
-  await finishEmailSession(data?.token, callbackURL);
+  markSchoolLogin();
+  try {
+    const { data, error } = await authClient.signUp.email({
+      email: input.email,
+      password: input.password,
+      name: input.name,
+      callbackURL,
+      fetchOptions: {
+        headers: { "x-klopt-claim": input.claim?.trim() ?? "" },
+      },
+    });
+    if (error) throw new Error(error.message ?? "Account maken mislukt");
+    await finishEmailSession(data?.token, callbackURL);
+  } catch (err) {
+    clearSchoolLogin();
+    throw err;
+  }
 }
 
 async function finishEmailSession(token: string | null | undefined, callbackURL: string): Promise<void> {
+  markSchoolLogin();
   if (token) setBearerToken(token);
   try {
     await authClient.getSession();
@@ -279,6 +296,7 @@ async function finishEmailSession(token: string | null | undefined, callbackURL:
  * preview the local clear is sufficient, so it always resolves.
  */
 export async function signOut(redirectTo = "/"): Promise<void> {
+  clearSchoolLogin();
   await runSignOut({
     livePreview: inLivePreview(),
     hasBearer: Boolean(getBearerToken()),

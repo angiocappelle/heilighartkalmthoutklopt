@@ -35,7 +35,7 @@ export function YearPanel() {
       {note ? <p className="text-sm text-ok">{note}</p> : null}
       <section className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="font-semibold">Twee schooljaren naast elkaar</h2>
-        <p className="mt-1 text-sm text-muted">Leerlingen en ouders blijven het lopende jaar zien: punten, planner, rapporten en afwezigheden. Hier zet je het volgende jaar klaar. Pas als je het start, schuift het oude jaar naar het archief. Het wordt niet gewist.</p>
+        <p className="mt-1 text-sm text-muted">Leerlingen en ouders blijven het lopende jaar zien: punten, agenda, rapporten en afwezigheden. Hier zet je het volgende jaar klaar. Pas als je het start, schuift het oude jaar naar het archief. Het wordt niet gewist.</p>
         <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);

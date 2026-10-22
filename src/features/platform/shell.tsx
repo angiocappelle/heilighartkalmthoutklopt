@@ -52,7 +52,7 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
   const pages: Hit[] = [
     { id: "start", title: "Start", detail: "Na het aanmelden", href: "/" },
     { id: "berichten", title: "Berichten", detail: "Postvak", href: "/berichten" },
-    { id: "planner", title: "Planner", detail: "Lessen, taken en toetsen", href: "/planner" },
+    { id: "planner", title: "Agenda", detail: "Lessen, taken en toetsen", href: "/planner" },
     { id: "oudercontact", title: "Oudercontact", detail: "Zelf een uur kiezen", href: "/oudercontact" },
     { id: "punten", title: "Punten", detail: "Resultaten", href: "/punten" },
     { id: "rapporten", title: "Rapporten", detail: "Commentaar en afdrukken", href: "/rapporten" },
@@ -111,6 +111,9 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
             ) : null}
             <header className="sticky top-0 z-30 bg-ihh-blue text-on-primary">
               <div className="flex h-14 items-center gap-2 px-3">
+                <Link to="/" aria-label="Instituut Heilig Hart" className="flex h-10 shrink-0 items-center rounded-lg bg-white px-1.5">
+                  <img src="/logo-ihh-mark.png" alt="" className="h-8 w-auto" />
+                </Link>
                 <div className="flex min-w-0 items-center gap-2 pr-1">
                   <Identity path={path} />
                 </div>
@@ -183,7 +186,8 @@ function Bar({ data, path }: { data?: StartDashboard; path: string }) {
   return (
     <>
       <ModuleLink id="start" path={path} />
-      {pins.filter((id) => id !== "oudercontact" || contact).map((id) => <ModuleLink key={id} id={id} path={path} compact />)}
+      <CoursesMenu path={path} canPin={canPin} />
+      {pins.filter((id) => id !== "oudercontact" || contact).filter((id) => id !== "vakken").map((id) => <ModuleLink key={id} id={id} path={path} compact />)}
       <MainMenu data={data} path={path} pins={pins} canPin={canPin} contact={contact} onPins={setPins} />
     </>
   );
@@ -250,22 +254,13 @@ function MainMenu({
         <ChevronDown className="size-3.5 opacity-80" aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={`${menuContent} max-h-[min(32rem,70vh)] w-72 overflow-y-auto`} sideOffset={8} align="start">
+        <DropdownMenu.Content className={`${menuContent} max-h-[min(32rem,70vh)] w-80 overflow-y-auto`} sideOffset={8} align="start">
           <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Dagelijks</p>
-          <DropdownMenu.Item asChild><ModuleLink id="start" path={path} inMenu /></DropdownMenu.Item>
-          {daily.map((id) => <DropdownMenu.Item key={id} asChild><ModuleLink id={id} path={path} inMenu /></DropdownMenu.Item>)}
-          <p className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">School</p>
-          <DropdownMenu.Item asChild><ModuleLink id="vakken" path={path} inMenu /></DropdownMenu.Item>
-          {canPin ? (
-            <DropdownMenu.Item asChild>
-              <Link to="/mijn-vakken" className={`${menuItem} ${path.startsWith("/mijn-vakken") ? "bg-ihh-blue-soft" : ""}`}>
-                <Users className="size-4 shrink-0 text-ihh-blue" aria-hidden />
-                Klassen en collega's
-              </Link>
-            </DropdownMenu.Item>
-          ) : null}
-          <CourseLinks />
-          {["rapporten", "zorg", "oudercontact"].filter((id) => id !== "oudercontact" || contact).map((id) => <DropdownMenu.Item key={id} asChild><ModuleLink id={id} path={path} inMenu /></DropdownMenu.Item>)}
+          <div className="grid grid-cols-2 gap-0.5 px-1">
+            <DropdownMenu.Item asChild><ModuleLink id="start" path={path} inMenu /></DropdownMenu.Item>
+            {daily.map((id) => <DropdownMenu.Item key={id} asChild><ModuleLink id={id} path={path} inMenu /></DropdownMenu.Item>)}
+            {["rapporten", "zorg", "oudercontact"].filter((id) => id !== "oudercontact" || contact).map((id) => <DropdownMenu.Item key={id} asChild><ModuleLink id={id} path={path} inMenu /></DropdownMenu.Item>)}
+          </div>
           {links.length > 0 ? (
             <>
               <p className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Links</p>
@@ -306,29 +301,61 @@ function MainMenu({
   );
 }
 
-function CourseLinks() {
+function CoursesMenu({ path, canPin }: { path: string; canPin: boolean }) {
   const { user } = useCurrentUserState();
   const [courses, setCourses] = useState<CourseCard[] | null>(null);
+  const [query, setQuery] = useState("");
   useEffect(() => {
     if (!user) return;
     getMyCourses().then(setCourses).catch(() => setCourses([]));
   }, [user?.id]);
-  if (!courses || courses.length === 0) return null;
+  const needle = query.trim().toLowerCase();
+  const list = (courses ?? []).filter((course) => `${course.name} ${course.groupLabel}`.toLowerCase().includes(needle));
+  const active = path.startsWith("/vak");
   return (
-    <>
-      {courses.map((course) => (
-        <DropdownMenu.Item key={course.id} asChild>
-          <Link to="/vak/$courseId" params={{ courseId: course.id }} className={menuItem}>
-            <BookOpen className="size-4 shrink-0 text-ihh-blue" aria-hidden />
-            {course.name}
-            <span className="ml-auto text-muted">{course.groupLabel}</span>
-          </Link>
-        </DropdownMenu.Item>
-      ))}
-    </>
+    <DropdownMenu.Root onOpenChange={() => setQuery("")}>
+      <DropdownMenu.Trigger className={`${navButton} ${active ? "bg-on-primary/15" : ""}`}>
+        <BookOpen className="size-4" aria-hidden />
+        <span className="hidden sm:inline">Vakken</span>
+        <ChevronDown className="size-3.5 opacity-80" aria-hidden />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className={`${menuContent} w-80`} sideOffset={8} align="start">
+          <div className="px-2 pt-2" onPointerDown={(event) => event.stopPropagation()}>
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => event.stopPropagation()}
+              placeholder="Zoek een vak"
+              className="h-10 w-full rounded-xl border border-line px-3 text-sm focus:border-ihh-blue focus:outline-none"
+            />
+          </div>
+          <div className="mt-1 max-h-80 overflow-y-auto">
+            {list.length === 0 ? <p className="px-3 py-3 text-sm text-muted">{courses ? "Geen vak met die naam." : "Vakken laden…"}</p> : list.map((course) => (
+              <DropdownMenu.Item key={course.id} asChild>
+                <Link to="/vak/$courseId" params={{ courseId: course.id }} className={menuItem}>
+                  <BookOpen className="size-4 shrink-0 text-ihh-blue" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{course.name}</span>
+                  <span className="shrink-0 text-xs text-muted">{course.groupLabel}</span>
+                </Link>
+              </DropdownMenu.Item>
+            ))}
+          </div>
+          <div className="mt-1 border-t border-line p-1">
+            <DropdownMenu.Item asChild>
+              <Link to="/vakken" className={menuItem}>Alle vakken</Link>
+            </DropdownMenu.Item>
+            {canPin ? (
+              <DropdownMenu.Item asChild>
+                <Link to="/mijn-vakken" className={menuItem}>Klassen en collega's</Link>
+              </DropdownMenu.Item>
+            ) : null}
+          </div>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
-
 
 function ToolButtons({ data, path }: { data?: StartDashboard; path: string }) {
   return (
@@ -364,7 +391,7 @@ function Notices() {
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
         <Dialog.Content className="fixed top-16 right-3 z-50 w-[min(24rem,calc(100%-1.5rem))] rounded-3xl border border-line bg-surface p-4 text-ink shadow-card">
           <Dialog.Title className="text-base font-semibold">Meldingen</Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-muted">Berichten, planner en punten, zoals je ze in je profiel aanzet.</Dialog.Description>
+          <Dialog.Description className="mt-1 text-sm text-muted">Berichten, agenda en punten, zoals je ze in je profiel aanzet.</Dialog.Description>
           <ul className="mt-3 flex flex-col gap-1">
             {items.length === 0 ? <li className="text-sm text-muted">Geen meldingen.</li> : null}
             {items.map((item) => (

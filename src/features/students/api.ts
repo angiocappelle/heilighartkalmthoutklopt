@@ -3,6 +3,7 @@ import { requireAdmin } from "@/features/admin/access";
 import type { ImportResult, ImportRow, Roster, SchoolClass, Student, StudentParent } from "@/features/students/types";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { rebuildMailGroups } from "@/features/messages/groups-build";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 
 type ClassRow = { id: string; name: string; student_count: number | string };
@@ -39,6 +40,13 @@ function cleanEmail(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) return "";
   const email = value.trim().toLowerCase();
   if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail is ongeldig.");
+  return email;
+}
+
+function mailOf(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const email = value.trim().toLowerCase();
+  if (!email.includes("@") || email.length > 120) return "";
   return email;
 }
 
@@ -231,6 +239,7 @@ export const importStudents = createServerFn({ method: "POST" })
       lastName: cleanName(row.lastName, "Achternaam"),
       className: typeof row.className === "string" ? row.className.trim() : "",
       studentNumber: cleanNumber(row.studentNumber ?? ""),
+      email: mailOf(row.email),
     }));
   })
   .handler(async ({ context, data }): Promise<ImportResult> => {
@@ -281,19 +290,21 @@ export const importStudents = createServerFn({ method: "POST" })
           set first_name = ${row.firstName},
               last_name = ${row.lastName},
               student_number = ${row.studentNumber},
-              class_id = coalesce(${classId}, class_id)
+              class_id = coalesce(${classId}, class_id),
+              email = case when ${row.email} = '' then email else ${row.email} end
           where id = ${existingId}
         `;
         result.updated += 1;
       } else {
         const id = crypto.randomUUID();
         await sql`
-          insert into students (id, first_name, last_name, student_number, class_id)
-          values (${id}, ${row.firstName}, ${row.lastName}, ${row.studentNumber}, ${classId})
+          insert into students (id, first_name, last_name, student_number, class_id, email)
+          values (${id}, ${row.firstName}, ${row.lastName}, ${row.studentNumber}, ${classId}, ${row.email})
         `;
         result.created += 1;
       }
     }
 
+    await rebuildMailGroups(sql);
     return result;
   });

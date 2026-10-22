@@ -53,6 +53,10 @@ export type MailMessage = MailListItem & {
   recipients: MailRecipient[];
   files: MailFile[];
   answer: MailRecipient | null;
+  ack: boolean;
+  acked: boolean;
+  ackDone: number;
+  ackTotal: number;
 };
 
 export type MailDraft = {

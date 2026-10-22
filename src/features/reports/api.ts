@@ -3,7 +3,7 @@ import { requireAdmin } from "@/features/admin/access";
 import { readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { ReportClass, ReportHome, ReportLayout, ReportStudent, ReportSubject } from "@/features/reports/types";
-import { weighted } from "@/features/scores/api";
+import { reportFigure, ruleFrom, subjectResult, type MarkItem } from "@/features/scores/calc";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
@@ -182,9 +182,9 @@ async function subjectsOf(sql: Sql, classId: string, periodId: string, teacherId
   return rows.map((row) => ({ id: row.id, name: row.name, hours: num(row.hours), canEdit: editable.has(row.id) }));
 }
 
-function displayScore(average: number | null, asPercent: boolean): number | null {
-  if (average === null) return null;
-  return asPercent ? Math.round((average / 20) * 100) : average;
+function shownScore(items: MarkItem[], ruleRow: Parameters<typeof ruleFrom>[0], asPercent: boolean): number | null {
+  const rule = ruleFrom(ruleRow);
+  return reportFigure(subjectResult(items, rule), rule, asPercent);
 }
 
 async function studentsOf(sql: Sql, classId: string, periodId: string, subjects: ReportSubject[], asPercent: boolean, onlyStudent: string | null, revealCouncil: boolean): Promise<ReportStudent[]> {
@@ -196,10 +196,12 @@ async function studentsOf(sql: Sql, classId: string, periodId: string, subjects:
     where s.class_id = ${classId} and (${onlyStudent}::text is null or s.id = ${onlyStudent})
     order by s.last_name, s.first_name
   `;
-  const marks = await sql<{ subject_id: string; student_id: string; score: number | string | null; max_score: number | string; weight: number | string }>`
-    select a.subject_id, e.student_id, e.score, a.max_score, a.weight
+  const marks = await sql<{ subject_id: string; student_id: string | null; kind: string; score: number | string | null; max_score: number | string; weight: number | string; status: string | null; letter: string | null; dw_share: number | string | null; no_exam: unknown; report_base: number | string | null; round_mode: string | null; round_to: string | null }>`
+    select a.subject_id, e.student_id, a.kind, e.score, a.max_score, a.weight, e.status, e.letter,
+           r.dw_share, r.no_exam, r.report_base, r.round_mode, r.round_to
     from assessments a
     left join score_entries e on e.assessment_id = a.id
+    left join score_rules r on r.subject_id = a.subject_id
     where a.class_id = ${classId} and a.period_id = ${periodId}
   `;
   const comments = await sql<{ student_id: string; subject_id: string; body: string }>`
@@ -216,12 +218,19 @@ async function studentsOf(sql: Sql, classId: string, periodId: string, subjects:
     className: person.class_name,
     council: revealCouncil ? person.conduct ?? "" : "",
     scores: subjects.map((subject) => {
-      const items = marks
-        .filter((mark) => mark.subject_id === subject.id && mark.student_id === person.id)
-        .map((mark) => ({ score: mark.score === null || mark.score === undefined ? null : num(mark.score), max: num(mark.max_score), weight: num(mark.weight) }));
+      const mine = marks.filter((mark) => mark.subject_id === subject.id && mark.student_id === person.id);
+      const sample = marks.find((mark) => mark.subject_id === subject.id);
+      const items = mine.map((mark) => ({
+        kind: mark.kind,
+        score: mark.score === null || mark.score === undefined ? null : num(mark.score),
+        max: num(mark.max_score),
+        weight: num(mark.weight),
+        status: mark.status ?? "",
+        letter: mark.letter ?? "",
+      }));
       return {
         subjectId: subject.id,
-        value: displayScore(weighted(items), asPercent),
+        value: shownScore(items, sample?.dw_share === null || sample?.dw_share === undefined ? null : sample, asPercent),
         comment: commentOf.get(`${person.id}|${subject.id}`) ?? "",
       };
     }),
@@ -505,4 +514,50 @@ export const prepareReports = createServerFn({ method: "POST" })
       }
     }
     return { students, comments };
+  });
+
+export const listReportPhrases = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{ id: string; body: string; shared: boolean; owner_id: string }>`
+      select id, body, shared, owner_id from report_phrases
+      where owner_id = ${context.userId} or shared = true
+      order by shared desc, body
+      limit 80
+    `;
+    return rows.map((row) => ({ id: row.id, body: row.body, shared: row.shared, mine: row.owner_id === context.userId }));
+  });
+
+export const saveReportPhrase = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { body: string; shared?: boolean }) => {
+    const body = plain(input.body, 400);
+    if (body.length < 2) throw new Error("De zin is te kort.");
+    return { body, shared: Boolean(input.shared) };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${context.userId} and role = 'admin' limit 1`;
+    const shared = data.shared && Boolean(admin[0]);
+    await sql`insert into report_phrases (id, owner_id, body, shared) values (${crypto.randomUUID()}, ${context.userId}, ${data.body}, ${shared})`;
+  });
+
+export const deleteReportPhrase = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => {
+    if (typeof id !== "string" || id.length < 8) throw new Error("Zin ontbreekt.");
+    return id;
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${context.userId} and role = 'admin' limit 1`;
+    if (admin[0]) await sql`delete from report_phrases where id = ${data}`;
+    else await sql`delete from report_phrases where id = ${data} and owner_id = ${context.userId}`;
   });

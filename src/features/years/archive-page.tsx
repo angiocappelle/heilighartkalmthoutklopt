@@ -77,7 +77,7 @@ function Desk() {
           ))}
           {home.tasks.length > 0 ? (
             <section className="rounded-2xl border border-line bg-surface p-4">
-              <h2 className="font-semibold">Planner van dat jaar</h2>
+              <h2 className="font-semibold">Agenda van dat jaar</h2>
               <ul className="mt-2 text-sm text-muted">
                 {home.tasks.map((task) => <li key={`${task.on}-${task.title}`}>{task.on} · {task.title}</li>)}
               </ul>

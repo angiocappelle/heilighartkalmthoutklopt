@@ -193,14 +193,10 @@ export const getDemoState = createServerFn({ method: "GET" })
     return { loaded: students + teachers > 0, students, teachers };
   });
 
-export const loadDemoSchool = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    await ensureSchoolSchema();
-    const sql = await requireAdmin(context.userId);
-    const demo = buildDemo();
-    await assertFree(sql, demo);
-    await clearDemo(sql);
+export async function installDemoSchool(sql: Sql) {
+  const demo = buildDemo();
+  await assertFree(sql, demo);
+  await clearDemo(sql);
     await rows(sql,
       "insert into school_classes (id, name, grade) select * from unnest($1::text[], $2::text[], $3::text[])",
       [demo.classes.map((item) => item.id), demo.classes.map((item) => item.name), demo.classes.map((item) => item.grade)],
@@ -283,6 +279,14 @@ export const loadDemoSchool = createServerFn({ method: "POST" })
       [scores.map((item) => item.id), scores.map((item) => item.assessmentId), scores.map((item) => item.studentId), scores.map((item) => item.score)],
     );
     return { students: demo.students.length, teachers: demo.teachers.length, classes: demo.classes.length, slots: demo.slots.length, scores: demo.tests.length };
+}
+
+export const loadDemoSchool = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    return installDemoSchool(sql);
   });
 
 export const wipeDemoSchool = createServerFn({ method: "POST" })

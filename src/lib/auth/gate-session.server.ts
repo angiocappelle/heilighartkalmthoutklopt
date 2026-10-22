@@ -14,6 +14,7 @@ import {
   sessionBoundToGateIdentity,
 } from "./gate-identity.server";
 import { GATE_SESSION_MARKER_COOKIE } from "./gate-session-marker";
+import { keepsSchoolPasswordSession } from "./school-login";
 
 export const GATE_PROVIDER_ID = "grok-gate";
 const GATE_ACCOUNT_ISSUER = "https://grok.com";
@@ -253,6 +254,13 @@ export function gateIdentitySessions() {
                     `${LOG} could not load accounts for existing session user`,
                     { userId: existing.user.id },
                   );
+                  return;
+                }
+                // A school email + password login must survive the viewer
+                // session. Otherwise the published site drops that login and
+                // sends staff straight back to the authenticator.
+                if (keepsSchoolPasswordSession(cookieHeader, accounts)) {
+                  await clearGateMarkerIfPresent(ctx, inbound);
                   return;
                 }
                 if (

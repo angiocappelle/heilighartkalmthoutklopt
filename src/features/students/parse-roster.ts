@@ -5,7 +5,7 @@ export type ParsedRoster = {
   errors: string[];
 };
 
-const HEADER: Record<string, "firstName" | "lastName" | "fullName" | "className" | "studentNumber"> = {
+const HEADER: Record<string, "firstName" | "lastName" | "fullName" | "className" | "studentNumber" | "email"> = {
   voornaam: "firstName",
   achternaam: "lastName",
   familienaam: "lastName",
@@ -19,6 +19,8 @@ const HEADER: Record<string, "firstName" | "lastName" | "fullName" | "className"
   firstname: "firstName",
   lastname: "lastName",
   class: "className",
+  email: "email",
+  eemail: "email",
 };
 
 function normHeader(value: string): string {
@@ -95,6 +97,7 @@ export function rowsToRoster(matrix: string[][]): ParsedRoster {
     let lastName = "";
     let className = "";
     let studentNumber = "";
+    let email = "";
 
     if (hasHeader) {
       mapped.forEach((field, column) => {
@@ -103,6 +106,7 @@ export function rowsToRoster(matrix: string[][]): ParsedRoster {
         if (field === "lastName") lastName = value;
         if (field === "className") className = value;
         if (field === "studentNumber") studentNumber = value;
+        if (field === "email") email = value.toLowerCase();
         if (field === "fullName") {
           const split = splitFullName(value);
           if (split) {
@@ -134,7 +138,7 @@ export function rowsToRoster(matrix: string[][]): ParsedRoster {
       errors.push(`Rij ${lineNo}: een veld is te lang.`);
       return;
     }
-    rows.push({ firstName, lastName, className, studentNumber });
+    rows.push({ firstName, lastName, className, studentNumber, email });
   });
 
   if (rows.length > 2000) {
@@ -154,12 +158,7 @@ export async function parseRosterFile(file: File): Promise<ParsedRoster> {
   if (file.size > 1_500_000) return { rows: [], errors: ["Het bestand is te groot (maximaal 1,5 MB)."] };
   const lower = file.name.toLowerCase();
   if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
-    const XLSX = await import("xlsx");
-    const book = XLSX.read(await file.arrayBuffer(), { type: "array" });
-    const sheet = book.Sheets[book.SheetNames[0]];
-    if (!sheet) return { rows: [], errors: ["Het werkblad is leeg."] };
-    const matrix = XLSX.utils.sheet_to_json<(string | number | null)[]>(sheet, { header: 1, raw: false });
-    return rowsToRoster(matrix.map((line) => line.map((cell) => (cell == null ? "" : String(cell)))));
+    return { rows: [], errors: ["Excel wordt niet meer ingelezen. Sla het bestand op als CSV en kies dat."] };
   }
   return parseCsvRoster(await file.text());
 }

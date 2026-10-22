@@ -1,12 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { recordAudit } from "@/features/audit/log";
 import { ensureSchoolSchema } from "@/features/profile/schema";
+import { passwordProblem } from "@/features/profile/password-rules";
 import { makeSecret, otpauthUri, verifyTotp } from "@/features/mfa/totp";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
 export type MfaState = {
   staff: boolean;
+  owner: boolean;
+  rescue: boolean;
   mode: "pilot" | "required";
   enrolled: boolean;
   verified: boolean;
@@ -20,7 +23,15 @@ export type MfaPerson = { userId: string; name: string; email: string };
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 async function staffOf(sql: Sql, userId: string): Promise<boolean> {
-  const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
+  const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
+  const address = users[0]?.email?.trim().toLowerCase() ?? "";
+  if (address) {
+    await sql`
+      update teachers set user_id = ${userId}
+      where lower(email) = ${address} and (user_id is null or user_id = ${userId})
+    `;
+  }
+  const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} limit 1`;
   if (admin[0]) return true;
   const teacher = await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`;
   return Boolean(teacher[0]);
@@ -31,21 +42,52 @@ async function modeOf(sql: Sql): Promise<"pilot" | "required"> {
   return rows[0]?.mode === "required" ? "required" : "pilot";
 }
 
-export async function assertStaffMfa(sql: Sql, userId: string): Promise<void> {
-  if (!(await staffOf(sql, userId))) return;
-  const rows = await sql<{ enabled: boolean; verified_until: string | Date | null; verified_session: string }>`
-    select enabled, verified_until, verified_session from mfa_secrets where user_id = ${userId}
+const idleMs = 4 * 60 * 60 * 1000;
+
+async function sessionFresh(sql: Sql, userId: string, sessionId: string): Promise<boolean> {
+  if (!sessionId) return false;
+  const rows = await sql<{ seen_at: string | Date }>`
+    select seen_at from mfa_sessions where user_id = ${userId} and session_id = ${sessionId}
   `;
-  const row = rows[0];
-  if (!row?.enabled) throw new Error("Bevestig eerst je tweestapsverificatie.");
+  const seen = rows[0]?.seen_at ? new Date(rows[0].seen_at).getTime() : 0;
+  if (!seen || Date.now() - seen > idleMs) {
+    await sql`delete from mfa_sessions where user_id = ${userId} and session_id = ${sessionId}`;
+    return false;
+  }
+  await sql`update mfa_sessions set seen_at = now() where user_id = ${userId} and session_id = ${sessionId}`;
+  return true;
+}
+
+async function rememberSession(sql: Sql, userId: string, sessionId: string) {
+  if (!sessionId) return;
+  await sql`
+    insert into mfa_sessions (user_id, session_id, seen_at)
+    values (${userId}, ${sessionId}, now())
+    on conflict (user_id, session_id) do update set seen_at = now()
+  `;
+}
+
+async function noteAttempt(sql: Sql, userId: string) {
+  await sql`delete from mfa_attempts where user_id = ${userId} and tried_at < now() - interval '10 minutes'`;
+  const rows = await sql<{ n: number | string }>`select count(*) as n from mfa_attempts where user_id = ${userId} and tried_at >= now() - interval '10 minutes'`;
+  if (Number(rows[0]?.n ?? 0) >= 5) throw new Error("Te veel pogingen. Wacht 10 minuten.");
+  await sql`insert into mfa_attempts (id, user_id) values (${crypto.randomUUID()}, ${userId})`;
+}
+
+async function clearAttempts(sql: Sql, userId: string) {
+  await sql`delete from mfa_attempts where user_id = ${userId}`;
+}
+
+export async function assertStaffMfa(sql: Sql, userId: string): Promise<void> {
+  const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
+  const { ownerEmail } = await import("@/lib/owner.server");
+  if ((users[0]?.email ?? "").trim().toLowerCase() === ownerEmail()) return;
+  if (!(await staffOf(sql, userId))) return;
+  const rows = await sql<{ enabled: boolean }>`select enabled from mfa_secrets where user_id = ${userId}`;
+  if (!rows[0]?.enabled) throw new Error("Bevestig eerst je tweestapsverificatie.");
   const { requestAuth } = await import("@/lib/auth/request-auth.server");
   const sessionId = requestAuth.getStore()?.sessionId ?? "";
-  if (sessionId) {
-    if (row.verified_session !== sessionId) throw new Error("Bevestig eerst je tweestapsverificatie.");
-    return;
-  }
-  const until = row.verified_until ? new Date(row.verified_until).getTime() : 0;
-  if (until < Date.now()) throw new Error("Bevestig eerst je tweestapsverificatie.");
+  if (!(await sessionFresh(sql, userId, sessionId))) throw new Error("Bevestig eerst je tweestapsverificatie.");
 }
 
 function codeOf(value: unknown): string {
@@ -108,17 +150,34 @@ export const getMfaStatus = createServerFn({ method: "GET" })
     `;
     const users = await sql<{ email: string }>`select email from "user" where id = ${context.userId} limit 1`;
     const email = users[0]?.email ?? "";
+    const { ownerEmail, ownerUsesRescuePassword } = await import("@/lib/owner.server");
+    const owner = email.trim().toLowerCase() === ownerEmail();
     const pending = rows[0] && !rows[0].enabled && rows[0].secret ? await setupOf(email, rows[0].secret) : null;
     const sessionId = context.sessionId;
     return {
-      staff,
+      staff: staff && !owner,
+      owner,
+      rescue: owner && (await ownerUsesRescuePassword(sql, context.userId)),
       mode: await modeOf(sql),
       enrolled: Boolean(rows[0]?.enabled),
-      verified: Boolean(rows[0]?.enabled) && sessionId !== "" && rows[0]?.verified_session === sessionId,
+      verified: Boolean(rows[0]?.enabled) && (await sessionFresh(sql, context.userId, sessionId)),
       secret: pending?.secret ?? "",
       email,
       qr: pending?.qr ?? "",
     };
+  });
+
+export const replaceOwnerPassword = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((password: string) => (typeof password === "string" ? password : ""))
+  .handler(async ({ context, data }) => {
+    const problem = passwordProblem(data);
+    if (problem) throw new Error(problem);
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const { replaceOwnerRescuePassword } = await import("@/lib/owner.server");
+    await replaceOwnerRescuePassword(sql, context.userId, data);
   });
 
 export const beginMfa = createServerFn({ method: "POST" })
@@ -136,6 +195,7 @@ export const beginMfa = createServerFn({ method: "POST" })
       on conflict (user_id) do update set secret = excluded.secret, enabled = false, verified_until = null, verified_session = ''
     `;
     await sql`delete from mfa_recovery where user_id = ${context.userId}`;
+    await sql`delete from mfa_sessions where user_id = ${context.userId}`;
     return setupOf(users[0]?.email ?? "", secret);
   });
 
@@ -147,9 +207,11 @@ export const confirmMfa = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<{ secret: string }>`select secret from mfa_secrets where user_id = ${context.userId}`;
+    await noteAttempt(sql, context.userId);
     if (!rows[0] || !verifyTotp(rows[0].secret, data)) throw new Error("Die code klopt niet. Kijk de tijd op je telefoon na.");
-    const until = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
-    await sql`update mfa_secrets set enabled = true, verified_until = ${until}, verified_session = ${context.sessionId} where user_id = ${context.userId}`;
+    await clearAttempts(sql, context.userId);
+    await rememberSession(sql, context.userId, context.sessionId);
+    await sql`update mfa_secrets set enabled = true, verified_session = ${context.sessionId} where user_id = ${context.userId}`;
     const codes = await freshCodes(sql, context.userId);
     await recordAudit(sql, { actorId: context.userId, area: "beveiliging", action: "authenticator aan", target: "eigen account", detail: "8 herstelcodes" });
     return { codes };
@@ -163,12 +225,14 @@ export const verifyMfa = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<{ secret: string; enabled: boolean }>`select secret, enabled from mfa_secrets where user_id = ${context.userId}`;
+    await noteAttempt(sql, context.userId);
     if (!rows[0]?.enabled) throw new Error("Die code klopt niet.");
     const totp = /^\d{6}$/.test(data) && verifyTotp(rows[0].secret, data);
     const recovery = totp ? false : await useRecovery(sql, context.userId, data);
     if (!totp && !recovery) throw new Error("Die code klopt niet.");
-    const until = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
-    await sql`update mfa_secrets set verified_until = ${until}, verified_session = ${context.sessionId} where user_id = ${context.userId}`;
+    await clearAttempts(sql, context.userId);
+    await rememberSession(sql, context.userId, context.sessionId);
+    await sql`update mfa_secrets set verified_session = ${context.sessionId} where user_id = ${context.userId}`;
     if (recovery) {
       await recordAudit(sql, { actorId: context.userId, area: "beveiliging", action: "herstelcode", target: "eigen account", detail: "eenmalig gebruikt" });
     }
@@ -183,11 +247,14 @@ export const disableMfa = createServerFn({ method: "POST" })
     const sql = await getSql();
     if ((await modeOf(sql)) === "required") throw new Error("Tweestapsverificatie is verplicht en kan niet uit. Een andere beheerder kan ze uitzetten.");
     const rows = await sql<{ secret: string; enabled: boolean }>`select secret, enabled from mfa_secrets where user_id = ${context.userId}`;
+    await noteAttempt(sql, context.userId);
     const totp = Boolean(rows[0]?.enabled) && /^\d{6}$/.test(data) && verifyTotp(rows[0].secret, data);
     const recovery = totp ? false : rows[0]?.enabled ? await useRecovery(sql, context.userId, data) : false;
     if (!totp && !recovery) throw new Error("Die code klopt niet.");
+    await clearAttempts(sql, context.userId);
     await sql`delete from mfa_secrets where user_id = ${context.userId}`;
     await sql`delete from mfa_recovery where user_id = ${context.userId}`;
+    await sql`delete from mfa_sessions where user_id = ${context.userId}`;
     await recordAudit(sql, { actorId: context.userId, area: "beveiliging", action: "authenticator uit", target: "eigen account", detail: "" });
   });
 
@@ -243,6 +310,7 @@ export const clearStaffMfa = createServerFn({ method: "POST" })
     if (!people[0]) throw new Error("Die persoon bestaat niet.");
     await sql`delete from mfa_secrets where user_id = ${data}`;
     await sql`delete from mfa_recovery where user_id = ${data}`;
+    await sql`delete from mfa_sessions where user_id = ${data}`;
     await recordAudit(sql, {
       actorId: context.userId,
       area: "beveiliging",

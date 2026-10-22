@@ -3,6 +3,7 @@ import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { deleteTeacher, getStaff, removeAssignment, saveAssignment, saveTeacher } from "@/features/teachers/api";
 import type { StaffBoard, Teacher, TeacherSubject } from "@/features/teachers/types";
+import { SchoolFiles } from "@/features/intake/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -73,6 +74,7 @@ export function LeerkrachtenAdmin() {
 
   return (
     <div className="flex flex-col gap-4">
+      <SchoolFiles onDone={() => void reload()} />
       <p className="max-w-2xl text-sm text-muted">
         Alle leerkrachten staan hier, en of de code voor tweestapsverificatie aan staat. Per persoon maak of koppel je vakken, en hang je die vakken aan klassen.
       </p>
@@ -301,7 +303,7 @@ function TeacherDialog({
           >
             <Input label="Voornaam" value={firstName} onChange={(event) => setFirstName(event.target.value)} required />
             <Input label="Achternaam" value={lastName} onChange={(event) => setLastName(event.target.value)} required />
-            <Input label="E-mail" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            <Input label="E-mail" type="email" value={email} onChange={(event) => setEmail(event.target.value)} hint="Hiermee maakt de leerkracht zelf een account. Hetzelfde adres, daarna hoort het account bij deze persoon." />
             <Input label="Untis-code" value={code} onChange={(event) => setCode(event.target.value)} hint="Zo staat de leerkracht in het rooster, bijvoorbeeld ACC." />
             <Button type="submit" loading={busy}>
               Bewaren

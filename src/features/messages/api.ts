@@ -4,6 +4,8 @@ import { requireAdmin } from "@/features/admin/access";
 import { readLens } from "@/features/preview/lens";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { rebuildMailGroups } from "@/features/messages/groups-build";
+import { cleanHtml } from "@/features/messages/clean-html";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 
 type RecipientInput = { kind: PersonKind; personId: string };
@@ -20,12 +22,16 @@ function cleanSubject(value: unknown): string {
 
 function cleanBody(value: unknown): string {
   if (typeof value !== "string") return "";
-  const text = value
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
-    .replace(/<(\/?)(b|strong|i|em|u|br|p|div|ul|ol|li)\b[^>]*>/gi, "<$1$2>")
-    .replace(/<(?!\/?(?:b|strong|i|em|u|br|p|div|ul|ol|li)\b)[^>]+>/gi, "");
+  if (value.length > 40000) throw new Error("Het bericht is te lang.");
+  const text = cleanHtml(value);
   if (text.length > 20000) throw new Error("Het bericht is te lang.");
   return text;
+}
+
+function safeMime(mime: string): string {
+  const lower = mime.toLowerCase().split(";")[0]?.trim() ?? "";
+  if (lower === "image/png" || lower === "image/jpeg" || lower === "image/gif" || lower === "image/webp" || lower === "application/pdf" || lower === "text/plain") return lower;
+  return "application/octet-stream";
 }
 
 function previewOf(body: string): string {
@@ -355,8 +361,10 @@ export const getMessage = createServerFn({ method: "POST" })
       created_at: string | Date;
       read_at: string | Date | null;
       flag: string;
+      ack: boolean;
+      acked_at: string | Date | null;
     }>`
-      select m.id, box.folder, m.sender_name, m.subject, m.body, m.sent_at, m.created_at, box.read_at, box.flag
+      select m.id, box.folder, m.sender_name, m.subject, m.body, m.sent_at, m.created_at, box.read_at, box.flag, m.ack, box.acked_at
       from mailbox box
       join messages m on m.id = box.message_id
       where box.message_id = ${data.id} and box.folder = ${data.folder}
@@ -375,6 +383,10 @@ export const getMessage = createServerFn({ method: "POST" })
     const recipients = await sql<{ field: string; kind: string; person_id: string; person_name: string }>`
       select field, kind, person_id, person_name from message_recipients where message_id = ${data.id}
     `;
+    const counts = await sql<{ done: number | string; total: number | string }>`
+      select count(*) filter (where acked_at is not null) as done, count(*) as total
+      from mailbox where message_id = ${data.id} and folder = 'inbox'
+    `;
     return {
       id: row.id,
       senderName: row.sender_name,
@@ -387,7 +399,7 @@ export const getMessage = createServerFn({ method: "POST" })
         .filter((item) => item.field === "to")
         .map((item) => item.person_name)
         .join(", "),
-      body: row.body,
+      body: cleanHtml(row.body).slice(0, 20000),
       folder: data.folder,
       recipients: recipients.map((item) => ({
         field: item.field as RecipientField,
@@ -399,7 +411,29 @@ export const getMessage = createServerFn({ method: "POST" })
       files: await sql<{ id: string; name: string; mime: string }>`
         select id, name, mime from message_files where message_id = ${data.id} order by name
       `,
+      ack: Boolean(row.ack),
+      acked: Boolean(row.acked_at),
+      ackDone: Number(counts[0]?.done ?? 0),
+      ackTotal: Number(counts[0]?.total ?? 0),
     };
+  });
+
+export const acknowledgeMessage = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => {
+    if (typeof id !== "string" || id.length < 8) throw new Error("Bericht ontbreekt.");
+    return id;
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const owners = await mailOwners(sql, context.userId);
+    await sql`
+      update mailbox set acked_at = now(), read_at = coalesce(read_at, now())
+      where message_id = ${data} and folder = 'inbox' and acked_at is null
+        and (owner_kind, owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+    `;
   });
 
 async function answerTeacher(sql: Sql, messageId: string): Promise<MailRecipient | null> {
@@ -421,7 +455,7 @@ async function answerTeacher(sql: Sql, messageId: string): Promise<MailRecipient
 async function writeMessage(
   sql: Sql,
   userId: string,
-  input: { id?: string; to: RecipientInput[]; cc: RecipientInput[]; bcc: RecipientInput[]; subject: string; body: string; replyTo?: string; files: { name: string; mime: string; content: string }[]; keep: string[] },
+  input: { id?: string; to: RecipientInput[]; cc: RecipientInput[]; bcc: RecipientInput[]; subject: string; body: string; replyTo?: string; ack?: boolean; files: { name: string; mime: string; content: string }[]; keep: string[] },
   send: boolean,
 ): Promise<string> {
   await ensureSchoolSchema();
@@ -481,7 +515,7 @@ async function writeMessage(
       update messages
       set subject = ${input.subject}, body = ${input.body}, sender_name = ${sender.name},
           sender_kind = ${sender.kind}, sender_person_id = ${senderPerson},
-          sent_at = ${send ? new Date().toISOString() : null}
+          sent_at = ${send ? new Date().toISOString() : null}, ack = ${Boolean(input.ack)}
       where id = ${id}
     `;
     await sql`delete from message_recipients where message_id = ${id}`;
@@ -491,8 +525,8 @@ async function writeMessage(
   } else {
     id = crypto.randomUUID();
     await sql`
-      insert into messages (id, sender_user_id, sender_name, sender_kind, sender_person_id, subject, body, sent_at)
-      values (${id}, ${userId}, ${sender.name}, ${sender.kind}, ${senderPerson}, ${input.subject}, ${input.body}, ${send ? new Date().toISOString() : null})
+      insert into messages (id, sender_user_id, sender_name, sender_kind, sender_person_id, subject, body, sent_at, ack)
+      values (${id}, ${userId}, ${sender.name}, ${sender.kind}, ${senderPerson}, ${input.subject}, ${input.body}, ${send ? new Date().toISOString() : null}, ${Boolean(input.ack)})
     `;
   }
 
@@ -553,6 +587,7 @@ const letterValidator = (input: {
   subject: string;
   body: string;
   replyTo?: string;
+  ack?: boolean;
   files?: { id?: string; name?: string; mime?: string; content?: string }[];
 }) => {
   const parsed = parseFiles(input.files);
@@ -564,6 +599,7 @@ const letterValidator = (input: {
     subject: cleanSubject(input.subject),
     body: cleanBody(input.body),
     replyTo: typeof input.replyTo === "string" ? input.replyTo.slice(0, 80) : "",
+    ack: Boolean(input.ack),
     files: parsed.fresh,
     keep: parsed.keep,
   };
@@ -584,7 +620,7 @@ function parseFiles(value: unknown): { keep: string[]; fresh: { name: string; mi
     if (typeof file.content !== "string" || !file.content) continue;
     const raw = file.content.includes(",") ? file.content.slice(file.content.indexOf(",") + 1) : file.content;
     if (raw.length > 1_200_000) throw new Error("Een bijlage is te groot. Houd ze onder ongeveer 800 KB.");
-    const mime = typeof file.mime === "string" && file.mime.trim() ? file.mime.trim().slice(0, 80) : "application/octet-stream";
+    const mime = safeMime(typeof file.mime === "string" && file.mime.trim() ? file.mime.trim().slice(0, 80) : "application/octet-stream");
     fresh.push({ name, mime, content: raw });
   }
   if (keep.length + fresh.length > 3) throw new Error("Je kunt maximaal 3 bijlagen toevoegen.");
@@ -667,7 +703,7 @@ export const getMessageFile = createServerFn({ method: "POST" })
     `;
     const file = rows[0];
     if (!file) throw new Error("Bijlage niet gevonden.");
-    return file;
+    return { name: file.name.replace(/[\\/]/g, "").slice(0, 120), mime: safeMime(file.mime), content: file.content };
   });
 
 async function groupList(sql: Sql): Promise<MailGroup[]> {
@@ -707,6 +743,7 @@ export const getMailGroupDesk = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await ensureSchoolSchema();
     const sql = await requireAdmin(context.userId);
+    await rebuildMailGroups(sql);
     const groups = await groupList(sql);
     const rows = await sql<{ subject: string; id: string; first_name: string; last_name: string }>`
       select s.name as subject, t.id, t.first_name, t.last_name
@@ -723,7 +760,46 @@ export const getMailGroupDesk = createServerFn({ method: "GET" })
         if (!current.teachers.some((item) => item.id === teacher.id)) current.teachers.push(teacher);
       } else subjects.push({ name: row.subject, teachers: [teacher] });
     }
-    return { groups, subjects };
+    return { groups, subjects, classes: await classLists(sql) };
+  });
+
+async function classLists(sql: Sql) {
+  const classes = await sql<{ id: string; name: string }>`
+    select id, name from school_classes where closed_on = '' order by name
+  `;
+  const teachers = await sql<{ class_id: string; id: string; first_name: string; last_name: string }>`
+    select distinct link.class_id, t.id, t.first_name, t.last_name
+    from (
+      select class_id, teacher_id from schedule_slots where teacher_id is not null
+      union
+      select c.class_id, s.teacher_id
+      from teacher_subject_classes c
+      join teacher_subjects s on s.id = c.teacher_subject_id
+    ) link
+    join teachers t on t.id = link.teacher_id
+  `;
+  const students = await sql<{ id: string; class_id: string; first_name: string; last_name: string }>`
+    select id, class_id, first_name, last_name from students where class_id is not null order by last_name, first_name
+  `;
+  return classes.map((item) => ({
+    id: item.id,
+    name: item.name,
+    teachers: teachers.filter((row) => row.class_id === item.id).map((row) => ({ id: row.id, name: `${row.first_name} ${row.last_name}` })),
+    students: students.filter((row) => row.class_id === item.id).map((row) => ({ id: row.id, name: `${row.first_name} ${row.last_name}` })),
+  }));
+}
+
+export const refreshClassGroups = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((classId: string) => {
+    if (classId !== "all" && (typeof classId !== "string" || classId.length < 2)) throw new Error("Kies een klas.");
+    return classId;
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const made = await rebuildMailGroups(sql);
+    return { made };
   });
 
 export const saveMailGroup = createServerFn({ method: "POST" })

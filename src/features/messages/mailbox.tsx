@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PlatformShell } from "@/features/platform/shell";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { ComposeLetter, type LetterFields } from "@/features/messages/compose";
-import { getDirectory, getFolderCounts, getMailGroups, getMailRules, getMailbox, getMessage, getMessageFile, moveMessage, saveDraft, sendMessage, setFlag } from "@/features/messages/api";
+import { safeHtml } from "@/features/messages/safe-html";
+import { acknowledgeMessage, getDirectory, getFolderCounts, getMailGroups, getMailRules, getMailbox, getMessage, getMessageFile, moveMessage, saveDraft, sendMessage, setFlag } from "@/features/messages/api";
 import type { DirectoryPerson, MailFlag, MailFolder, MailGroup, MailListItem, MailMessage } from "@/features/messages/types";
 import { SignInGate } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -262,6 +263,14 @@ function Mailbox() {
                 Terug
               </button>
               <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{selected.subject}</h2>
+              {selected.ack && selected.folder === "inbox" ? (
+                <button type="button" className="h-9 rounded-xl bg-ihh-blue px-3 text-sm font-semibold text-on-primary disabled:opacity-50" disabled={selected.acked} onClick={() => void run(async () => { await acknowledgeMessage({ data: selected.id }); })}>
+                  {selected.acked ? "Afgetekend" : "Gelezen, voor kennisname"}
+                </button>
+              ) : null}
+              {selected.ack && selected.ackTotal > 0 && selected.folder === "sent" ? (
+                <span className="text-xs text-muted">{selected.ackDone}/{selected.ackTotal} afgetekend</span>
+              ) : null}
               <button type="button" className="inline-flex h-9 items-center gap-1 rounded-xl border border-line px-3 text-sm" onClick={() => setCompose(letterFrom(selected, "reply"))}>
                 <Reply className="size-4" aria-hidden /> Antwoord
               </button>
@@ -312,7 +321,7 @@ function Mailbox() {
               ))}
               <Flag className="sr-only" />
             </div>
-            <div className="prose-sm min-h-0 flex-1 overflow-auto px-4 py-3 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: selected.body || "<p></p>" }} />
+            <div className="prose-sm min-h-0 flex-1 overflow-auto px-4 py-3 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: safeHtml(selected.body || "<p></p>") }} />
             {selected.files.length > 0 ? (
               <ul className="flex flex-wrap gap-2 border-t border-line px-4 py-3">
                 {selected.files.map((file) => (

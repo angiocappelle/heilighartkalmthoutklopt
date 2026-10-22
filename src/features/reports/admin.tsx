@@ -146,7 +146,7 @@ function LayoutForm({ layout, onSaved, onError }: { layout: ReportLayout; onSave
         <Input label="Titel" value={form.title} onChange={(event) => set("title", event.target.value)} />
         <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">Logo op het rapport
           <span className="flex flex-wrap items-center gap-3 font-normal">
-            <img src={form.logo || "/favicon.svg"} alt="" className="h-14 w-14 rounded-xl border border-line bg-white object-contain p-1" />
+            <img src={form.logo || "/logo-ihh.png"} alt="" className="h-14 w-auto rounded-xl border border-line bg-white object-contain p-1" />
             <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="text-sm" onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";

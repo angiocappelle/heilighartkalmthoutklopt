@@ -58,7 +58,7 @@ export function MyProfile({ onOpenAdmin }: { onOpenAdmin: () => void }) {
   const named = account.role === "student" || account.role === "teacher";
   const roleLabel = account.viewing
     ? account.viewing.kind === "student" ? "Leerling" : "Leerkracht"
-    : account.role === "admin" ? "Beheerder"
+    : account.role === "admin" ? account.duty === "secretariaat" ? "Secretariaat" : account.duty === "directie" ? "Directie" : "Beheerder"
     : account.role === "teacher" ? "Leerkracht"
     : account.role === "student" ? "Leerling"
     : account.role === "parent" ? "Ouder"
@@ -166,7 +166,7 @@ export function MyProfile({ onOpenAdmin }: { onOpenAdmin: () => void }) {
         <ul className="grid gap-3 sm:grid-cols-2">
           <Tile icon={UserRound} title="Gegevens" text="Naam en telefoon. E-mail en klas blijven staan." onClick={() => setPanel("personal")} />
           {wipePerson ? (
-            <Tile icon={KeyRound} title="Wachtwoord wissen" text="Het oude wachtwoord stopt. Er vertrekt een mail met een knop." onClick={() => setPanel("wipe")} />
+            <Tile icon={KeyRound} title="Wachtwoord wissen" text="Het oude wachtwoord stopt. Er vertrekt een mail met een code." onClick={() => setPanel("wipe")} />
           ) : (
             <Tile icon={KeyRound} title="Wachtwoord" text="Wijzig je wachtwoord. Andere sessies worden afgemeld." onClick={() => setPanel("password")} />
           )}
@@ -174,7 +174,7 @@ export function MyProfile({ onOpenAdmin }: { onOpenAdmin: () => void }) {
           {account.role === "admin" && !account.viewing ? (
             <li className="sm:col-span-2">
               <button type="button" onClick={() => setPanel("school")} className="h-full w-full rounded-2xl border border-line bg-surface p-4 text-left shadow-card hover:bg-ihh-blue-soft">
-                <p className="font-semibold">Planner en punten</p>
+                <p className="font-semibold">Agenda en punten</p>
                 <p className="mt-1 text-sm text-muted">Wat je hier zet, zien de ouders van die klas of leerling. Iemand anders zijn wachtwoord wissen doe je onder Administratie, bij Beveiliging.</p>
               </button>
             </li>
@@ -370,9 +370,9 @@ function NoticeForm({
   const [grades, setGrades] = useState(account.notifyGrades);
   return (
     <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); onSave(mail, planner, grades); }}>
-      <p className="text-sm text-muted">Dit bepaalt alleen het belletje bovenaan. Uit zetten verbergt het seintje. Er gaat geen mail uit. Berichten, planner en punten blijven wel bereikbaar.</p>
+      <p className="text-sm text-muted">Dit bepaalt alleen het belletje bovenaan. Uit zetten verbergt het seintje. Er gaat geen mail uit. Berichten, agenda en punten blijven wel bereikbaar.</p>
       <Check label="Berichten in het belletje" hint="Ongelezen mails. Er gaat geen extra mail uit." checked={mail} onChange={setMail} />
-      <Check label="Planner in het belletje" hint="Taken en toetsen van de komende dagen." checked={planner} onChange={setPlanner} />
+      <Check label="Agenda in het belletje" hint="Taken en toetsen van de komende dagen." checked={planner} onChange={setPlanner} />
       <Check label="Punten in het belletje" hint="Nieuwe resultaten van de laatste weken." checked={grades} onChange={setGrades} />
       <Button type="submit" loading={busy}>Bewaren</Button>
     </form>
@@ -398,7 +398,7 @@ function ParentForm({ account, busy, onSave }: { account: MyAccount; busy: boole
   }
   return (
     <form className="mt-4 flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); onSave(slots); }}>
-      <p className="text-sm text-muted">Deze twee adressen krijgen toegang. Ouders zien berichten die naar hen zijn gestuurd, plus de planner en de punten van {account.student.name}.</p>
+      <p className="text-sm text-muted">Deze twee adressen krijgen toegang. Ouders zien berichten die naar hen zijn gestuurd, plus de agenda en de punten van {account.student.name}.</p>
       {slots.map((slot, index) => (
         <fieldset key={slot.slot} className="flex flex-col gap-3 rounded-2xl border border-line p-3">
           <legend className="px-1 text-sm font-semibold">Ouder {slot.slot}</legend>
@@ -421,7 +421,7 @@ function Family({ children, mail, planner, grades }: { children: MyAccount["chil
           <p className="text-sm text-muted">{child.className ?? "Nog geen klas"}</p>
           {planner ? (
             <>
-              <h4 className="mt-3 text-sm font-semibold">Planner</h4>
+              <h4 className="mt-3 text-sm font-semibold">Agenda</h4>
               {child.planner.length === 0 ? <p className="text-sm text-muted">Nog niets gepland.</p> : (
                 <ul className="mt-1 text-sm">
                   {child.planner.map((item) => <li key={item.id}>{item.dueOn ? `${item.dueOn} · ` : ""}{item.title}</li>)}
@@ -483,7 +483,7 @@ function SchoolForm() {
           .catch((caught) => setError(errorText(caught)))
           .finally(() => setBusy(false));
       }}>
-        <h3 className="font-semibold">Planner voor een klas</h3>
+        <h3 className="font-semibold">Agenda voor een klas</h3>
         <label className="flex flex-col gap-1.5 text-sm font-medium">Klas
           <select value={classId} onChange={(event) => setClassId(event.target.value)} className="h-11 rounded-xl border border-line px-3 font-normal">
             {desk.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -491,7 +491,7 @@ function SchoolForm() {
         </label>
         <Input label="Titel" value={title} onChange={(event) => setTitle(event.target.value)} required />
         <Input label="Datum" type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
-        <Button type="submit" loading={busy}>Op de planner zetten</Button>
+        <Button type="submit" loading={busy}>Op de agenda zetten</Button>
       </form>
       <form className="flex flex-col gap-3" onSubmit={(event) => {
         event.preventDefault();

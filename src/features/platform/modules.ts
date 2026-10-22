@@ -15,7 +15,7 @@ export const primaryModules: PlatformModule[] = [
   { id: "links", label: "Links", status: "live", menu: "links" },
   { id: "afwezigheden", label: "Afwezigheden", status: "live" },
   { id: "berichten", label: "Berichten", status: "live", badge: "messages" },
-  { id: "planner", label: "Planner", status: "live" },
+  { id: "planner", label: "Agenda", status: "live" },
   { id: "oudercontact", label: "Oudercontact", status: "live" },
   { id: "punten", label: "Punten", status: "live" },
   { id: "rapporten", label: "Rapporten", status: "live" },

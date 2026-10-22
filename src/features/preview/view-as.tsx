@@ -34,7 +34,7 @@ export function ViewAs() {
   return (
     <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
       <h2 className="font-semibold">Bekijk de site als</h2>
-      <p className="mt-1 text-sm text-muted">Planner, punten, aanwezigheid, zorg en dit profiel volgen de gekozen persoon. Berichten blijven van jouw account. Je stopt de blik via de oranje balk.</p>
+      <p className="mt-1 text-sm text-muted">Agenda, punten, aanwezigheid, zorg en dit profiel volgen de gekozen persoon. Berichten blijven van jouw account. Je stopt de blik via de oranje balk.</p>
       {students.length === 0 && teachers.length === 0 ? (
         <p className="mt-3 text-sm text-muted">Er staan nog geen leerlingen of leerkrachten. Zet eerst de voorbeeldschool in de administratie.</p>
       ) : (

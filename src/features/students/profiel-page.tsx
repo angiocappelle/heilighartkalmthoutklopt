@@ -13,6 +13,7 @@ import {
 } from "@/features/students/api";
 import { parseRosterFile, rosterTemplate, type ParsedRoster } from "@/features/students/parse-roster";
 import type { Roster, Student } from "@/features/students/types";
+import { SchoolFiles } from "@/features/intake/panel";
 import { LeerkrachtenAdmin } from "@/features/teachers/admin-page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { MyProfile } from "@/features/profile/page";
 import { DemoPanel } from "@/features/demo/panel";
 import { RapportAdmin, TitularissenAdmin } from "@/features/reports/admin";
 import { SecurityPanel, ToolboxPanel } from "@/features/toolbox/panel";
+import { StaffAccessPanel } from "@/features/admin/staff-panel";
 import { MailGroupsAdmin } from "@/features/messages/groups";
 import { YearPanel } from "@/features/years/panel";
 import { LinksEditor } from "@/features/start/editor";
@@ -85,7 +87,7 @@ function ProfielSkeleton() {
 }
 
 function AdminDesk() {
-  const [tab, setTab] = useState<"leerlingen" | "leerkrachten" | "titularissen" | "rapporten" | "schooljaar" | "links" | "groepen" | "toolbox" | "beveiliging">("leerlingen");
+  const [tab, setTab] = useState<"leerlingen" | "leerkrachten" | "titularissen" | "rapporten" | "schooljaar" | "links" | "groepen" | "rechten" | "toolbox" | "beveiliging">("leerlingen");
   const [tick, setTick] = useState(0);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3 py-5 sm:px-4">
@@ -133,6 +135,9 @@ function AdminDesk() {
           <button type="button" role="tab" aria-selected={tab === "groepen"} onClick={() => setTab("groepen")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "groepen" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
             Mailgroepen
           </button>
+          <button type="button" role="tab" aria-selected={tab === "rechten"} onClick={() => setTab("rechten")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "rechten" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
+            Rechten
+          </button>
           <button type="button" role="tab" aria-selected={tab === "toolbox"} onClick={() => setTab("toolbox")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "toolbox" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
             Toolbox
           </button>
@@ -142,7 +147,7 @@ function AdminDesk() {
         </div>
       </header>
       <DemoPanel onChanged={() => setTick((value) => value + 1)} />
-      {tab === "leerlingen" ? <LeerlingenAdmin key={tick} /> : tab === "leerkrachten" ? <LeerkrachtenAdmin key={tick} /> : tab === "titularissen" ? <TitularissenAdmin key={tick} /> : tab === "rapporten" ? <RapportAdmin key={tick} /> : tab === "schooljaar" ? <YearPanel /> : tab === "links" ? <LinksAdmin key={tick} /> : tab === "groepen" ? <MailGroupsAdmin key={tick} /> : tab === "toolbox" ? <ToolboxPanel /> : <SecurityPanel />}
+      {tab === "leerlingen" ? <LeerlingenAdmin key={tick} /> : tab === "leerkrachten" ? <LeerkrachtenAdmin key={tick} /> : tab === "titularissen" ? <TitularissenAdmin key={tick} /> : tab === "rapporten" ? <RapportAdmin key={tick} /> : tab === "schooljaar" ? <YearPanel /> : tab === "links" ? <LinksAdmin key={tick} /> : tab === "groepen" ? <MailGroupsAdmin key={tick} /> : tab === "rechten" ? <StaffAccessPanel key={tick} /> : tab === "toolbox" ? <ToolboxPanel /> : <SecurityPanel />}
     </div>
   );
 }
@@ -233,6 +238,7 @@ function LeerlingenAdmin() {
 
   return (
     <div className="flex flex-col gap-4">
+      <SchoolFiles onDone={() => void reload()} />
       <p className="max-w-2xl text-sm text-muted">
         Maak eerst de klasmappen. Daarna zet je leerlingen erin, met de hand of via een bestand. Bij een leerling zie je ook de ouderprofielen.
       </p>
@@ -315,7 +321,7 @@ function LeerlingenAdmin() {
                 </div>
                 <StudentList
                   students={listed}
-                  empty={listQuery.trim() ? "Geen leerlingen met die zoekterm." : "Nog geen leerlingen. Voeg er een toe of importeer een CSV- of Excel-bestand."}
+                  empty={listQuery.trim() ? "Geen leerlingen met die zoekterm." : "Nog geen leerlingen. Voeg er een toe of importeer een CSV-bestand."}
                   onEdit={setStudentOpen}
                   onRemove={setRemoveStudent}
                 />
@@ -382,7 +388,7 @@ function LeerlingenAdmin() {
       <input
         id="roster-file"
         type="file"
-        accept=".csv,.xlsx,.xls,text/csv"
+        accept=".csv,text/csv"
         className="sr-only"
         onChange={(event) => {
           const file = event.target.files?.[0];

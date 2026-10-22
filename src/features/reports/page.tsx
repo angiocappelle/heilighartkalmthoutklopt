@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
-import { getReportHome, getReportPrint, saveClassComment, saveCouncilComment, saveSubjectComment } from "@/features/reports/api";
+import { deleteReportPhrase, getReportHome, getReportPrint, listReportPhrases, saveClassComment, saveCouncilComment, saveReportPhrase, saveSubjectComment } from "@/features/reports/api";
 import { ReportSheet } from "@/features/reports/sheet";
 import type { ReportHome, ReportLayout, ReportStudent, ReportSubject } from "@/features/reports/types";
 import { Button } from "@/components/ui/button";
@@ -47,14 +47,12 @@ function SignedOut() {
 function Desk({ period }: { period: string }) {
   const [home, setHome] = useState<ReportHome | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [subjectId, setSubjectId] = useState("");
   const [studentId, setStudentId] = useState("");
 
   function load(next?: { periodId?: string; classId?: string }) {
     getReportHome({ data: { periodId: next?.periodId ?? home?.periodId ?? period, classId: next?.classId ?? home?.classId ?? "" } })
       .then((data) => {
         setHome(data);
-        setSubjectId((current) => data.subjects.some((item) => item.id === current) ? current : data.subjects.find((item) => item.canEdit)?.id ?? data.subjects[0]?.id ?? "");
         setStudentId((current) => data.students.some((item) => item.id === current) ? current : data.students[0]?.id ?? "");
       })
       .catch((caught) => setError(errorText(caught)));
@@ -67,7 +65,6 @@ function Desk({ period }: { period: string }) {
   }, []);
 
   if (!home) return <div className="mx-auto max-w-5xl px-4 py-6"><div className="h-64 animate-pulse rounded-2xl bg-chip" /></div>;
-  const subject = home.subjects.find((item) => item.id === subjectId) ?? null;
   const student = home.students.find((item) => item.id === studentId) ?? home.students[0] ?? null;
   const tutors = home.classes.find((item) => item.id === home.classId)?.tutorNames ?? "";
 
@@ -97,38 +94,7 @@ function Desk({ period }: { period: string }) {
         </div>
       ) : null}
       {home.role === "admin" || home.role === "teacher" ? (
-        <section className="rounded-2xl border border-ihh-orange/40 bg-ihh-orange-soft p-4">
-          <h2 className="font-semibold">Klassenraad</h2>
-          {home.canCouncil ? (
-            <>
-              <p className="mt-1 text-sm text-muted">Alleen de titularissen van deze klas zien en schrijven dit. Vakleerkrachten zien het niet.</p>
-              <ul className="mt-3 flex flex-col gap-2">
-                {home.students.map((item) => (
-                  <CommentRow key={item.id} label={item.name} value={item.council} onSave={(body) => saveCouncilComment({ data: { periodId: home.periodId, classId: home.classId, studentId: item.id, body } })} />
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="mt-1 text-sm text-muted">Dit blok is voor de titularissen van {home.classes.find((item) => item.id === home.classId)?.name ?? "deze klas"}. Jij schrijft het vakcommentaar hieronder.</p>
-          )}
-        </section>
-      ) : null}
-      {home.subjects.some((item) => item.canEdit) ? (
-        <section className="rounded-2xl border border-line bg-surface p-4">
-          <h2 className="font-semibold">Vakcommentaar</h2>
-          <p className="mt-1 text-sm text-muted">Dit komt naast jouw vak op het rapport van elke leerling.</p>
-          <div className="mt-3 flex flex-wrap gap-1">
-            {home.subjects.filter((item) => item.canEdit).map((item) => (
-              <button key={item.id} type="button" onClick={() => setSubjectId(item.id)} className={`h-8 rounded-full px-3 text-xs font-medium ${subjectId === item.id ? "bg-ihh-blue text-on-primary" : "border border-line"}`}>{item.name}</button>
-            ))}
-          </div>
-          {subject?.canEdit ? <ClassFill periodId={home.periodId} classId={home.classId} subjectId={subject.id} onDone={() => load()} onError={setError} /> : null}
-          <ul className="mt-3 flex flex-col gap-2">
-            {home.students.map((item) => (
-              <CommentRow key={item.id} label={item.name} value={item.scores.find((score) => score.subjectId === subjectId)?.comment ?? ""} onSave={(body) => saveSubjectComment({ data: { periodId: home.periodId, classId: home.classId, subjectId, studentId: item.id, body } })} />
-            ))}
-          </ul>
-        </section>
+        <Overview home={home} student={student} onStudent={setStudentId} onSaved={() => load()} onError={setError} />
       ) : null}
       {student ? (
         <div>
@@ -146,11 +112,126 @@ function Desk({ period }: { period: string }) {
   );
 }
 
-function ClassFill({ periodId, classId, subjectId, onDone, onError }: { periodId: string; classId: string; subjectId: string; onDone: () => void; onError: (value: string) => void }) {
+function Overview({
+  home,
+  student,
+  onStudent,
+  onSaved,
+  onError,
+}: {
+  home: ReportHome;
+  student: ReportStudent | null;
+  onStudent: (id: string) => void;
+  onSaved: () => void;
+  onError: (value: string) => void;
+}) {
+  const mine = home.subjects.filter((item) => item.canEdit);
+  const [phrases, setPhrases] = useState<{ id: string; body: string; shared: boolean; mine: boolean }[]>([]);
+  const [share, setShare] = useState(false);
+  function loadPhrases() {
+    listReportPhrases().then(setPhrases).catch(() => setPhrases([]));
+  }
+  useEffect(() => { loadPhrases(); }, []);
+  function remember(body: string) {
+    saveReportPhrase({ data: { body, shared: share && home.role === "admin" } }).then(loadPhrases).catch(onError);
+  }
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4">
+      <h2 className="font-semibold">Punten per leerling</h2>
+      <p className="mt-1 text-sm text-muted">
+        Alle vakken van deze klas staan naast elkaar. Bij je eigen vak schrijf je feedback. Een standaardzin vul je in en pas je daarna nog aan. {home.canCouncil ? "Als titularis schrijf je onderaan ook de algemene feedback." : "De algemene feedback is voor de titularis."}
+      </p>
+      {home.role === "admin" ? (
+        <label className="mt-2 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={share} onChange={(event) => setShare(event.target.checked)} />
+          Nieuwe standaardzinnen gelden voor alle leerkrachten
+        </label>
+      ) : null}
+      <div className="mt-3 max-h-[24rem] overflow-auto rounded-xl border border-line">
+        <table className="w-full min-w-[36rem] border-collapse text-sm">
+          <thead className="sticky top-0 z-10 bg-ihh-blue text-on-primary">
+            <tr>
+              <th className="sticky left-0 z-20 bg-ihh-blue px-3 py-2 text-left font-semibold">Leerling</th>
+              {home.subjects.map((subject) => (
+                <th key={subject.id} className="px-2 py-2 text-left font-semibold">
+                  <span className="block max-w-28 truncate">{subject.name}</span>
+                  {subject.canEdit ? <span className="block text-xs font-normal text-on-primary/80">jouw vak</span> : null}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {home.students.map((item, row) => (
+              <tr key={item.id} className={item.id === student?.id ? "bg-ihh-blue-soft" : row % 2 ? "bg-page" : "bg-surface"}>
+                <th className="sticky left-0 z-10 bg-inherit px-3 py-1.5 text-left font-medium">
+                  <button type="button" className="text-left" onClick={() => onStudent(item.id)}>{item.name}</button>
+                </th>
+                {home.subjects.map((subject) => {
+                  const score = item.scores.find((entry) => entry.subjectId === subject.id);
+                  const low = score?.value !== null && score?.value !== undefined && score.value < home.layout.failBelow;
+                  return (
+                    <td key={subject.id} className="px-2 py-1.5">
+                      <button type="button" onClick={() => onStudent(item.id)} className={low ? "font-semibold text-danger" : "font-medium"}>
+                        {score?.value === null || score?.value === undefined ? "—" : score.value}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {mine.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-2">
+          {mine.map((subject) => (
+            <ClassFill key={subject.id} periodId={home.periodId} classId={home.classId} subjectId={subject.id} subjectName={subject.name} onDone={onSaved} onError={onError} />
+          ))}
+        </div>
+      ) : null}
+      {student ? (
+        <div className="mt-4 flex flex-col gap-3">
+          <h3 className="font-semibold">{student.name}</h3>
+          {mine.length === 0 && !home.canCouncil ? <p className="text-sm text-muted">Je geeft in deze klas geen vak. De punten hierboven kun je wel bekijken.</p> : null}
+          {mine.map((subject) => {
+            const score = student.scores.find((entry) => entry.subjectId === subject.id);
+            return (
+              <div key={subject.id} className="rounded-xl border border-line p-3">
+                <p className="text-sm font-semibold">{subject.name} <span className="font-normal text-muted">{score?.value === null || score?.value === undefined ? "nog geen punten" : `${score.value}${home.layout.asPercent ? " %" : "/20"}`}</span></p>
+                <CommentRow
+                  label="Feedback voor dit vak"
+                  value={score?.comment ?? ""}
+                  phrases={phrases}
+                  onRemember={remember}
+                  onForget={(id) => deleteReportPhrase({ data: id }).then(loadPhrases).catch(onError)}
+                  onSave={(body) => saveSubjectComment({ data: { periodId: home.periodId, classId: home.classId, subjectId: subject.id, studentId: student.id, body } })}
+                />
+              </div>
+            );
+          })}
+          {home.canCouncil ? (
+            <div className="rounded-xl bg-ihh-orange-soft p-3">
+              <CommentRow
+                label="Algemene feedback, als titularis"
+                value={student.council}
+                phrases={phrases}
+                onRemember={remember}
+                onForget={(id) => deleteReportPhrase({ data: id }).then(loadPhrases).catch(onError)}
+                onSave={(body) => saveCouncilComment({ data: { periodId: home.periodId, classId: home.classId, studentId: student.id, body } })}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : <p className="mt-3 text-sm text-muted">Deze klas heeft nog geen leerlingen.</p>}
+    </section>
+  );
+}
+
+function ClassFill({ periodId, classId, subjectId, subjectName, onDone, onError }: { periodId: string; classId: string; subjectId: string; subjectName: string; onDone: () => void; onError: (value: string) => void }) {
   const [body, setBody] = useState("");
   return (
-    <div className="mt-3 flex flex-col gap-2 rounded-xl bg-page p-3 sm:flex-row sm:items-end">
-      <label className="flex flex-1 flex-col gap-1 text-sm font-medium">Zelfde tekst voor de hele klas
+    <div className="flex flex-col gap-2 rounded-xl bg-page p-3 sm:flex-row sm:items-end">
+      <label className="flex flex-1 flex-col gap-1 text-sm font-medium">Zelfde feedback voor {subjectName}, hele klas
         <textarea value={body} onChange={(event) => setBody(event.target.value)} className="min-h-16 rounded-xl border border-line bg-surface px-3 py-2 font-normal" />
       </label>
       <Button type="button" variant="outline" onClick={() => saveClassComment({ data: { periodId, classId, subjectId, body } }).then(onDone).catch((caught) => onError(errorText(caught)))}>Voor iedereen zetten</Button>
@@ -158,15 +239,53 @@ function ClassFill({ periodId, classId, subjectId, onDone, onError }: { periodId
   );
 }
 
-function CommentRow({ label, value, onSave }: { label: string; value: string; onSave: (body: string) => Promise<unknown> }) {
+function CommentRow({
+  label,
+  value,
+  onSave,
+  phrases,
+  onRemember,
+  onForget,
+}: {
+  label: string;
+  value: string;
+  onSave: (body: string) => Promise<unknown>;
+  phrases?: { id: string; body: string; shared: boolean; mine: boolean }[];
+  onRemember?: (body: string) => void;
+  onForget?: (id: string) => void;
+}) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   return (
-    <li>
+    <div>
       <label className="flex flex-col gap-1 text-sm font-medium">{label}
         <textarea value={text} onChange={(event) => setText(event.target.value)} onBlur={() => { if (text !== value) void onSave(text); }} className="min-h-16 rounded-xl border border-line bg-page px-3 py-2 font-normal" />
       </label>
-    </li>
+      {phrases ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <select
+            value=""
+            onChange={(event) => {
+              const next = event.target.value;
+              if (!next) return;
+              setText(next);
+              if (next !== value) void onSave(next);
+            }}
+            className="h-9 max-w-full rounded-xl border border-line bg-surface px-2 text-sm"
+          >
+            <option value="">Standaardzin kiezen</option>
+            {phrases.map((phrase) => <option key={phrase.id} value={phrase.body}>{phrase.shared ? "School · " : ""}{phrase.body}</option>)}
+          </select>
+          <button type="button" className="text-sm font-medium text-ihh-blue" onClick={() => onRemember?.(text)}>Deze zin bewaren</button>
+          {phrases.some((phrase) => phrase.mine && phrase.body === text) ? (
+            <button type="button" className="text-sm text-ihh-orange" onClick={() => {
+              const own = phrases.find((phrase) => phrase.mine && phrase.body === text);
+              if (own) onForget?.(own.id);
+            }}>Deze zin schrappen</button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

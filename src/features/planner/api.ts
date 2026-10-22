@@ -4,6 +4,7 @@ import { parseUntis } from "@/features/planner/parse-untis";
 import type { ImportReport, PlanCell, PlanDayItem, PlanHour, PlanMark, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { readLens } from "@/features/preview/lens";
+import { rebuildMailGroups } from "@/features/messages/groups-build";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -129,6 +130,20 @@ async function feedPath(sql: Sql, userId: string): Promise<string> {
   }
   return `/api/planner/${token}`;
 }
+
+export const refreshFeed = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
+    await sql`
+      insert into user_settings (user_id, feed_token) values (${context.userId}, ${token})
+      on conflict (user_id) do update set feed_token = excluded.feed_token
+    `;
+    return `/api/planner/${token}`;
+  });
 
 export const getPlannerWeek = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -561,6 +576,7 @@ export const importUntis = createServerFn({ method: "POST" })
       const className = classes.find((item) => item.id === row.classId)?.name ?? "";
       hours.set(key, { className, subject: row.subject, hours: (current?.hours ?? 0) + 1 });
     }
+    await rebuildMailGroups(sql);
     return {
       imported: accepted.length,
       kept,
@@ -821,7 +837,7 @@ export const saveOwnPlan = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
-    if (viewer.role !== "student" && viewer.role !== "teacher" && viewer.role !== "admin") throw new Error("Enkel een leerling of leerkracht zet iets in de eigen planner.");
+    if (viewer.role !== "student" && viewer.role !== "teacher" && viewer.role !== "admin") throw new Error("Enkel een leerling of leerkracht zet iets in de eigen agenda.");
     await sql`
       insert into planner_items (id, class_id, title, body, due_on, created_by, kind, occurs_on, scale, owner_user_id, audience, period)
       values (${crypto.randomUUID()}, null, ${data.title}, '', ${data.date}, ${context.userId}, 'personal', ${data.date}, ${data.remind ? "material" : ""}, ${context.userId}, 'personal', ${data.period})
@@ -1045,7 +1061,7 @@ export async function icsForToken(token: string): Promise<string | null> {
           from schedule_slots s join school_classes c on c.id = s.class_id
         `).filter((row) => classIds.includes(row.class_id))
       : [];
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Klopt//Planner//NL", "CALSCALE:GREGORIAN"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Klopt//Agenda//NL", "CALSCALE:GREGORIAN"];
   for (let week = 0; week < 16; week += 1) {
     const monday = addDays(start, week * 7);
     for (const slot of slots) {

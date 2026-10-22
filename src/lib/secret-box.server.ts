@@ -5,6 +5,9 @@ const box = globalThis as typeof globalThis & { __kloptSecretBox__?: string };
 function material(): string {
   const fromEnv = process.env.BETTER_AUTH_SECRET?.trim();
   if (fromEnv) return fromEnv;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("BETTER_AUTH_SECRET ontbreekt. Zonder die sleutel zijn versleutelde gegevens na een herstart onleesbaar.");
+  }
   box.__kloptSecretBox__ ??= randomBytes(32).toString("hex");
   return box.__kloptSecretBox__;
 }

@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/punten",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Punten — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 19,
+      "bodyTextHash": "2bbb5581fdd842484c439744548941af502eebdd0620f32602a80ee620b07214",
+      "bodyTextPrefix": "… Start Vakken Menu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/punten-page.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Punten — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 313,
+      "bodyTextHash": "c9f81427ea5624ace7853e253758414775a8bee0a51935878fd05d8664f9948d",
+      "bodyTextPrefix": "A Aanmelden Start Menu Punten Meld je aan om het puntenboek of j",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/punten-page-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/punten-page.json"
+}

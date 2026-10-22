@@ -1,4 +1,6 @@
-export type ScoreKind = "permanent" | "task" | "test" | "exam";
+import type { ScoreKind, ScoreRule } from "@/features/scores/calc";
+
+export type { ScoreKind, ScoreRule };
 
 export type ScorePeriod = {
   id: string;
@@ -6,6 +8,8 @@ export type ScorePeriod = {
   startsOn: string;
   endsOn: string;
   published: boolean;
+  frozen: boolean;
+  weight: number;
 };
 
 export type ScoreCourse = {
@@ -30,17 +34,28 @@ export type ScoreCell = {
   studentId: string;
   score: number | null;
   comment: string;
+  status: string;
+  letter: string;
 };
 
 export type ScoreStudent = {
   id: string;
   name: string;
   conduct: string;
+  year: number | null;
+  alert: string;
 };
 
 export type ScoreSubject = {
   subject: string;
   average: number | null;
+  base: number;
+  dw: number | null;
+  exam: number | null;
+  provisional: boolean;
+  year: number | null;
+  dwShare: number;
+  noExam: boolean;
   items: {
     id: string;
     title: string;
@@ -51,6 +66,8 @@ export type ScoreSubject = {
     date: string;
     comment: string;
     hidden: boolean;
+    status: string;
+    letter: string;
   }[];
 };
 
@@ -58,6 +75,8 @@ export type ScoreBook = {
   role: "admin" | "teacher" | "student" | "parent" | "member";
   periods: ScorePeriod[];
   periodId: string;
+  periodStarts: string;
+  periodEnds: string;
   courses: ScoreCourse[];
   classId: string;
   subjectId: string;
@@ -69,6 +88,9 @@ export type ScoreBook = {
   subjects: ScoreSubject[];
   conduct: string;
   published: boolean;
+  frozen: boolean;
+  periodWeight: number;
   hideScores: boolean;
   canEdit: boolean;
+  rule: ScoreRule;
 };

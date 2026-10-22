@@ -100,12 +100,14 @@ export function SecurityPanel() {
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
       <h2 className="font-semibold">Beveiliging</h2>
+      <p className="mt-1 text-sm text-muted">Zorgdossiers van minderjarigen horen op een server die de directie of de DPO goedkeurt. Zet dat vast vóór er echte dossiers in staan.</p>
       <ul className="mt-2 flex flex-col gap-1 text-sm text-muted">
+        <li>Een nieuw account kiest zelf een wachtwoord en bevestigt daarna de code uit de schoolmail. Zonder die code komt niemand binnen, ook niet als iemand het adres raadt. Vertrok de mail niet, dan staat de code bij Wachtwoorden.</li>
         <li>Elke pagina vraagt een aangemeld account. Beheeracties kijken nog eens na of je beheerder bent.</li>
-        <li>Zorgdossiers zijn afgeschermd. Vertrouwelijke fiches zien enkel de auteur, het zorgteam en de directie. Leerlingen en ouders zien die niet.</li>
+        <li>Een notitie of afspraak in het leerlingvolgsysteem ziet de leerling, tenzij je Intern houden aanvinkt. Dan zien enkel de auteur, het zorgteam en de directie die.</li>
         <li>Rapporten voor leerlingen en ouders verschijnen pas als de periode gepubliceerd is.</li>
-        <li>Wachtwoorden van accounts, de mailserver en Toolbox worden versleuteld bewaard. Een wijziging meldt andere sessies af. Wissen van iemand anders stuurt een mail met een knop; jij ziet het nieuwe wachtwoord niet.</li>
-        <li>Beheerders en leerkrachten geven bij elke aanmelding een code in, vóór er een pagina opent. Leerlingen en ouders slaan die stap over. De code geldt voor die aanmelding.</li>
+        <li>Wachtwoorden van accounts, de mailserver en Toolbox worden versleuteld bewaard. Een wijziging meldt andere sessies af. Wissen van iemand anders stuurt een mail met een code; jij ziet het nieuwe wachtwoord niet.</li>
+        <li>Beheerders en leerkrachten vullen een code in. Die blijft 4 uur geldig op dit toestel. Daarna, of op een ander toestel, volgt de code opnieuw. Leerlingen en ouders slaan die stap over.</li>
         <li>Bij het aanzetten krijg je 8 herstelcodes. Schrijf ze op papier. Elk werkt één keer als de telefoon weg is.</li>
       </ul>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}

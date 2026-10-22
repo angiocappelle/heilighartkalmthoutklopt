@@ -32,6 +32,7 @@ export type ImportRow = {
   lastName: string;
   className: string;
   studentNumber: string;
+  email?: string;
 };
 
 export type ImportResult = {

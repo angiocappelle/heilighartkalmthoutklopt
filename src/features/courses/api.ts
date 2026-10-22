@@ -735,7 +735,7 @@ export const reviewTask = createServerFn({ method: "POST" })
         await sql`
           insert into score_entries (id, assessment_id, student_id, score, comment)
           values (${crypto.randomUUID()}, ${assessmentId}, ${target.id}, ${data.score}, ${data.feedback})
-          on conflict (assessment_id, student_id) do update set score = excluded.score, comment = excluded.comment
+          on conflict (assessment_id, student_id) do update set score = excluded.score, comment = excluded.comment, status = '', letter = ''
         `;
       }
     }

@@ -227,8 +227,8 @@ async function loadRoll(sql: Sql, input: { slotId: string | null; classId: strin
     rollId = again[0]?.id ?? rollId;
     existing[0] = again[0] ?? { id: rollId, confirmed_at: null };
   }
-  const students = await sql<{ id: string; first_name: string; last_name: string; photo: string; status: string | null; minutes_late: number | null; note: string | null }>`
-    select s.id, s.first_name, s.last_name, s.photo, m.status, m.minutes_late, m.note
+  const students = await sql<{ id: string; first_name: string; last_name: string; photo: string; status: string | null; code: string | null; minutes_late: number | null; note: string | null }>`
+    select s.id, s.first_name, s.last_name, s.photo, m.status, m.code, m.minutes_late, m.note
     from students s
     left join attendance_marks m on m.student_id = s.id and m.roll_id = ${rollId}
     where s.class_id = ${input.classId}
@@ -239,14 +239,18 @@ async function loadRoll(sql: Sql, input: { slotId: string | null; classId: strin
     where starts_on <= ${input.date} and ends_on >= ${input.date}
   `;
   const noticeOf = new Map(notices.map((row) => [row.student_id, row.reason]));
+  const { stilAlerts } = await import("@/features/care/api");
+  const alerts = await stilAlerts(sql, students.map((row) => row.id));
   const people: RollStudent[] = students.map((row) => ({
     id: row.id,
     name: `${row.first_name} ${row.last_name}`,
     photo: row.photo.startsWith("data:image/") ? row.photo : "",
     status: statuses.has(row.status as AttendanceStatus) ? (row.status as AttendanceStatus) : "present",
+    code: row.code ?? "",
     minutesLate: num(row.minutes_late),
     note: row.note ?? "",
     notice: noticeOf.get(row.id) ?? "",
+    alert: alerts.get(row.id) ?? "",
   }));
   return {
     id: rollId,
@@ -364,8 +368,8 @@ function schoolStart(): string {
 }
 
 async function editableRoll(sql: Sql, access: Access, rollId: string) {
-  const rolls = await sql<{ id: string; class_id: string; teacher_id: string | null }>`
-    select id, class_id, teacher_id from attendance_rolls where id = ${rollId} limit 1
+  const rolls = await sql<{ id: string; class_id: string; teacher_id: string | null; period: number; occurs_on: string | Date }>`
+    select id, class_id, teacher_id, period, occurs_on from attendance_rolls where id = ${rollId} limit 1
   `;
   const roll = rolls[0];
   if (!roll || !(await mayMark(sql, access, roll.class_id, roll.teacher_id))) throw new Error("Je mag deze klaslijst niet invullen.");
@@ -374,16 +378,23 @@ async function editableRoll(sql: Sql, access: Access, rollId: string) {
 
 export const saveAttendance = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { rollId: string; studentId: string; status: string; minutesLate?: number | null; note?: string }) => {
+  .validator((input: { rollId: string; studentId: string; status: string; code?: string; minutesLate?: number | null; note?: string }) => {
     if (!statuses.has(input.status as AttendanceStatus)) throw new Error("Die status bestaat niet.");
     const minutes = input.status === "late" ? Number(input.minutesLate ?? 0) : null;
     if (input.status === "late" && (!Number.isInteger(minutes) || (minutes ?? 0) < 1 || (minutes ?? 0) > 180)) {
       throw new Error("Geef het aantal minuten te laat, tussen 1 en 180.");
     }
+    const allowed = new Set(["", "Z", "B", "R", "O"]);
+    const raw = typeof input.code === "string" ? input.code.trim().toUpperCase() : "";
+    let code = allowed.has(raw) ? raw : "";
+    if (input.status === "absent" && !code) code = "O";
+    if (input.status === "excused" && (code === "" || code === "O")) code = "B";
+    if (input.status === "present" || input.status === "late") code = "";
     return {
       rollId: plain(input.rollId, 80),
       studentId: plain(input.studentId, 80),
       status: input.status as AttendanceStatus,
+      code,
       minutesLate: minutes,
       note: plain(input.note, 240),
     };
@@ -396,19 +407,35 @@ export const saveAttendance = createServerFn({ method: "POST" })
     const roll = await editableRoll(sql, access, data.rollId);
     const students = await sql<{ id: string }>`select id from students where id = ${data.studentId} and class_id = ${roll.class_id} limit 1`;
     if (!students[0]) throw new Error("Deze leerling zit niet in de klas.");
-    const before = await sql<{ status: string; first_name: string; last_name: string }>`
-      select coalesce(m.status, '') as status, s.first_name, s.last_name
+    const before = await sql<{ status: string; parent_told: boolean; first_name: string; last_name: string }>`
+      select coalesce(m.status, '') as status, coalesce(m.parent_told, false) as parent_told, s.first_name, s.last_name
       from students s
       left join attendance_marks m on m.student_id = s.id and m.roll_id = ${data.rollId}
       where s.id = ${data.studentId}
       limit 1
     `;
     await sql`
-      insert into attendance_marks (id, roll_id, student_id, status, minutes_late, note, updated_by)
-      values (${crypto.randomUUID()}, ${data.rollId}, ${data.studentId}, ${data.status}, ${data.minutesLate}, ${data.note}, ${access.userId})
+      insert into attendance_marks (id, roll_id, student_id, status, code, minutes_late, note, updated_by)
+      values (${crypto.randomUUID()}, ${data.rollId}, ${data.studentId}, ${data.status}, ${data.code}, ${data.minutesLate}, ${data.note}, ${access.userId})
       on conflict (roll_id, student_id) do update
-      set status = excluded.status, minutes_late = excluded.minutes_late, note = excluded.note, updated_by = excluded.updated_by, updated_at = now()
+      set status = excluded.status, code = excluded.code, minutes_late = excluded.minutes_late, note = excluded.note, updated_by = excluded.updated_by, updated_at = now()
     `;
+    if (roll.period === 1 && data.code === "O" && !before[0]?.parent_told) {
+      const parents = await sql<{ email: string; name: string }>`
+        select email, name from guardians where student_id = ${data.studentId} and email <> ''
+      `;
+      const who = before[0] ? `${before[0].first_name} ${before[0].last_name}` : "je kind";
+      const { sendSchoolMail } = await import("@/features/profile/password-server");
+      for (const parent of parents) {
+        await sendSchoolMail(sql, parent.email, {
+          subject: `${who} is afwezig in het eerste lesuur`,
+          text: `Beste ${parent.name || "ouder"}, ${who} staat ongewettigd afwezig in het eerste lesuur (${day(roll.occurs_on)}).`,
+          html: `<p>Beste ${parent.name || "ouder"}, ${who} staat ongewettigd afwezig in het eerste lesuur (${day(roll.occurs_on)}).</p>`,
+        });
+      }
+      if (parents.length > 0) await sql`update attendance_marks set parent_told = true where roll_id = ${data.rollId} and student_id = ${data.studentId}`;
+    }
+    if (data.code === "O") await flagTruancy(sql, data.studentId);
     const labels: Record<string, string> = { present: "aanwezig", late: "te laat", absent: "afwezig", excused: "gewettigd" };
     const oldStatus = before[0]?.status || "";
     if (oldStatus !== data.status) {
@@ -486,8 +513,8 @@ export const exportAttendance = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await ensureSchoolSchema();
     const sql = await requireAdmin(context.userId);
-    const rows = await sql<{ occurs_on: string | Date; class_name: string; period: number; subject_label: string; first_name: string; last_name: string; student_number: string; status: string; minutes_late: number | null; note: string }>`
-      select r.occurs_on, c.name as class_name, r.period, r.subject_label, s.first_name, s.last_name, s.student_number, m.status, m.minutes_late, m.note
+    const rows = await sql<{ occurs_on: string | Date; class_name: string; period: number; subject_label: string; first_name: string; last_name: string; student_number: string; status: string; code: string | null; minutes_late: number | null; note: string }>`
+      select r.occurs_on, c.name as class_name, r.period, r.subject_label, s.first_name, s.last_name, s.student_number, m.status, m.code, m.minutes_late, m.note
       from attendance_marks m
       join attendance_rolls r on r.id = m.roll_id
       join students s on s.id = m.student_id
@@ -495,9 +522,9 @@ export const exportAttendance = createServerFn({ method: "POST" })
       where r.occurs_on between ${data.from} and ${data.to} and m.status <> 'present' and r.confirmed_at is not null
       order by r.occurs_on, c.name, r.period, s.last_name
     `;
-    const lines = ["datum;klas;lesuur;vak;leerling;stamboeknummer;status;minuten;nota"];
+    const lines = ["datum;klas;lesuur;vak;leerling;stamboeknummer;status;code;minuten;nota"];
     for (const row of rows) {
-      lines.push([day(row.occurs_on), row.class_name, row.period, row.subject_label, `${row.first_name} ${row.last_name}`, row.student_number, row.status, row.minutes_late ?? "", row.note].map(csv).join(";"));
+      lines.push([day(row.occurs_on), row.class_name, row.period, row.subject_label, `${row.first_name} ${row.last_name}`, row.student_number, row.status, row.code ?? "", row.minutes_late ?? "", row.note].map(csv).join(";"));
     }
     return lines.join("\n");
   });
@@ -505,3 +532,44 @@ export const exportAttendance = createServerFn({ method: "POST" })
 function csv(value: string | number): string {
   return `"${String(value).replace(/"/g, '""')}"`;
 }
+
+async function flagTruancy(sql: Sql, studentId: string) {
+  const rows = await sql<{ occurs_on: string | Date; period: number }>`
+    select r.occurs_on, r.period
+    from attendance_marks m
+    join attendance_rolls r on r.id = m.roll_id
+    where m.student_id = ${studentId} and m.code = 'O' and r.occurs_on >= ${schoolStart()}
+  `;
+  const halves = new Set(rows.map((row) => `${day(row.occurs_on)}-${row.period < 5 ? "v" : "n"}`));
+  const limitRows = await sql<{ absence_limit: number }>`select absence_limit from school_flags where id = 'school'`;
+  const limit = Number(limitRows[0]?.absence_limit) || 9;
+  if (halves.size < limit) return;
+  const existing = await sql<{ id: string }>`
+    select id from care_alerts where student_id = ${studentId} and kind = 'spijbel' and created_on >= ${schoolStart()} limit 1
+  `;
+  if (existing[0]) return;
+  const today = todayIso();
+  await sql`
+    insert into care_alerts (id, student_id, kind, detail, created_on)
+    values (${crypto.randomUUID()}, ${studentId}, 'spijbel', ${`${halves.size} halve dagen ongewettigd`}, ${today})
+  `;
+}
+
+export const exportEnrolments = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(() => ({}))
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const rows = await sql<{ first_name: string; last_name: string; student_number: string; class_name: string | null; email: string; left_on: string }>`
+      select s.first_name, s.last_name, s.student_number, c.name as class_name, s.email, s.left_on
+      from students s
+      left join school_classes c on c.id = s.class_id
+      order by c.name, s.last_name
+    `;
+    const lines = ["achternaam;voornaam;stamboeknummer;klas;email;uitgeschreven"];
+    for (const row of rows) {
+      lines.push([row.last_name, row.first_name, row.student_number, row.class_name ?? "", row.email, row.left_on].map(csv).join(";"));
+    }
+    return lines.join("\n");
+  });

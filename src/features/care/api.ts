@@ -7,7 +7,7 @@ import { assertStaffMfa } from "@/features/mfa/api";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
-const categories = new Set<CareCategory>(["care", "discipline", "medical", "parents"]);
+const categories = new Set<CareCategory>(["care", "discipline", "medical", "parents", "council", "clb"]);
 const measureKinds = new Set<MeasureKind>(["stimulate", "compensate", "remediate", "dispense"]);
 
 type Access = {
@@ -100,7 +100,9 @@ export const getCareDesk = createServerFn({ method: "GET" })
     const sql = await getSql();
     const access = await readAccess(sql, context.userId);
     const team = access.role === "admin" ? await readTeam(sql) : [];
-    if (access.role === "none") return { role: "none", students: [], file: null, team };
+    if (access.role === "admin") await applyRetention(sql);
+    const signals = await loadSignals(sql, access);
+    if (access.role === "none") return { role: "none", students: [], file: null, team, ...signals };
 
     if (access.role === "family") {
       const students = await sql<{ id: string; first_name: string; last_name: string; class_name: string | null }>`
@@ -113,13 +115,15 @@ export const getCareDesk = createServerFn({ method: "GET" })
       `;
       const mine = students.map(studentOf);
       const chosen = mine.find((item) => item.id === data.studentId) ?? mine[0] ?? null;
-      if (!chosen) return { role: "family", students: mine, file: null, team };
+      if (!chosen) return { role: "family", students: mine, file: null, team, ...signals };
       const measures = await measuresFor(sql, chosen.id, true);
+      const notes = await notesFor(sql, access, chosen.id, data.category, data.from, data.to, false);
       return {
         role: "family",
         students: mine,
         team,
-        file: { student: chosen, notes: [], measures, canWrite: false, canShare: false, canModerate: false },
+        ...signals,
+        file: { student: chosen, ...(await dossierOf(sql, chosen.id)), notes, measures, incidents: [], canWrite: false, canShare: false, canModerate: false },
       };
     }
 
@@ -155,29 +159,35 @@ export const getCareDesk = createServerFn({ method: "GET" })
     const known = new Set(students.map((item) => item.id));
     const roster = [...students, ...ownRows.map(studentOf).filter((item) => !known.has(item.id))];
     const student = roster.find((item) => item.id === data.studentId);
-    if (!student) return { role: access.role, students: roster, file: null, team };
+    if (!student) return { role: access.role, students: roster, file: null, team, ...signals };
     if (!(await canOpen(sql, access, student.id))) {
       const own = student.id === access.studentId || access.childIds.includes(student.id);
-      if (!own) return { role: access.role, students: roster, file: null, team };
+      if (!own) return { role: access.role, students: roster, file: null, team, ...signals };
       return {
         role: access.role,
         students: roster,
         team,
-        file: { student, notes: [], measures: await measuresFor(sql, student.id, true), canWrite: false, canShare: false, canModerate: false },
+        ...signals,
+        file: { student, ...(await dossierOf(sql, student.id)), notes: await notesFor(sql, access, student.id, data.category, data.from, data.to, false), measures: await measuresFor(sql, student.id, true), incidents: [], canWrite: false, canShare: false, canModerate: false },
       };
     }
-    const notes = await notesFor(sql, access, student.id, data.category, data.from, data.to);
-    const measures = await measuresFor(sql, student.id, false);
+    const tutor = access.role === "teacher" && access.teacherId ? await tutorOf(sql, access.teacherId, student.id) : false;
+    const notes = await notesFor(sql, access, student.id, data.category, data.from, data.to, tutor);
+    const measures = await measuresFor(sql, student.id, access.role === "teacher" && !tutor);
+    await logView(sql, access, student.name);
     return {
       role: access.role,
       students: roster,
       team,
+      ...signals,
       file: {
         student,
+        ...(await dossierOf(sql, student.id)),
         notes,
         measures,
-        canWrite: true,
-        canShare: access.role === "admin" || access.role === "care",
+        incidents: await incidentsFor(sql, student.id),
+        canWrite: access.role === "admin" || access.role === "care" || tutor,
+        canShare: access.role === "admin" || access.role === "care" || tutor,
         canModerate: access.role === "admin" || access.role === "care",
       },
     };
@@ -187,12 +197,38 @@ function studentOf(row: { id: string; first_name: string; last_name: string; cla
   return { id: row.id, name: `${row.first_name} ${row.last_name}`, className: row.class_name };
 }
 
-async function notesFor(sql: Sql, access: Access, studentId: string, category: string, from: string, to: string): Promise<CareNote[]> {
+async function dossierOf(sql: Sql, studentId: string) {
+  const rows = await sql<{ photo: string; student_number: string; class_id: string | null; left_on: string }>`
+    select photo, student_number, class_id, left_on from students where id = ${studentId} limit 1
+  `;
+  const row = rows[0];
+  const tutors = row?.class_id
+    ? await sql<{ first_name: string; last_name: string }>`
+        select t.first_name, t.last_name
+        from class_tutors ct
+        join teachers t on t.id = ct.teacher_id
+        where ct.class_id = ${row.class_id}
+        order by ct.slot
+      `
+    : [];
+  const contacts = await sql<{ name: string; email: string }>`
+    select name, email from guardians where student_id = ${studentId} and name <> '' order by slot
+  `;
+  return {
+    photo: row?.photo?.startsWith("data:image/") ? row.photo : "",
+    number: row?.student_number ?? "",
+    tutors: tutors.map((tutor) => `${tutor.first_name} ${tutor.last_name}`),
+    contacts,
+    leftOn: row?.left_on ?? "",
+  };
+}
+
+async function notesFor(sql: Sql, access: Access, studentId: string, category: string, from: string, to: string, isTutor: boolean): Promise<CareNote[]> {
   const fromDay = from || null;
   const toDay = to || null;
   const categoryOrNull = category || null;
-  const rows = await sql<{ id: string; category: string; title: string; body: string; confidential: boolean; noted_on: string | Date; author_id: string; author_name: string }>`
-    select id, category, title, body, confidential, noted_on, author_id, author_name
+  const rows = await sql<{ id: string; category: string; title: string; body: string; confidential: boolean; audience: string; noted_on: string | Date; author_id: string; author_name: string }>`
+    select id, category, title, body, confidential, audience, noted_on, author_id, author_name
     from care_notes
     where student_id = ${studentId}
       and (${categoryOrNull}::text is null or category = ${categoryOrNull})
@@ -201,20 +237,34 @@ async function notesFor(sql: Sql, access: Access, studentId: string, category: s
     order by noted_on desc, created_at desc
     limit 200
   `;
-  const staff = access.role === "admin" || access.role === "care";
   return rows
-    .filter((row) => !row.confidential || staff || row.author_id === access.userId)
+    .filter((row) => noteVisible(row, access, isTutor))
     .filter((row) => categories.has(row.category as CareCategory))
     .map((row) => ({
       id: row.id,
       category: row.category as CareCategory,
       title: row.title,
       body: row.body,
-      confidential: row.confidential,
+      audience: audienceOf(row),
+      confidential: audienceOf(row) === "internal",
       notedOn: day(row.noted_on),
       authorName: row.author_name,
       mine: row.author_id === access.userId,
     }));
+}
+
+function audienceOf(row: { audience: string; confidential: boolean }): "family" | "teachers" | "internal" {
+  if (row.audience === "teachers" || row.audience === "internal") return row.audience;
+  return row.confidential ? "internal" : "family";
+}
+
+function noteVisible(row: { category: string; audience: string; confidential: boolean; author_id: string }, access: Access, isTutor: boolean): boolean {
+  const audience = audienceOf(row);
+  const secret = row.category === "medical" || row.category === "clb" || audience === "internal";
+  if (access.role === "family") return audience === "family" && !secret;
+  if (access.role === "admin" || access.role === "care") return true;
+  if (access.role !== "teacher" || secret || !isTutor) return false;
+  return true;
 }
 
 async function measuresFor(sql: Sql, studentId: string, sharedOnly: boolean): Promise<CareMeasure[]> {
@@ -241,17 +291,18 @@ async function readTeam(sql: Sql) {
 
 export const saveCareNote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { studentId: string; category: string; title: string; body: string; confidential: boolean; notedOn: string }) => {
+  .validator((input: { studentId: string; category: string; title: string; body: string; audience?: string; confidential?: boolean; notedOn: string }) => {
     const title = plain(input.title, 140);
     const body = plain(input.body, 4000);
     if (title.length < 2) throw new Error("Geef de fiche een titel.");
     if (!categories.has(input.category as CareCategory)) throw new Error("Kies een categorie.");
+    const audience = input.audience === "teachers" || input.audience === "internal" ? input.audience : input.confidential ? "internal" : "family";
     return {
       studentId: idOf(input.studentId),
       category: input.category as CareCategory,
       title,
       body,
-      confidential: Boolean(input.confidential),
+      audience,
       notedOn: optionalDay(input.notedOn),
     };
   })
@@ -261,11 +312,16 @@ export const saveCareNote = createServerFn({ method: "POST" })
     const sql = await getSql();
     const access = await readAccess(sql, context.userId);
     if (!(await canOpen(sql, access, data.studentId))) throw new Error("Je mag geen fiche schrijven voor deze leerling.");
+    const tutor = access.role === "teacher" && access.teacherId ? await tutorOf(sql, access.teacherId, data.studentId) : false;
+    if (access.role === "teacher" && !tutor) throw new Error("Enkel de klastitularis of de zorg schrijft een fiche.");
+    if (access.role === "teacher" && (data.category === "medical" || data.category === "clb" || data.audience === "internal")) {
+      throw new Error("Medische fiches en CLB-nota's zijn enkel voor de zorg.");
+    }
     const notedOn = data.notedOn || new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
     const who = await sql<{ first_name: string; last_name: string }>`select first_name, last_name from students where id = ${data.studentId} limit 1`;
     await sql`
-      insert into care_notes (id, student_id, author_id, author_name, category, title, body, confidential, noted_on)
-      values (${crypto.randomUUID()}, ${data.studentId}, ${access.userId}, ${plain(access.name, 80)}, ${data.category}, ${data.title}, ${data.body}, ${data.confidential}, ${notedOn})
+      insert into care_notes (id, student_id, author_id, author_name, category, title, body, confidential, audience, noted_on)
+      values (${crypto.randomUUID()}, ${data.studentId}, ${access.userId}, ${plain(access.name, 80)}, ${data.category}, ${data.title}, ${data.body}, ${data.audience === "internal"}, ${data.audience}, ${notedOn})
     `;
     const { recordAudit } = await import("@/features/audit/log");
     await recordAudit(sql, {
@@ -273,7 +329,7 @@ export const saveCareNote = createServerFn({ method: "POST" })
       area: "zorg",
       action: "fiche",
       target: who[0] ? `${who[0].first_name} ${who[0].last_name}` : "leerling",
-      detail: data.confidential ? `${data.title} (vertrouwelijk)` : data.title,
+      detail: data.audience === "internal" ? `${data.title} (intern)` : data.audience === "teachers" ? `${data.title} (leerkrachten)` : data.title,
     });
   });
 
@@ -323,7 +379,7 @@ export const saveCareMeasure = createServerFn({ method: "POST" })
     const sql = await getSql();
     const access = await readAccess(sql, context.userId);
     if (!(await canOpen(sql, access, data.studentId))) throw new Error("Je mag geen maatregel toevoegen voor deze leerling.");
-    const shared = (access.role === "admin" || access.role === "care") && data.shared;
+    const shared = data.shared;
     await sql`
       insert into care_measures (id, student_id, author_id, kind, title, detail, shared)
       values (${crypto.randomUUID()}, ${data.studentId}, ${access.userId}, ${data.kind}, ${data.title}, ${data.detail}, ${shared})
@@ -345,8 +401,8 @@ export const setMeasureFlags = createServerFn({ method: "POST" })
     const rows = await sql<{ student_id: string; shared: boolean }>`select student_id, shared from care_measures where id = ${data.id} limit 1`;
     const measure = rows[0];
     if (!measure || !(await canOpen(sql, access, measure.student_id))) throw new Error("Geen toegang.");
-    const staff = access.role === "admin" || access.role === "care";
-    if (data.shared !== measure.shared && !staff) throw new Error("Enkel het zorgteam of de directie deelt een maatregel met het gezin.");
+    const staff = access.role === "admin" || access.role === "care" || access.role === "teacher";
+    if (data.shared !== measure.shared && !staff) throw new Error("Je mag deze afspraak niet wijzigen.");
     await sql`update care_measures set active = ${data.active}, shared = ${staff ? data.shared : measure.shared} where id = ${data.id}`;
   });
 
@@ -381,4 +437,166 @@ export const removeCareMember = createServerFn({ method: "POST" })
     await ensureSchoolSchema();
     const sql = await requireAdmin(context.userId);
     await sql`delete from care_members where user_id = ${data}`;
+  });
+
+async function tutorOf(sql: Sql, teacherId: string, studentId: string): Promise<boolean> {
+  const rows = await sql<{ teacher_id: string }>`
+    select ct.teacher_id from class_tutors ct
+    join students s on s.class_id = ct.class_id
+    where s.id = ${studentId} and ct.teacher_id = ${teacherId}
+    limit 1
+  `;
+  return Boolean(rows[0]);
+}
+
+async function incidentsFor(sql: Sql, studentId: string) {
+  const rows = await sql<{ id: string; noted_on: string | Date; kind: string; fact: string; sanction: string; detention_on: string | Date | null }>`
+    select id, noted_on, kind, fact, sanction, detention_on from incidents
+    where student_id = ${studentId}
+    order by noted_on desc
+    limit 40
+  `;
+  return rows.map((row) => ({
+    id: row.id,
+    notedOn: day(row.noted_on),
+    kind: row.kind,
+    fact: row.fact,
+    sanction: row.sanction,
+    detentionOn: day(row.detention_on),
+  }));
+}
+
+async function logView(sql: Sql, access: Access, name: string) {
+  if (access.role === "family" || access.role === "none") return;
+  const seen = await sql<{ id: string }>`
+    select id from audit_log
+    where actor_id = ${access.userId} and area = 'zorg' and action = 'bekeken' and target = ${name}
+      and at > now() - interval '1 day'
+    limit 1
+  `;
+  if (seen[0]) return;
+  const { recordAudit } = await import("@/features/audit/log");
+  await recordAudit(sql, { actorId: access.userId, area: "zorg", action: "bekeken", target: name, detail: "dossier geopend" });
+}
+
+async function loadSignals(sql: Sql, access: Access): Promise<{ alerts: { id: string; name: string; detail: string }[]; detentions: { id: string; name: string; detail: string }[] }> {
+  if (access.role !== "admin" && access.role !== "care") return { alerts: [], detentions: [] };
+  const alerts = await sql<{ id: string; name: string; detail: string }>`
+    select a.id, s.first_name || ' ' || s.last_name as name, a.detail
+    from care_alerts a
+    join students s on s.id = a.student_id
+    where a.created_on > current_date - 120
+    order by a.created_on desc
+    limit 20
+  `;
+  const detentions = await sql<{ id: string; name: string; detail: string }>`
+    select i.id, s.first_name || ' ' || s.last_name as name, i.fact as detail
+    from incidents i
+    join students s on s.id = i.student_id
+    where i.sanction = 'strafstudie' and i.detention_on is not null and i.detention_on >= current_date
+    order by i.detention_on
+    limit 40
+  `;
+  return { alerts, detentions };
+}
+
+export async function stilAlerts(sql: Sql, studentIds: string[]): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (studentIds.length === 0) return map;
+  const rows = await sql<{ student_id: string; title: string }>`
+    select student_id, title from care_measures
+    where active = true and shared = true
+      and student_id in (select * from unnest(${studentIds}::text[]))
+    order by title
+  `;
+  for (const row of rows) {
+    const prev = map.get(row.student_id);
+    map.set(row.student_id, prev ? `${prev} · ${row.title}` : row.title);
+  }
+  return map;
+}
+
+function yearsAgo(years: number): string {
+  const date = new Date();
+  date.setUTCFullYear(date.getUTCFullYear() - Math.max(1, years));
+  return date.toISOString().slice(0, 10);
+}
+
+export async function applyRetention(sql: Sql) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
+  const flags = await sql<{ discipline_years: number; remark_years: number; anonymize_years: number; retention_ran: string }>`
+    select discipline_years, remark_years, anonymize_years, retention_ran from school_flags where id = 'school'
+  `;
+  const flag = flags[0];
+  if (!flag || flag.retention_ran === today) return;
+  const disciplineCut = yearsAgo(Number(flag.discipline_years) || 5);
+  const remarkCut = yearsAgo(Number(flag.remark_years) || 2);
+  const anonCut = yearsAgo(Number(flag.anonymize_years) || 2);
+  await sql`delete from care_notes where category = 'discipline' and noted_on < ${disciplineCut}`;
+  await sql`delete from incidents where noted_on < ${disciplineCut}`;
+  await sql`delete from lesson_remarks where created_at < ${remarkCut}::date`;
+  await sql`
+    delete from care_notes
+    where category in ('medical', 'clb')
+      and student_id in (select id from students where left_on <> '' and left_on < ${anonCut})
+  `;
+  await sql`
+    update students set email = '', phone = '', photo = ''
+    where left_on <> '' and left_on < ${anonCut}
+  `;
+  await sql`
+    update guardians set email = ''
+    where student_id in (select id from students where left_on <> '' and left_on < ${anonCut})
+  `;
+  await sql`update school_flags set retention_ran = ${today} where id = 'school'`;
+}
+
+export const saveIncident = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { studentId: string; kind: string; fact: string; sanction: string; notedOn: string; detentionOn?: string }) => {
+    const fact = plain(input.fact, 500);
+    if (fact.length < 3) throw new Error("Schrijf kort wat er gebeurde.");
+    const kinds = new Set(["pesten", "gsm", "telaat", "materiaal", "andere"]);
+    const sanctions = new Set(["", "nota", "strafstudie", "schorsing"]);
+    return {
+      studentId: idOf(input.studentId),
+      kind: kinds.has(input.kind) ? input.kind : "andere",
+      fact,
+      sanction: sanctions.has(input.sanction) ? input.sanction : "",
+      notedOn: optionalDay(input.notedOn),
+      detentionOn: optionalDay(input.detentionOn),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const access = await readAccess(sql, context.userId);
+    if (!(await canOpen(sql, access, data.studentId))) throw new Error("Je mag dit niet noteren.");
+    const tutor = access.role === "teacher" && access.teacherId ? await tutorOf(sql, access.teacherId, data.studentId) : false;
+    if (access.role !== "admin" && access.role !== "care" && !tutor) throw new Error("Enkel de klastitularis of de zorg noteert een incident.");
+    const notedOn = data.notedOn || new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
+    await sql`
+      insert into incidents (id, student_id, noted_on, kind, fact, sanction, detention_on, author_name)
+      values (${crypto.randomUUID()}, ${data.studentId}, ${notedOn}, ${data.kind}, ${data.fact}, ${data.sanction}, ${data.detentionOn || null}, ${plain(access.name, 80)})
+    `;
+    const who = await sql<{ first_name: string; last_name: string }>`select first_name, last_name from students where id = ${data.studentId} limit 1`;
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, {
+      actorId: access.userId,
+      area: "zorg",
+      action: "incident",
+      target: who[0] ? `${who[0].first_name} ${who[0].last_name}` : "leerling",
+      detail: data.fact.slice(0, 160),
+    });
+  });
+
+export const markStudentLeft = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { studentId: string; left: boolean }) => ({ studentId: idOf(input.studentId), left: Boolean(input.left) }))
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
+    await sql`update students set left_on = ${data.left ? today : ""} where id = ${data.studentId}`;
   });

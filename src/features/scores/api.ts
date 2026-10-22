@@ -2,11 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import { readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
-import type { ScoreBook, ScoreCell, ScoreColumn, ScoreCourse, ScoreKind, ScorePeriod, ScoreStudent, ScoreSubject } from "@/features/scores/types";
+import { defaultRule, flag, normalizeKind, ruleFrom, subjectResult, yearTotal, type MarkItem, type ScoreKind, type ScoreRule } from "@/features/scores/calc";
+import type { ScoreBook, ScoreCell, ScoreColumn, ScoreCourse, ScorePeriod, ScoreStudent, ScoreSubject } from "@/features/scores/types";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
-const kinds = new Set<ScoreKind>(["permanent", "task", "test", "exam"]);
+export { weighted } from "@/features/scores/calc";
+
+const kindInput = new Set(["quiz", "synthesis", "task", "practice", "exam", "permanent", "test"]);
+const statuses = new Set(["", "WA", "OA", "VRIJ", "NA"]);
+const letters = new Set(["", "V", "G", "ONV"]);
 
 type Viewer = {
   role: ScoreBook["role"];
@@ -51,6 +56,13 @@ function scoreOf(value: unknown): number | null {
   const parsed = typeof value === "number" ? value : Number(String(value).replace(",", "."));
   if (!Number.isFinite(parsed)) throw new Error("Geen geldig cijfer.");
   return Math.round(parsed * 10) / 10;
+}
+
+function markLabel(score: number | null | undefined, status: string, letter: string): string {
+  if (status) return status;
+  if (letter) return letter;
+  if (score === null || score === undefined) return "leeg";
+  return String(score);
 }
 
 async function linkPeople(sql: Sql, userId: string) {
@@ -132,6 +144,19 @@ async function mayEdit(sql: Sql, viewer: Viewer, classId: string, subjectId: str
   return Boolean(rows[0]);
 }
 
+async function ruleFor(sql: Sql, subjectId: string): Promise<ScoreRule> {
+  const rows = await sql<{ dw_share: number | string; no_exam: unknown; report_base: number | string; round_mode: string; round_to: string }>`
+    select dw_share, no_exam, report_base, round_mode, round_to from score_rules where subject_id = ${subjectId} limit 1
+  `;
+  return ruleFrom(rows[0]);
+}
+
+async function assertOpen(sql: Sql, periodId: string, isAdmin: boolean) {
+  if (isAdmin || !periodId) return;
+  const rows = await sql<{ frozen: unknown }>`select frozen from evaluation_periods where id = ${periodId} limit 1`;
+  if (flag(rows[0]?.frozen)) throw new Error("Dit puntenboek is bevroren. De directie moet het eerst openen.");
+}
+
 export const getScoreBook = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: { periodId?: string; classId?: string; subjectId?: string; childId?: string } | undefined) => ({
@@ -145,15 +170,17 @@ export const getScoreBook = createServerFn({ method: "GET" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
-    const periodRows = await sql<{ id: string; name: string; starts_on: string | Date; ends_on: string | Date; published: boolean }>`
-      select id, name, starts_on, ends_on, published from evaluation_periods order by starts_on
+    const periodRows = await sql<{ id: string; name: string; starts_on: string | Date; ends_on: string | Date; published: boolean; frozen: unknown; weight: number | string }>`
+      select id, name, starts_on, ends_on, published, frozen, weight from evaluation_periods order by starts_on
     `;
     const periods: ScorePeriod[] = periodRows.map((row) => ({
       id: row.id,
       name: row.name,
       startsOn: day(row.starts_on),
       endsOn: day(row.ends_on),
-      published: row.published,
+      published: flag(row.published),
+      frozen: flag(row.frozen),
+      weight: num(row.weight) || 1,
     }));
     const today = todayIso();
     const period = periods.find((item) => item.id === data.periodId)
@@ -166,6 +193,8 @@ export const getScoreBook = createServerFn({ method: "GET" })
       role: viewer.role,
       periods,
       periodId: period?.id ?? "",
+      periodStarts: period?.startsOn ?? "",
+      periodEnds: period?.endsOn ?? "",
       courses,
       classId: course?.classId ?? "",
       subjectId: course?.subjectId ?? "",
@@ -177,8 +206,11 @@ export const getScoreBook = createServerFn({ method: "GET" })
       subjects: [],
       conduct: "",
       published: period?.published ?? false,
+      frozen: period?.frozen ?? false,
+      periodWeight: period?.weight ?? 1,
       hideScores: false,
       canEdit: false,
+      rule: defaultRule,
     };
     if (!period) return empty;
 
@@ -194,6 +226,7 @@ export const getScoreBook = createServerFn({ method: "GET" })
 
     if (!course) return empty;
     const canEdit = await mayEdit(sql, viewer, course.classId, course.subjectId);
+    const rule = await ruleFor(sql, course.subjectId);
     const studentRows = await sql<{ id: string; first_name: string; last_name: string; conduct: string | null }>`
       select s.id, s.first_name, s.last_name, r.conduct
       from students s
@@ -210,20 +243,29 @@ export const getScoreBook = createServerFn({ method: "GET" })
     const columns: ScoreColumn[] = assessmentRows.map((row) => ({
       id: row.id,
       title: row.title,
-      kind: kinds.has(row.kind as ScoreKind) ? (row.kind as ScoreKind) : "test",
+      kind: normalizeKind(row.kind),
       maxScore: num(row.max_score),
       weight: num(row.weight),
       date: day(row.assessed_on),
       visibleOn: day(row.visible_on),
     }));
-    const entries = await sql<{ assessment_id: string; student_id: string; score: number | string | null; comment: string }>`
-      select e.assessment_id, e.student_id, e.score, e.comment
+    const entries = await sql<{ assessment_id: string; student_id: string; score: number | string | null; comment: string; status: string | null; letter: string | null }>`
+      select e.assessment_id, e.student_id, e.score, e.comment, e.status, e.letter
       from score_entries e
       join assessments a on a.id = e.assessment_id
       where a.class_id = ${course.classId} and a.subject_id = ${course.subjectId} and a.period_id = ${period.id}
     `;
     const found = new Map(entries.map((row) => [`${row.assessment_id}|${row.student_id}`, row]));
-    const students: ScoreStudent[] = studentRows.map((row) => ({ id: row.id, name: `${row.first_name} ${row.last_name}`, conduct: row.conduct ?? "" }));
+    const years = await yearsForClass(sql, course.classId, course.subjectId, rule);
+    const { stilAlerts } = await import("@/features/care/api");
+    const alerts = await stilAlerts(sql, studentRows.map((row) => row.id));
+    const students: ScoreStudent[] = studentRows.map((row) => ({
+      id: row.id,
+      name: `${row.first_name} ${row.last_name}`,
+      conduct: row.conduct ?? "",
+      year: years.get(row.id) ?? null,
+      alert: alerts.get(row.id) ?? "",
+    }));
     const cells: ScoreCell[] = [];
     for (const student of students) {
       for (const column of columns) {
@@ -233,11 +275,57 @@ export const getScoreBook = createServerFn({ method: "GET" })
           studentId: student.id,
           score: entry?.score === null || entry?.score === undefined ? null : num(entry.score),
           comment: entry?.comment ?? "",
+          status: entry?.status ?? "",
+          letter: entry?.letter ?? "",
         });
       }
     }
-    return { ...empty, classId: course.classId, subjectId: course.subjectId, students, columns, cells, canEdit, published: period.published, hideScores: await scoresHidden(sql) };
+    return {
+      ...empty,
+      classId: course.classId,
+      subjectId: course.subjectId,
+      students,
+      columns,
+      cells,
+      canEdit: canEdit && (!period.frozen || viewer.isAdmin),
+      published: period.published,
+      frozen: period.frozen,
+      periodWeight: period.weight,
+      hideScores: await scoresHidden(sql),
+      rule,
+    };
   });
+
+async function yearsForClass(sql: Sql, classId: string, subjectId: string, rule: ScoreRule): Promise<Map<string, number | null>> {
+  const rows = await sql<{ period_id: string; period_weight: number | string; kind: string; max_score: number | string; weight: number | string; student_id: string; score: number | string | null; status: string | null; letter: string | null }>`
+    select a.period_id, p.weight as period_weight, a.kind, a.max_score, a.weight, e.student_id, e.score, e.status, e.letter
+    from assessments a
+    join evaluation_periods p on p.id = a.period_id
+    join score_entries e on e.assessment_id = a.id
+    where a.class_id = ${classId} and a.subject_id = ${subjectId}
+  `;
+  const byStudent = new Map<string, Map<string, { weight: number; marks: MarkItem[] }>>();
+  for (const row of rows) {
+    const periods = byStudent.get(row.student_id) ?? new Map<string, { weight: number; marks: MarkItem[] }>();
+    const bucket = periods.get(row.period_id) ?? { weight: num(row.period_weight) || 1, marks: [] };
+    bucket.marks.push({
+      kind: row.kind,
+      score: row.score === null || row.score === undefined ? null : num(row.score),
+      max: num(row.max_score),
+      weight: num(row.weight),
+      status: row.status ?? "",
+      letter: row.letter ?? "",
+    });
+    periods.set(row.period_id, bucket);
+    byStudent.set(row.student_id, periods);
+  }
+  const out = new Map<string, number | null>();
+  for (const [studentId, periods] of byStudent) {
+    const parts = [...periods.values()].map((bucket) => ({ value: subjectResult(bucket.marks, rule).total, weight: bucket.weight }));
+    out.set(studentId, parts.filter((part) => part.value !== null).length >= 2 ? yearTotal(parts, rule) : null);
+  }
+  return out;
+}
 
 async function scoresHidden(sql: Sql): Promise<boolean> {
   const rows = await sql<{ hide_scores: boolean }>`select hide_scores from school_flags where id = 'school'`;
@@ -253,47 +341,83 @@ function concealed(hideAll: boolean, visibleOn: string): boolean {
 
 async function resultsFor(sql: Sql, studentId: string, classId: string, periodId: string): Promise<ScoreSubject[]> {
   const hideAll = await scoresHidden(sql);
-  const rows = await sql<{ subject: string; id: string; title: string; kind: string; max_score: number | string; weight: number | string; assessed_on: string | Date; visible_on: string | Date | null; score: number | string | null; comment: string | null }>`
-    select sub.name as subject, a.id, a.title, a.kind, a.max_score, a.weight, a.assessed_on, a.visible_on, e.score, e.comment
+  const rows = await sql<{
+    period_id: string; period_weight: number | string; subject_id: string; subject: string; id: string; title: string; kind: string;
+    max_score: number | string; weight: number | string; assessed_on: string | Date; visible_on: string | Date | null;
+    score: number | string | null; comment: string | null; status: string | null; letter: string | null;
+    dw_share: number | string | null; no_exam: unknown; report_base: number | string | null; round_mode: string | null; round_to: string | null;
+  }>`
+    select p.id as period_id, p.weight as period_weight, sub.id as subject_id, sub.name as subject,
+           a.id, a.title, a.kind, a.max_score, a.weight, a.assessed_on, a.visible_on,
+           e.score, e.comment, e.status, e.letter,
+           r.dw_share, r.no_exam, r.report_base, r.round_mode, r.round_to
     from assessments a
+    join evaluation_periods p on p.id = a.period_id
     join subjects sub on sub.id = a.subject_id
     left join score_entries e on e.assessment_id = a.id and e.student_id = ${studentId}
-    where a.class_id = ${classId} and a.period_id = ${periodId}
+    left join score_rules r on r.subject_id = a.subject_id
+    where a.class_id = ${classId}
     order by sub.name, a.assessed_on
   `;
-  const grouped = new Map<string, ScoreSubject>();
+  const grouped = new Map<string, { subject: string; rule: ScoreRule; items: ScoreSubject["items"]; periods: Map<string, { weight: number; marks: MarkItem[] }> }>();
   for (const row of rows) {
+    const rule = ruleFrom(row.dw_share === null || row.dw_share === undefined ? null : row);
+    let group = grouped.get(row.subject_id);
+    if (!group) {
+      group = { subject: row.subject, rule, items: [], periods: new Map() };
+      grouped.set(row.subject_id, group);
+    }
     const hidden = concealed(hideAll, day(row.visible_on));
-    const subject = grouped.get(row.subject) ?? { subject: row.subject, average: null, items: [] };
-    subject.items.push({
-      id: row.id,
-      title: row.title,
-      kind: kinds.has(row.kind as ScoreKind) ? (row.kind as ScoreKind) : "test",
+    const mark: MarkItem = {
+      kind: normalizeKind(row.kind),
       score: hidden || row.score === null || row.score === undefined ? null : num(row.score),
-      maxScore: num(row.max_score),
+      max: num(row.max_score),
       weight: num(row.weight),
-      date: day(row.assessed_on),
-      comment: hidden ? "" : row.comment ?? "",
-      hidden,
+      status: hidden ? "" : row.status ?? "",
+      letter: hidden ? "" : row.letter ?? "",
+    };
+    let bucket = group.periods.get(row.period_id);
+    if (!bucket) {
+      bucket = { weight: num(row.period_weight) || 1, marks: [] };
+      group.periods.set(row.period_id, bucket);
+    }
+    bucket.marks.push(mark);
+    if (row.period_id === periodId) {
+      group.items.push({
+        id: row.id,
+        title: row.title,
+        kind: normalizeKind(row.kind),
+        score: mark.score ?? null,
+        maxScore: mark.max,
+        weight: mark.weight,
+        date: day(row.assessed_on),
+        comment: hidden ? "" : row.comment ?? "",
+        hidden,
+        status: mark.status ?? "",
+        letter: mark.letter ?? "",
+      });
+    }
+    grouped.set(row.subject_id, group);
+  }
+  const subjects: ScoreSubject[] = [];
+  for (const group of grouped.values()) {
+    if (group.items.length === 0) continue;
+    const result = subjectResult(group.periods.get(periodId)?.marks ?? [], group.rule);
+    const parts = [...group.periods.values()].map((bucket) => ({ value: subjectResult(bucket.marks, group.rule).total, weight: bucket.weight }));
+    subjects.push({
+      subject: group.subject,
+      average: result.total,
+      base: group.rule.reportBase,
+      dw: result.dw,
+      exam: result.exam,
+      provisional: result.provisional,
+      year: parts.filter((part) => part.value !== null).length >= 2 ? yearTotal(parts, group.rule) : null,
+      dwShare: group.rule.dwShare,
+      noExam: group.rule.noExam,
+      items: group.items,
     });
-    grouped.set(row.subject, subject);
   }
-  for (const subject of grouped.values()) {
-    subject.average = weighted(subject.items.map((item) => ({ score: item.score, max: item.maxScore, weight: item.weight })));
-  }
-  return [...grouped.values()];
-}
-
-export function weighted(items: { score: number | null; max: number; weight: number }[]): number | null {
-  let total = 0;
-  let weight = 0;
-  for (const item of items) {
-    if (item.score === null || item.max <= 0 || item.weight <= 0) continue;
-    total += (item.score / item.max) * 20 * item.weight;
-    weight += item.weight;
-  }
-  if (weight === 0) return null;
-  return Math.round((total / weight) * 10) / 10;
+  return subjects;
 }
 
 export const savePeriod = createServerFn({ method: "POST" })
@@ -316,6 +440,29 @@ export const savePeriod = createServerFn({ method: "POST" })
     `;
   });
 
+export const savePeriodMeta = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { periodId: string; weight: number; frozen: boolean }) => {
+    const weight = scoreOf(input.weight);
+    if (!weight || weight <= 0 || weight > 100) throw new Error("Het gewicht moet tussen 0,1 en 100 liggen.");
+    const periodId = typeof input.periodId === "string" ? input.periodId : "";
+    if (!periodId) throw new Error("Periode ontbreekt.");
+    return { periodId, weight, frozen: Boolean(input.frozen) };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    await sql`update evaluation_periods set weight = ${data.weight}, frozen = ${data.frozen} where id = ${data.periodId}`;
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, {
+      actorId: context.userId,
+      area: "punten",
+      action: "periode",
+      target: "puntenboek",
+      detail: data.frozen ? `bevroren, gewicht ${data.weight}` : `open, gewicht ${data.weight}`,
+    });
+  });
+
 export const publishPeriod = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { periodId: string; published: boolean }) => ({
@@ -333,22 +480,49 @@ export const publishPeriod = createServerFn({ method: "POST" })
     `;
   });
 
+export const saveScoreRule = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { subjectId: string; dwShare: number; noExam: boolean; reportBase: number; roundMode: string; roundTo: string }) => {
+    const subjectId = typeof input.subjectId === "string" ? input.subjectId : "";
+    if (subjectId.length < 4) throw new Error("Vak ontbreekt.");
+    const dwShare = Math.round(Number(input.dwShare));
+    if (!Number.isFinite(dwShare) || dwShare < 0 || dwShare > 100) throw new Error("Dagelijks werk moet tussen 0 en 100 procent liggen.");
+    const reportBase = Number(input.reportBase) === 100 ? 100 : 20;
+    const roundMode = input.roundMode === "up" || input.roundMode === "down" ? input.roundMode : "math";
+    const roundTo = input.roundTo === "whole" ? "whole" : "tenth";
+    return { subjectId, dwShare, noExam: Boolean(input.noExam), reportBase, roundMode, roundTo };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    await sql`
+      insert into score_rules (subject_id, dw_share, no_exam, report_base, round_mode, round_to)
+      values (${data.subjectId}, ${data.dwShare}, ${data.noExam}, ${data.reportBase}, ${data.roundMode}, ${data.roundTo})
+      on conflict (subject_id) do update set
+        dw_share = excluded.dw_share,
+        no_exam = excluded.no_exam,
+        report_base = excluded.report_base,
+        round_mode = excluded.round_mode,
+        round_to = excluded.round_to
+    `;
+  });
+
 export const saveAssessment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { periodId: string; classId: string; subjectId: string; title: string; kind: string; maxScore: number; weight: number; date: string; visibleOn?: string }) => {
     const title = plain(input.title, 120);
     if (title.length < 2) throw new Error("Geef de toets een titel.");
-    if (!kinds.has(input.kind as ScoreKind)) throw new Error("Kies een type toets.");
+    if (!kindInput.has(input.kind)) throw new Error("Kies een soort evaluatie.");
     const maxScore = scoreOf(input.maxScore);
     const weight = scoreOf(input.weight);
-    if (maxScore === null || maxScore <= 0 || maxScore > 200) throw new Error("Maximum moet tussen 1 en 200 liggen.");
-    if (weight === null || weight <= 0 || weight > 20) throw new Error("Weging moet tussen 0,1 en 20 liggen.");
+    if (maxScore === null || maxScore <= 0 || maxScore > 1000) throw new Error("Maximum moet tussen 1 en 1000 liggen.");
+    if (weight === null || weight <= 0 || weight > 100) throw new Error("Weging moet tussen 0,1 en 100 liggen.");
     return {
       periodId: input.periodId,
       classId: input.classId,
       subjectId: input.subjectId,
       title,
-      kind: input.kind as ScoreKind,
+      kind: normalizeKind(input.kind) as ScoreKind,
       maxScore,
       weight,
       date: iso(input.date),
@@ -361,6 +535,9 @@ export const saveAssessment = createServerFn({ method: "POST" })
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
     if (!(await mayEdit(sql, viewer, data.classId, data.subjectId))) throw new Error("Je geeft dit vak niet in deze klas.");
+    await assertOpen(sql, data.periodId, viewer.isAdmin);
+    const rule = await ruleFor(sql, data.subjectId);
+    if (rule.noExam && data.kind === "exam") throw new Error("Dit vak heeft geen examen. Kies een soort dagelijks werk.");
     await sql`
       insert into assessments (id, class_id, subject_id, teacher_id, period_id, title, kind, max_score, weight, assessed_on, visible_on)
       values (${crypto.randomUUID()}, ${data.classId}, ${data.subjectId}, ${viewer.teacherId}, ${data.periodId}, ${data.title}, ${data.kind}, ${data.maxScore}, ${data.weight}, ${data.date}, ${data.visibleOn || null})
@@ -379,8 +556,9 @@ export const setScoreRelease = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
-    const rows = await sql<{ class_id: string; subject_id: string }>`select class_id, subject_id from assessments where id = ${data.id} limit 1`;
+    const rows = await sql<{ class_id: string; subject_id: string; period_id: string }>`select class_id, subject_id, period_id from assessments where id = ${data.id} limit 1`;
     if (!rows[0] || !(await mayEdit(sql, viewer, rows[0].class_id, rows[0].subject_id))) throw new Error("Je mag deze toets niet wijzigen.");
+    await assertOpen(sql, rows[0].period_id, viewer.isAdmin);
     await sql`update assessments set visible_on = ${data.visibleOn || null} where id = ${data.id}`;
   });
 
@@ -407,24 +585,34 @@ export const deleteAssessment = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
-    const rows = await sql<{ class_id: string; subject_id: string }>`select class_id, subject_id from assessments where id = ${data} limit 1`;
+    const rows = await sql<{ class_id: string; subject_id: string; period_id: string }>`select class_id, subject_id, period_id from assessments where id = ${data} limit 1`;
     if (!rows[0] || !(await mayEdit(sql, viewer, rows[0].class_id, rows[0].subject_id))) throw new Error("Je mag deze toets niet schrappen.");
+    await assertOpen(sql, rows[0].period_id, viewer.isAdmin);
     await sql`delete from assessments where id = ${data}`;
   });
 
 export const saveScores = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { assessmentId: string; marks: { studentId: string; score: number | null; comment?: string }[] }) => {
+  .validator((input: { assessmentId: string; marks: { studentId: string; score: number | null; comment?: string; status?: string; letter?: string }[] }) => {
     if (typeof input?.assessmentId !== "string" || !Array.isArray(input.marks) || input.marks.length === 0 || input.marks.length > 80) {
       throw new Error("Cijfers ontbreken.");
     }
     return {
       assessmentId: input.assessmentId,
-      marks: input.marks.map((mark) => ({
-        studentId: typeof mark.studentId === "string" ? mark.studentId : "",
-        score: scoreOf(mark.score),
-        comment: plain(mark.comment, 240),
-      })),
+      marks: input.marks.map((mark) => {
+        const status = typeof mark.status === "string" ? mark.status.trim().toUpperCase() : "";
+        const letter = typeof mark.letter === "string" ? mark.letter.trim().toUpperCase() : "";
+        if (!statuses.has(status)) throw new Error("Die code ken ik niet. Gebruik WA, OA, VRIJ of NA.");
+        if (!letters.has(letter)) throw new Error("Die letter ken ik niet. Gebruik V, G of ONV.");
+        const scored = status || letter ? null : scoreOf(mark.score);
+        return {
+          studentId: typeof mark.studentId === "string" ? mark.studentId : "",
+          score: scored,
+          comment: plain(mark.comment, 240),
+          status,
+          letter: status ? "" : letter,
+        };
+      }),
     };
   })
   .handler(async ({ context, data }) => {
@@ -432,43 +620,43 @@ export const saveScores = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
-    const tests = await sql<{ class_id: string; subject_id: string; max_score: number | string }>`
-      select class_id, subject_id, max_score from assessments where id = ${data.assessmentId} limit 1
+    const tests = await sql<{ class_id: string; subject_id: string; period_id: string; max_score: number | string }>`
+      select class_id, subject_id, period_id, max_score from assessments where id = ${data.assessmentId} limit 1
     `;
     const test = tests[0];
     if (!test || !(await mayEdit(sql, viewer, test.class_id, test.subject_id))) throw new Error("Je mag deze punten niet invullen.");
+    await assertOpen(sql, test.period_id, viewer.isAdmin);
     const maxScore = num(test.max_score);
     const allowed = new Set((await sql<{ id: string }>`select id from students where class_id = ${test.class_id}`).map((row) => row.id));
     const names = new Map((await sql<{ id: string; first_name: string; last_name: string }>`
       select id, first_name, last_name from students where class_id = ${test.class_id}
     `).map((row) => [row.id, `${row.first_name} ${row.last_name}`]));
-    const previous = new Map((await sql<{ student_id: string; score: number | string | null }>`
-      select student_id, score from score_entries where assessment_id = ${data.assessmentId}
-    `).map((row) => [row.student_id, row.score === null || row.score === undefined ? null : num(row.score)]));
+    const previous = new Map((await sql<{ student_id: string; score: number | string | null; status: string | null; letter: string | null }>`
+      select student_id, score, status, letter from score_entries where assessment_id = ${data.assessmentId}
+    `).map((row) => [row.student_id, row]));
     const titles = await sql<{ title: string }>`select title from assessments where id = ${data.assessmentId} limit 1`;
     const title = titles[0]?.title ?? "Toets";
     const { recordAudit } = await import("@/features/audit/log");
     for (const mark of data.marks) {
       if (!allowed.has(mark.studentId)) continue;
       if (mark.score !== null && (mark.score < 0 || mark.score > maxScore)) throw new Error(`Een cijfer moet tussen 0 en ${maxScore} liggen.`);
-      const before = previous.has(mark.studentId) ? previous.get(mark.studentId) : undefined;
+      const before = previous.get(mark.studentId);
       await sql`
-        insert into score_entries (id, assessment_id, student_id, score, comment)
-        values (${crypto.randomUUID()}, ${data.assessmentId}, ${mark.studentId}, ${mark.score}, ${mark.comment})
-        on conflict (assessment_id, student_id) do update set score = excluded.score, comment = excluded.comment
+        insert into score_entries (id, assessment_id, student_id, score, comment, status, letter)
+        values (${crypto.randomUUID()}, ${data.assessmentId}, ${mark.studentId}, ${mark.score}, ${mark.comment}, ${mark.status}, ${mark.letter})
+        on conflict (assessment_id, student_id) do update set score = excluded.score, comment = excluded.comment, status = excluded.status, letter = excluded.letter
       `;
-      if ((before === undefined || before === null) && mark.score === null) continue;
-      if (before !== mark.score) {
-        const from = before === undefined || before === null ? "leeg" : String(before);
-        const to = mark.score === null ? "leeg" : String(mark.score);
-        await recordAudit(sql, {
-          actorId: context.userId,
-          area: "punten",
-          action: "cijfer",
-          target: names.get(mark.studentId) ?? "leerling",
-          detail: `${title}: ${from} → ${to}/${maxScore}`,
-        });
-      }
+      const from = before ? markLabel(before.score === null || before.score === undefined ? null : num(before.score), before.status ?? "", before.letter ?? "") : "leeg";
+      const to = markLabel(mark.score, mark.status, mark.letter);
+      if (from === to) continue;
+      if (from === "leeg" && to === "leeg") continue;
+      await recordAudit(sql, {
+        actorId: context.userId,
+        area: "punten",
+        action: "cijfer",
+        target: names.get(mark.studentId) ?? "leerling",
+        detail: `${title}: ${from} → ${to}/${maxScore}`,
+      });
     }
   });
 
@@ -485,6 +673,7 @@ export const saveConduct = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
+    await assertOpen(sql, data.periodId, viewer.isAdmin);
     const students = await sql<{ class_id: string | null }>`select class_id from students where id = ${data.studentId} limit 1`;
     const classId = students[0]?.class_id;
     if (!classId) throw new Error("Deze leerling zit in geen klas.");

@@ -77,13 +77,13 @@ export const getNotices = createServerFn({ method: "GET" })
     }
     if (gradesOn) {
       try {
-        const rows = await sql<{ id: string; subject: string; score: number | string; max_score: number | string; first_name: string }>`
-        select e.id, sub.name as subject, e.score, a.max_score, s.first_name
+        const rows = await sql<{ id: string; subject: string; score: number | string | null; max_score: number | string; status: string | null; letter: string | null; first_name: string }>`
+        select e.id, sub.name as subject, e.score, a.max_score, e.status, e.letter, s.first_name
         from score_entries e
         join assessments a on a.id = e.assessment_id
         join subjects sub on sub.id = a.subject_id
         join students s on s.id = e.student_id
-        where e.score is not null
+        where (e.score is not null or coalesce(e.letter, '') <> '' or coalesce(e.status, '') <> '')
           and a.assessed_on >= current_date - 21
           and (a.visible_on is null or a.visible_on <= current_date)
           and not exists (select 1 from school_flags f where f.id = 'school' and f.hide_scores)
@@ -95,9 +95,10 @@ export const getNotices = createServerFn({ method: "GET" })
         limit 5
       `;
       for (const row of rows) {
+        const label = row.status ? row.status : row.letter ? row.letter : `${row.score}/${row.max_score}`;
         items.push({
           id: `punt-${row.id}`,
-          title: `${row.subject}: ${row.score}/${row.max_score}`,
+          title: `${row.subject}: ${label}`,
           detail: row.first_name,
           href: "/punten",
         });

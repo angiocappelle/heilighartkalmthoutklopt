@@ -5,9 +5,11 @@ export type RollStudent = {
   name: string;
   photo: string;
   status: AttendanceStatus;
+  code: string;
   minutesLate: number | null;
   note: string;
   notice: string;
+  alert: string;
 };
 
 export type AttendanceRoll = {

@@ -106,16 +106,20 @@ async function sinkFor(sql: Sql, actorId: string): Promise<Sink> {
 async function linkIdentity(sql: Sql, userId: string, email: string) {
   const address = email.toLowerCase();
   if (!address) return;
-  await sql`
-    update students set user_id = ${userId}
-    where lower(email) = ${address} and (user_id is null or user_id = ${userId})
-  `;
+  const { ownerEmail } = await import("@/lib/owner.server");
+  const owner = ownerEmail() === address;
+  if (!owner) {
+    await sql`
+      update students set user_id = ${userId}
+      where lower(email) = ${address} and (user_id is null or user_id = ${userId})
+    `;
+    await sql`
+      update guardians set user_id = ${userId}
+      where lower(email) = ${address} and (user_id is null or user_id = ${userId})
+    `;
+  }
   await sql`
     update teachers set user_id = ${userId}
-    where lower(email) = ${address} and (user_id is null or user_id = ${userId})
-  `;
-  await sql`
-    update guardians set user_id = ${userId}
     where lower(email) = ${address} and (user_id is null or user_id = ${userId})
   `;
 }
@@ -125,10 +129,6 @@ async function readAccount(sql: Sql, userId: string): Promise<MyAccount> {
   const user = users[0];
   if (!user) throw new Error("Account niet gevonden.");
   await linkIdentity(sql, userId, user.email);
-  const admins = await sql<{ user_id: string }>`select user_id from staff_roles where role = 'admin' limit 1`;
-  if (admins.length === 0) {
-    await sql`insert into staff_roles (user_id, role) values (${userId}, 'admin') on conflict (user_id) do nothing`;
-  }
   await sql`
     insert into mailbox (user_id, message_id, folder, owner_kind, owner_id)
     select g.user_id, r.message_id, 'inbox', 'parent', g.id
@@ -145,7 +145,7 @@ async function readAccount(sql: Sql, userId: string): Promise<MyAccount> {
   const passwords = await sql<{ id: string }>`
     select id from "account" where "userId" = ${userId} and "providerId" = 'credential' and password is not null limit 1
   `;
-  const admin = await sql<{ role: string }>`select role from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
+  const admin = await sql<{ role: string; duty: string }>`select role, duty from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
   const teacherRows = await sql<{ id: string; first_name: string; last_name: string; code: string; photo: string; phone: string; language: string; notify_mail: boolean; notify_planner: boolean; notify_grades: boolean }>`
     select id, first_name, last_name, code, photo, phone, language, notify_mail, notify_planner, notify_grades
     from teachers where user_id = ${userId} limit 1
@@ -212,6 +212,7 @@ async function readAccount(sql: Sql, userId: string): Promise<MyAccount> {
     guardians: slots,
     children,
     viewing: null,
+    duty: admin[0]?.duty === "secretariaat" || admin[0]?.duty === "directie" || admin[0]?.duty === "beheerder" ? admin[0].duty : "",
   };
   const lens = await readLens(sql, userId);
   if (lens?.kind === "student") {
@@ -746,4 +747,54 @@ export const setPasswordFromMail = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const { resetWithToken } = await import("./password-server");
     return resetWithToken(await getSql(), data.token, data.password);
+  });
+
+export const getMailConfirm = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const { mailConfirmState } = await import("./password-server");
+    return mailConfirmState(await getSql(), context.userId);
+  });
+
+export const confirmMailCode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((code: string) => {
+    const clean = typeof code === "string" ? code.replace(/\D/g, "").slice(0, 6) : "";
+    if (clean.length !== 6) throw new Error("Vul de 6 cijfers uit de mail in.");
+    return clean;
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const { confirmOwnCode } = await import("./password-server");
+    await confirmOwnCode(await getSql(), context.userId, data);
+  });
+
+export const resendMailCode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const { resendOwnCode } = await import("./password-server");
+    return resendOwnCode(await getSql(), context.userId);
+  });
+
+export const applyMailedCode = createServerFn({ method: "POST" })
+  .validator((input: { email?: string; code?: string; password?: string }) => {
+    const email = text(input.email, 120).toLowerCase();
+    const code = typeof input.code === "string" ? input.code.replace(/\D/g, "").slice(0, 6) : "";
+    const password = typeof input.password === "string" ? input.password : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Vul een geldig schooladres in.");
+    if (code.length !== 6) throw new Error("Vul de 6 cijfers uit de mail in.");
+    return { email, code, password };
+  })
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const { applyMailedCode: applyCode } = await import("./password-server");
+    return applyCode(await getSql(), data.email, data.code, data.password);
   });

@@ -22,8 +22,9 @@ function Login() {
   return (
     <main className="grid min-h-screen place-items-center bg-page px-4">
       <div className="w-full max-w-sm rounded-3xl border border-line bg-surface p-6 shadow-card">
+        <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="mx-auto mb-4 h-28 w-auto" />
         <h1 className="text-xl font-semibold tracking-tight">{token ? "Nieuw wachtwoord" : "Aanmelden"}</h1>
-        {!token ? <p className="mt-2 text-sm text-muted">Daarna vragen we leerkrachten en beheerders een code uit hun authenticator. Leerlingen en ouders gaan meteen door.</p> : null}
+        {!token ? <p className="mt-2 text-sm text-muted">De eerste keer bevestig je je schoolmail met een code. Leerkrachten en beheerders vullen daarna nog een code uit hun authenticator in.</p> : null}
         <div className="mt-5">
           {!ready ? null : token ? (
             <ResetForm
@@ -71,7 +72,7 @@ function ResetForm({ token, onDone }: { token: string; onDone: (email: string) =
           .finally(() => setBusy(false));
       }}
     >
-      <p className="text-sm text-muted">Kies zelf een wachtwoord. Daarna meld je aan. Deze knop werkt één keer.</p>
+      <p className="text-sm text-muted">Kies zelf een wachtwoord van minstens 10 tekens, met een letter en een cijfer. Deze knop werkt één keer. Daarna meld je aan.</p>
       <Input label="Nieuw wachtwoord" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
       <Input label="Herhaal het wachtwoord" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} required />
       {error ? <p className="text-sm text-ihh-orange">{error}</p> : null}

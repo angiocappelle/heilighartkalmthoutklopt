@@ -226,8 +226,12 @@ async function apply(): Promise<void> {
   await sql`
     create table if not exists mfa_policy (
       id text primary key,
-      mode text not null default 'pilot'
+      mode text not null default 'required'
     )
+  `;
+  await sql`
+    insert into mfa_policy (id, mode) values ('school', 'required')
+    on conflict (id) do update set mode = 'required' where mfa_policy.mode = 'pilot'
   `;
   await sql`
     create table if not exists toolbox_link (
@@ -254,6 +258,7 @@ async function apply(): Promise<void> {
       added_at timestamptz not null default now()
     )
   `;
+  await sql`alter table staff_roles add column if not exists duty text not null default 'beheerder'`;
   await sql`
     create table if not exists care_notes (
       id text primary key,
@@ -269,6 +274,17 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`create index if not exists care_notes_student_idx on care_notes (student_id, noted_on)`;
+  await sql`alter table care_notes add column if not exists audience text not null default 'family'`;
+  await sql`update care_notes set audience = 'internal' where confidential = true and audience = 'family'`;
+  await sql`
+    create table if not exists report_phrases (
+      id text primary key,
+      owner_id text not null,
+      body text not null,
+      shared boolean not null default false,
+      created_at timestamptz not null default now()
+    )
+  `;
   await sql`
     create table if not exists care_measures (
       id text primary key,
@@ -457,6 +473,14 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`alter table mfa_secrets add column if not exists verified_session text not null default ''`;
+  await sql`
+    create table if not exists mfa_sessions (
+      user_id text not null,
+      session_id text not null,
+      seen_at timestamptz not null default now(),
+      primary key (user_id, session_id)
+    )
+  `;
   await sql`alter table report_layout add column if not exists logo text not null default ''`;
   await sql`
     update school_classes
@@ -485,6 +509,18 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`create index if not exists password_resets_hash_idx on password_resets (token_hash)`;
+  await sql`alter table password_resets add column if not exists code_hash text not null default ''`;
+  await sql`alter table password_resets add column if not exists attempts integer not null default 0`;
+  await sql`alter table outbound_mail alter column reset_id drop not null`;
+  await sql`
+    create table if not exists mail_confirms (
+      email text primary key,
+      code_hash text not null,
+      expires_at timestamptz not null,
+      attempts integer not null default 0,
+      created_at timestamptz not null default now()
+    )
+  `;
   await sql`
     create table if not exists outbound_mail (
       id text primary key,
@@ -532,6 +568,20 @@ async function apply(): Promise<void> {
   `;
   await sql`create index if not exists mfa_recovery_user_idx on mfa_recovery (user_id)`;
   await sql`alter table assessments add column if not exists visible_on date`;
+  await sql`alter table evaluation_periods add column if not exists frozen boolean not null default false`;
+  await sql`alter table evaluation_periods add column if not exists weight numeric(5, 1) not null default 1`;
+  await sql`alter table score_entries add column if not exists status text not null default ''`;
+  await sql`alter table score_entries add column if not exists letter text not null default ''`;
+  await sql`
+    create table if not exists score_rules (
+      subject_id text primary key references subjects (id) on delete cascade,
+      dw_share integer not null default 50,
+      no_exam boolean not null default false,
+      report_base integer not null default 20,
+      round_mode text not null default 'math',
+      round_to text not null default 'tenth'
+    )
+  `;
   await sql`
     create table if not exists school_flags (
       id text primary key,
@@ -539,6 +589,37 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`insert into school_flags (id) values ('school') on conflict do nothing`;
+  await sql`alter table students add column if not exists left_on text not null default ''`;
+  await sql`alter table attendance_marks add column if not exists code text not null default ''`;
+  await sql`alter table attendance_marks add column if not exists parent_told boolean not null default false`;
+  await sql`alter table messages add column if not exists ack boolean not null default false`;
+  await sql`alter table mailbox add column if not exists acked_at timestamptz`;
+  await sql`alter table school_flags add column if not exists absence_limit integer not null default 9`;
+  await sql`alter table school_flags add column if not exists discipline_years integer not null default 5`;
+  await sql`alter table school_flags add column if not exists remark_years integer not null default 2`;
+  await sql`alter table school_flags add column if not exists anonymize_years integer not null default 2`;
+  await sql`alter table school_flags add column if not exists retention_ran text not null default ''`;
+  await sql`
+    create table if not exists incidents (
+      id text primary key,
+      student_id text not null references students (id) on delete cascade,
+      noted_on date not null,
+      kind text not null,
+      fact text not null,
+      sanction text not null default '',
+      detention_on date,
+      author_name text not null default ''
+    )
+  `;
+  await sql`
+    create table if not exists care_alerts (
+      id text primary key,
+      student_id text not null references students (id) on delete cascade,
+      kind text not null,
+      detail text not null default '',
+      created_on date not null
+    )
+  `;
   await sql`
     create table if not exists lesson_remarks (
       id text primary key,
@@ -663,4 +744,34 @@ async function apply(): Promise<void> {
       primary key (group_id, kind, person_id)
     )
   `;
+  await sql`
+    create table if not exists signup_claims (
+      email text primary key,
+      code_hash text not null,
+      created_at timestamptz not null default now()
+    )
+  `;
+  await sql`
+    create table if not exists mfa_attempts (
+      id text primary key,
+      user_id text not null,
+      tried_at timestamptz not null default now()
+    )
+  `;
+  await sql`create index if not exists mfa_attempts_user_idx on mfa_attempts (user_id, tried_at)`;
+  const { ownerEmail, ensureOwnerAccount } = await import("@/lib/owner.server");
+  const owner = ownerEmail();
+  if (owner) {
+    await ensureOwnerAccount(sql);
+    await sql`update students set user_id = null where lower(email) = ${owner} or user_id in (select id from "user" where lower(email) = ${owner})`;
+    await sql`update students set email = '' where lower(email) = ${owner}`;
+    await sql`update guardians set user_id = null where lower(email) = ${owner} or user_id in (select id from "user" where lower(email) = ${owner})`;
+    await sql`
+      insert into staff_roles (user_id, role, duty)
+      select id, 'admin', 'beheerder' from "user" where lower(email) = ${owner}
+      on conflict (user_id) do update set role = 'admin', duty = 'beheerder'
+    `;
+    await sql`delete from mail_confirms where email = ${owner}`;
+    await sql`update "user" set "emailVerified" = true where lower(email) = ${owner}`;
+  }
 }

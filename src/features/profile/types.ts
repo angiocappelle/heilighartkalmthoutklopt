@@ -30,6 +30,7 @@ export type MyAccount = {
   guardians: [GuardianSlot, GuardianSlot];
   children: FamilyChild[];
   viewing: { kind: "student" | "teacher"; name: string } | null;
+  duty: "" | "beheerder" | "secretariaat" | "directie";
 };
 
 export type FamilyChild = {

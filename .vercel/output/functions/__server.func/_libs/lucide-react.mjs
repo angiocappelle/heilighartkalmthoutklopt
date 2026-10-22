@@ -699,6 +699,19 @@ var MessageSquareWarning = createLucideIcon("message-square-warning", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Paperclip = createLucideIcon("paperclip", [["path", {
+	d: "M13.234 20.252 21 12.3",
+	key: "1cbrk9"
+}], ["path", {
+	d: "m16 6-8.414 8.586a2 2 0 0 0 0 2.828 2 2 0 0 0 2.828 0l8.414-8.586a4 4 0 0 0 0-5.656 4 4 0 0 0-5.656 0l-8.415 8.585a6 6 0 1 0 8.486 8.486",
+	key: "1pkts6"
+}]]);
+/**
+* @license lucide-react v0.510.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Pencil = createLucideIcon("pencil", [["path", {
 	d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
 	key: "1a8usu"
@@ -924,4 +937,4 @@ var X = createLucideIcon("x", [["path", {
 	key: "d8bk6v"
 }]]);
 //#endregion
-export { Flag as A, CalendarClock as B, Image as C, GraduationCap as D, HeartHandshake as E, ChevronRight as F, Bell as H, ChevronLeft as I, ChevronDown as L, FilePen as M, ClipboardCheck as N, Forward as O, CircleHelp as P, CalendarRange as R, Inbox as S, House as T, BookOpen as V, LogOut as _, Upload as a, Link2 as b, Send as c, Plus as d, Pencil as f, Mail as g, Megaphone as h, UserPlus as i, FileText as j, FolderPlus as k, Search as l, Menu as m, Users as n, TriangleAlert as o, MessageSquareWarning as p, UserRound as r, Trash2 as s, X as t, Reply as u, Lock as v, ImagePlus as w, KeyRound as x, LoaderCircle as y, CalendarDays as z };
+export { FolderPlus as A, CalendarDays as B, Inbox as C, HeartHandshake as D, House as E, CircleHelp as F, BookOpen as H, ChevronRight as I, ChevronLeft as L, FileText as M, FilePen as N, GraduationCap as O, ClipboardCheck as P, ChevronDown as R, KeyRound as S, ImagePlus as T, Bell as U, CalendarClock as V, Mail as _, Upload as a, LoaderCircle as b, Send as c, Plus as d, Pencil as f, Megaphone as g, Menu as h, UserPlus as i, Flag as j, Forward as k, Search as l, MessageSquareWarning as m, Users as n, TriangleAlert as o, Paperclip as p, UserRound as r, Trash2 as s, X as t, Reply as u, LogOut as v, Image as w, Link2 as x, Lock as y, CalendarRange as z };

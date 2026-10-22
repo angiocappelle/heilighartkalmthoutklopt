@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { PlatformShell } from "@/features/platform/shell";
-import { confirmRoll, exportAttendance, getAttendance, saveAbsenceNotice, saveAttendance } from "@/features/attendance/api";
+import { confirmRoll, exportAttendance, exportEnrolments, getAttendance, saveAbsenceNotice, saveAttendance } from "@/features/attendance/api";
 import type { AttendanceHome, AttendanceRoll, AttendanceStatus, OfficeRow, RollStudent } from "@/features/attendance/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,7 +110,7 @@ function Desk({ initialSlot, initialDate }: { initialSlot: string; initialDate: 
                 </button>
               ))}
             </div>
-          ) : home.role === "teacher" ? <p className="text-sm text-muted">Vandaag staan er geen lessen van jou op het rooster. Open een lesuur vanuit de planner.</p> : null}
+          ) : home.role === "teacher" ? <p className="text-sm text-muted">Vandaag staan er geen lessen van jou op het rooster. Open een lesuur vanuit de agenda.</p> : null}
           {home.roll ? <RollCard roll={home.roll} onChanged={() => load().catch((caught) => setError(errorText(caught)))} /> : null}
         </>
       )}
@@ -134,8 +134,12 @@ function RollCard({ roll, onChanged }: { roll: AttendanceRoll; onChanged: () => 
 
   function save(student: RollStudent, next: Partial<RollStudent>) {
     const merged = { ...student, ...next };
-    patch(student.id, next);
-    saveAttendance({ data: { rollId: roll.id, studentId: student.id, status: merged.status, minutesLate: merged.minutesLate, note: merged.note } })
+    let code = merged.code;
+    if (merged.status === "absent") code = "O";
+    else if (merged.status === "excused") code = code === "Z" || code === "B" || code === "R" ? code : "B";
+    else code = "";
+    patch(student.id, { ...next, code });
+    saveAttendance({ data: { rollId: roll.id, studentId: student.id, status: merged.status, code, minutesLate: merged.minutesLate, note: merged.note } })
       .catch((caught) => setError(errorText(caught)));
   }
 
@@ -174,7 +178,7 @@ function RollCard({ roll, onChanged }: { roll: AttendanceRoll; onChanged: () => 
                   {student.photo ? <img src={student.photo} alt="" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-2xl font-semibold text-ihh-blue">{initials}</span>}
                   <span className={`absolute inset-x-0 bottom-0 px-1 py-1 text-center text-[11px] font-semibold ${tone(student.status)}`}>{labels[student.status]}{student.status === "late" && student.minutesLate ? ` · ${student.minutesLate}'` : ""}</span>
                 </span>
-                <span className="truncate px-2 py-1.5 text-center text-xs font-semibold">{student.name}</span>
+                <span className="truncate px-2 py-1.5 text-center text-xs font-semibold">{student.alert ? "● " : ""}{student.name}</span>
               </button>
             </li>
           );
@@ -184,6 +188,16 @@ function RollCard({ roll, onChanged }: { roll: AttendanceRoll; onChanged: () => 
         <div className="mt-3 rounded-xl bg-page p-3">
           <p className="text-sm font-medium">{focus.name}</p>
           {focus.notice ? <p className="mt-1 text-xs text-ihh-orange-ink">Melding van thuis: {focus.notice}</p> : null}
+          {focus.alert ? <p className="mt-1 text-xs font-medium text-ihh-orange-ink">Afspraken: {focus.alert}</p> : null}
+          {(focus.status === "absent" || focus.status === "excused") ? (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {(focus.status === "absent" ? ["O"] : ["Z", "B", "R"]).map((code) => (
+                <button key={code} type="button" onClick={() => save(focus, { code })} className={`h-8 rounded-full px-2.5 text-xs font-medium ${focus.code === code ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
+                  {code === "O" ? "O ongewettigd" : code === "Z" ? "Z ziekte" : code === "B" ? "B bewijs" : "R van rechtswege"}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="mt-2 flex flex-wrap gap-1">
             {order.map((status) => (
               <button key={status} type="button" onClick={() => save(focus, { status, minutesLate: status === "late" ? focus.minutesLate ?? 5 : null })} className={`h-8 rounded-full px-2.5 text-xs font-medium ${focus.status === status ? tone(status) : "border border-line bg-surface"}`}>
@@ -271,7 +285,17 @@ function Office({ home, onChanged, onOpenClass }: { home: AttendanceHome; onChan
             anchor.click();
             URL.revokeObjectURL(url);
           }).catch((caught) => setError(errorText(caught)));
-        }}>CSV voor Discimus</Button>
+        }}>CSV afwezigheden</Button>
+        <Button type="button" variant="outline" onClick={() => {
+          exportEnrolments().then((csv) => {
+            const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = "inschrijvingen.csv";
+            anchor.click();
+            URL.revokeObjectURL(url);
+          }).catch((caught) => setError(errorText(caught)));
+        }}>CSV inschrijvingen</Button>
       </div>
       <p className="text-xs text-muted">Dit bestand verzamelt de bevestigde afwezigheden. De school laadt het zelf in Discimus, Informat of Wisa. Er is geen rechtstreekse koppeling met de overheid.</p>
       {classes.length > 0 ? (

@@ -1,5 +1,5 @@
 import { r as __exportAll } from "../_runtime.mjs";
-import { It as createAdapterFactory, cn as logger } from "./@better-auth/core+[...].mjs";
+import { cn as logger, t as createAdapterFactory } from "./@better-auth/core+[...].mjs";
 //#region node_modules/@better-auth/memory-adapter/dist/index.mjs
 var dist_exports = /* @__PURE__ */ __exportAll({ memoryAdapter: () => memoryAdapter });
 /**

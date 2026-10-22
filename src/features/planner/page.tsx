@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
-import { deleteLessonNote, getLessonNotes, getPlannerFile, getPlannerTodos, getPlannerWeek, importUntis, removeOwnPlan, saveAssessment, saveExtraLesson, saveLesson, saveLessonNote, saveMeeting, saveOwnPlan, saveSubjectColor, searchPlanner } from "@/features/planner/api";
+import { deleteLessonNote, getLessonNotes, getPlannerFile, getPlannerTodos, getPlannerWeek, importUntis, refreshFeed, removeOwnPlan, saveAssessment, saveExtraLesson, saveLesson, saveLessonNote, saveMeeting, saveOwnPlan, saveSubjectColor, searchPlanner } from "@/features/planner/api";
 import type { ImportReport, PlanCell, PlanDayItem, PlanFilter, PlanScale, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,7 @@ export function PlannerPage() {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Planner</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Agenda</h1>
       <p className="text-sm text-muted">Meld je aan om het rooster, de taken en de toetsen te zien.</p>
       <OutlookSignIn callbackURL="/planner" />
     </section>
@@ -103,7 +103,7 @@ function Board() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4 sm:px-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-ihh-blue">Planner</p>
+          <p className="text-sm font-medium text-ihh-blue">Agenda</p>
           <h1 className="text-2xl font-semibold tracking-tight">
             {week?.viewName ? week.viewName : week?.ownsLessons && !classId ? "Mijn lessen" : week?.role === "parent" ? "Agenda van je kind" : "Klassenrooster"}
           </h1>
@@ -129,10 +129,16 @@ function Board() {
         ) : null}
         {week && (week.role === "admin" || week.role === "teacher") ? (
           <>
-            <select value={classId} onChange={(event) => { const value = event.target.value; setClassId(value); setTeacherId(""); void load({ classId: value, teacherId: "" }); }} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm">
-              <option value="">{week.ownsLessons ? "Mijn lessen" : "Kies een klas"}</option>
-              {week.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            <div className="flex max-w-full gap-1 overflow-x-auto">
+              <button type="button" onClick={() => { setClassId(""); setTeacherId(""); void load({ classId: "", teacherId: "" }); }} className={`h-9 shrink-0 rounded-full px-3 text-sm ${!classId && !teacherId ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
+                {week.ownsLessons ? "Mijn lessen" : "Alle klassen"}
+              </button>
+              {week.classes.map((item) => (
+                <button key={item.id} type="button" onClick={() => { setClassId(item.id); setTeacherId(""); void load({ classId: item.id, teacherId: "" }); }} className={`h-9 shrink-0 rounded-full px-3 text-sm ${classId === item.id ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
+                  {item.name}
+                </button>
+              ))}
+            </div>
             {teacherId ? (
               <button type="button" className="h-9 rounded-full border border-line bg-surface px-3 text-sm" onClick={() => { setTeacherId(""); void load({ teacherId: "", classId: "" }); }}>
                 {week.viewName || "Collega"} · terug
@@ -168,13 +174,16 @@ function Board() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-w-0 flex-col gap-3">
             {week.cells.length === 0 ? (
-              <p className="text-sm text-muted">
-                {week.role === "admin"
-                  ? "Nog geen rooster. Laad een Untis-bestand onderaan, of klik een uur om iets te plannen."
-                  : week.role === "member"
-                    ? "Dit account hangt nog niet aan een klas, een leerkracht of een kind."
-                    : "Voor deze keuze staat er nog geen rooster. Klik een uur om iets te plannen."}
-              </p>
+              <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-8 text-center">
+                <p className="font-medium">Geen lessen in deze week</p>
+                <p className="mt-1 text-sm text-muted">
+                  {week.role === "admin" || week.role === "teacher"
+                    ? "Kies hierboven een klas, of zoek een collega. Een leeg uur in het rooster kun je aanklikken om iets te plannen."
+                    : week.role === "member"
+                      ? "Dit account hangt nog niet aan een klas, een leerkracht of een kind."
+                      : "Voor deze keuze staat er nog geen rooster."}
+                </p>
+              </div>
             ) : null}
             <WeekGrid
               week={week}
@@ -242,8 +251,9 @@ function Board() {
       {week?.role === "admin" ? <UntisImport onDone={() => load().catch((caught) => setError(errorText(caught)))} /> : null}
 
       {week?.feedPath ? (
-        <p className="text-sm text-muted">
-          Agenda-koppeling (iCal): <span className="break-all text-ink">{week.feedPath}</span>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span>Agenda-koppeling (iCal): <span className="break-all text-ink">{week.feedPath}</span></span>
+          <button type="button" className="font-medium text-ihh-blue" onClick={() => refreshFeed().then(() => load()).catch((caught) => setError(errorText(caught)))}>Link vernieuwen</button>
         </p>
       ) : null}
     </div>

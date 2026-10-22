@@ -213,6 +213,56 @@ export const auth = betterAuth({
   // Local email/password — toggled only via `./email-password` (not a plugin).
   ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
 
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, context) => {
+          const email = String(user.email ?? "").trim().toLowerCase();
+          const { ownerEmail } = await import("@/lib/owner.server");
+          const owner = ownerEmail();
+          if (owner && email === owner) return { data: { emailVerified: true } };
+          const path = typeof context?.path === "string" ? context.path : "";
+          const requestUrl = context?.request?.url ?? "";
+          let liveUrl = "";
+          try {
+            const { getRequest } = await import("@tanstack/react-start/server");
+            liveUrl = getRequest()?.url ?? "";
+          } catch {
+            liveUrl = "";
+          }
+          const body = context?.body;
+          const password = body && typeof body === "object" && "password" in body && typeof body.password === "string" ? body.password : "";
+          const credential = /sign-up\/email/i.test(`${path} ${requestUrl} ${liveUrl}`) || password.length > 0;
+          if (!credential) return;
+          const { passwordProblem } = await import("@/features/profile/password-rules");
+          const weak = password ? passwordProblem(password) : null;
+          const { APIError } = await import("better-auth/api");
+          if (weak) throw new APIError("BAD_REQUEST", { message: weak });
+          const { ensureSchoolSchema } = await import("@/features/profile/schema");
+          const { getSql } = await import("@/lib/db");
+          await ensureSchoolSchema();
+          const sql = await getSql();
+          const known = await sql<{ ok: number }>`
+            select 1 as ok from students where lower(email) = ${email}
+            union all
+            select 1 from teachers where lower(email) = ${email}
+            union all
+            select 1 from guardians where lower(email) = ${email}
+            limit 1
+          `;
+          if (!known[0]) {
+            throw new APIError("FORBIDDEN", {
+              message: "Dit adres staat nog niet in de school. De beheerder voegt je eerst toe als leerling, leerkracht of ouder.",
+            });
+          }
+          const { sendConfirmCode } = await import("@/features/profile/password-server");
+          await sendConfirmCode(sql, email, String(user.name ?? ""));
+          return { data: { emailVerified: false } };
+        },
+      },
+    },
+  },
+
   // `__Host-` prefixed cookies: the browser REFUSES any same-named cookie that
   // carries a `Domain` attribute, so a sibling `*.grok.me` app cannot "toss" a
   // `Domain=.grok.me` session cookie onto this app. `__Host-` requires Secure +

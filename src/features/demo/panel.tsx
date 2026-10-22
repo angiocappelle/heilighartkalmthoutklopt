@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 const files = [
   { href: "/voorbeelden/leerlingen.csv", label: "Leerlingen", note: "CSV voor de leerlingenimport" },
   { href: "/voorbeelden/leerkrachten.csv", label: "Leerkrachten", note: "Namen, Untis-code, vak en klas" },
-  { href: "/voorbeelden/rooster.csv", label: "Rooster", note: "Untis-tabel voor de planner" },
+  { href: "/voorbeelden/rooster.csv", label: "Rooster", note: "Untis-tabel voor de agenda" },
 ];
 
 export function DemoPanel({ onChanged }: { onChanged: () => void }) {

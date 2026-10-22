@@ -446,6 +446,23 @@ async function grokPwaMiddleware(event, next) {
 	return result;
 }
 //#endregion
+//#region server/middleware/security-headers.ts
+/** Extra response headers on the published server. No frame lock: the preview sits in an iframe. */
+async function securityHeaders(_event, next) {
+	const result = await next();
+	if (!(result instanceof Response)) return result;
+	const headers = new Headers(result.headers);
+	headers.set("X-Content-Type-Options", "nosniff");
+	headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+	headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+	if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https://grok.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://grok.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' https://grok.com; connect-src 'self' https://grok.com");
+	return new Response(result.body, {
+		status: result.status,
+		statusText: result.statusText,
+		headers
+	});
+}
+//#endregion
 //#region #nitro/virtual/routing
 var findRouteRules = /* @__PURE__ */ (() => {
 	const $0 = [{
@@ -480,7 +497,7 @@ var findRoute = /* @__PURE__ */ (() => {
 		};
 	});
 })();
-var globalMiddleware = [toEventHandler(grokPwaMiddleware)].filter(Boolean);
+var globalMiddleware = [toEventHandler(grokPwaMiddleware), toEventHandler(securityHeaders)].filter(Boolean);
 //#endregion
 //#region node_modules/nitro/dist/runtime/internal/error/prod.mjs
 var errorHandler = (error, event) => {

@@ -12,6 +12,7 @@ import {
   verifyGateIdentityToken,
   type GateJwks,
 } from "./gate-identity.server.ts";
+import { keepsSchoolPasswordSession } from "./school-login.ts";
 
 const ISSUER = "https://gate.app-builder-testing.com";
 const AUDIENCE = "app:proj-123";
@@ -491,5 +492,33 @@ describe("sessionBoundToGateIdentity", () => {
       false,
     );
     assert.equal(sessionBoundToGateIdentity([], "user-1", provider), false);
+  });
+});
+
+describe("keepsSchoolPasswordSession", () => {
+  it("keeps a session only after email and password", () => {
+    assert.equal(
+      keepsSchoolPasswordSession("klopt_school=1", [{ providerId: "credential" }]),
+      true,
+    );
+    assert.equal(
+      keepsSchoolPasswordSession("klopt_school=1; other=1", [
+        { providerId: "grok-gate" },
+        { providerId: "credential" },
+      ]),
+      true,
+    );
+  });
+
+  it("does not keep a viewer session that never chose a password", () => {
+    assert.equal(
+      keepsSchoolPasswordSession("klopt_school=1", [{ providerId: "grok-gate" }]),
+      false,
+    );
+    assert.equal(
+      keepsSchoolPasswordSession("", [{ providerId: "credential" }]),
+      false,
+    );
+    assert.equal(keepsSchoolPasswordSession("klopt_school=", [{ providerId: "credential" }]), false);
   });
 });

@@ -1,30 +1,30 @@
 import type { Sql } from "@/lib/db";
 import type { AccessPerson, MailLink, MailLog, SentMail } from "@/features/profile/types";
+import { passwordProblem } from "@/features/profile/password-rules";
 import { open, seal } from "@/lib/secret-box.server";
 
 type Kind = AccessPerson["kind"];
 
-function mailText(name: string, link: string, wiped: boolean): { subject: string; text: string; html: string } {
+function mailText(name: string, link: string, wiped: boolean, code: string): { subject: string; text: string; html: string } {
   const who = name || "daar";
   const reason = wiped
     ? "Een beheerder heeft je wachtwoord op Klopt gewist. Het oude wachtwoord werkt niet meer."
-    : "Je vroeg een nieuw wachtwoord voor Klopt. Tot je hieronder een nieuw kiest, blijft het oude werken.";
+    : "Je vroeg een nieuw wachtwoord voor Klopt. Tot je een nieuw kiest, blijft het oude werken.";
   const subject = wiped ? "Kies een nieuw wachtwoord voor Klopt" : "Wachtwoord herstellen voor Klopt";
-  const text = `Dag ${who}\n\n${reason}\n\nKies zelf een wachtwoord via deze knop:\n${link}\n\nDe knop werkt 48 uur en één keer. Daarna meld je aan met het nieuwe wachtwoord.\n\nInstituut Heilig Hart`;
+  const text = `Dag ${who}\n\n${reason}\n\nJe code: ${code}\n\nKies zelf een wachtwoord op Klopt en vul daar deze code in. Of gebruik deze knop:\n${link}\n\nDe code en de knop werken 48 uur en één keer. Daarna meld je aan met het nieuwe wachtwoord.\n\nInstituut Heilig Hart`;
   const safeName = who.replace(/[&<>"]/g, (char) => {
     if (char === "&") return "&" + "amp;";
     if (char === "<") return "&" + "lt;";
     if (char === ">") return "&" + "gt;";
     return "&" + "quot;";
   });
-  const html = `<p>Dag ${safeName}</p><p>${reason}</p><p><a href="${link}" style="display:inline-block;background:#327E9E;color:#ffffff;padding:12px 18px;border-radius:12px;text-decoration:none;font-weight:600">Nieuw wachtwoord kiezen</a></p><p>De knop werkt 48 uur en één keer. Daarna meld je aan met het nieuwe wachtwoord.</p><p>Instituut Heilig Hart</p>`;
+  const html = `<p>Dag ${safeName}</p><p>${reason}</p><p>Je code: <strong style="font-size:20px;letter-spacing:0.2em">${code}</strong></p><p>Kies zelf een wachtwoord op Klopt en vul daar deze code in.</p><p><a href="${link}" style="display:inline-block;background:#327E9E;color:#ffffff;padding:12px 18px;border-radius:12px;text-decoration:none;font-weight:600">Nieuw wachtwoord kiezen</a></p><p>De code en de knop werken 48 uur en één keer. Daarna meld je aan met het nieuwe wachtwoord.</p><p>Instituut Heilig Hart</p>`;
   return { subject, text, html };
 }
 
 function assertPassword(value: string) {
-  if (value.length < 10 || value.length > 200 || !/[A-Za-z]/.test(value) || !/\d/.test(value)) {
-    throw new Error("Kies minstens 10 tekens, met een letter en een cijfer.");
-  }
+  const problem = passwordProblem(value);
+  if (problem) throw new Error(problem);
 }
 
 async function originOf(): Promise<string> {
@@ -55,6 +55,15 @@ async function configOf(sql: Sql): Promise<{ host: string; port: number; user: s
   return { host, port: Number.isFinite(port) && port > 0 ? port : 587, user, pass, from };
 }
 
+export async function sendSchoolMail(sql: Sql, to: string, copy: { subject: string; text: string; html: string }): Promise<{ status: "sent" | "queued"; detail: string }> {
+  const sent = await trySend(sql, to, copy);
+  await sql`
+    insert into outbound_mail (id, reset_id, to_email, subject, body, link, status, detail)
+    values (${crypto.randomUUID()}, '', ${to}, ${copy.subject}, ${copy.text}, '', ${sent.status}, ${sent.detail})
+  `;
+  return sent;
+}
+
 async function trySend(sql: Sql, to: string, copy: { subject: string; text: string; html: string }): Promise<{ status: "sent" | "queued"; detail: string }> {
   const mail = await configOf(sql);
   if (!mail.host) return { status: "queued", detail: "Nog geen mailserver." };
@@ -79,28 +88,31 @@ async function trySend(sql: Sql, to: string, copy: { subject: string; text: stri
 }
 
 async function issue(sql: Sql, email: string, name: string, wiped: boolean): Promise<SentMail> {
-  const { createHash, randomBytes } = await import("node:crypto");
+  const { createHash, randomBytes, randomInt } = await import("node:crypto");
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
+  let code = "";
+  for (let index = 0; index < 6; index += 1) code += String(randomInt(10));
+  const codeHash = createHash("sha256").update(code).digest("hex");
   await sql`update password_resets set used_at = now() where lower(email) = ${email} and used_at is null`;
   const id = crypto.randomUUID();
   const expires = new Date(Date.now() + 48 * 60 * 60 * 1000);
   await sql`
-    insert into password_resets (id, email, token_hash, expires_at)
-    values (${id}, ${email}, ${tokenHash}, ${expires})
+    insert into password_resets (id, email, token_hash, code_hash, expires_at, attempts)
+    values (${id}, ${email}, ${tokenHash}, ${codeHash}, ${expires}, 0)
   `;
   const link = `${await originOf()}/login?token=${encodeURIComponent(token)}`;
-  const copy = mailText(name, link, wiped);
+  const copy = mailText(name, link, wiped, code);
   const sent = await trySend(sql, email, copy);
-  const storedBody = sent.status === "sent" ? copy.text.replace(link, "De knop zit in de mail.") : copy.text;
-  const storedLink = sent.status === "sent" ? "" : link;
+  const storedBody = sent.status === "sent" ? "De code en de knop zitten in de mail." : copy.text.replace(link, "De knop zit niet in deze weergave.");
+  const storedLink = sent.status === "sent" ? "" : code;
   await sql`
     insert into outbound_mail (id, reset_id, to_email, subject, body, link, status, detail)
     values (${crypto.randomUUID()}, ${id}, ${email}, ${copy.subject}, ${storedBody}, ${storedLink}, ${sent.status}, ${sent.detail})
   `;
   const note = sent.status === "sent"
-    ? `De mail is verstuurd naar ${email}. De knop staat alleen in die mail.`
-    : `De mail is niet vertrokken. De knop staat hier en is het wachtwoord. Geef hem alleen aan ${email}, en koppel de mailserver.`;
+    ? `De mail is verstuurd naar ${email}. De code staat alleen in die mail.`
+    : `De mail is niet vertrokken. De code staat hier. Geef hem alleen aan ${email}, en koppel de mailserver.`;
   return { to: email, subject: copy.subject, text: storedBody, link: storedLink, status: sent.status, note: sent.detail ? `${note} ${sent.detail}` : note };
 }
 
@@ -174,6 +186,7 @@ export async function wipeAndMail(sql: Sql, actorId: string, kind: Kind, id: str
   if (userId === actorId) throw new Error("Je eigen wachtwoord wijzig je in je profiel. Wissen is voor iemand anders.");
   await lockPassword(sql, userId);
   await sql`delete from "session" where "userId" = ${userId}`;
+  await sql`delete from mail_confirms where email = ${person.email}`;
   await linkPeople(sql, userId, person.email);
   const sent = await issue(sql, person.email, person.name, true);
   const { recordAudit } = await import("@/features/audit/log");
@@ -223,6 +236,8 @@ export async function resetWithToken(sql: Sql, token: string, password: string):
   }
   await sql`update password_resets set used_at = now() where id = ${row.id}`;
   await sql`delete from "session" where "userId" = ${user.id}`;
+  await sql`update "user" set "emailVerified" = true where id = ${user.id}`;
+  await sql`delete from mail_confirms where email = ${row.email.toLowerCase()}`;
   return { email: row.email };
 }
 
@@ -256,9 +271,12 @@ export async function listPeople(sql: Sql): Promise<AccessPerson[]> {
 export async function listMails(sql: Sql): Promise<MailLog[]> {
   const rows = await sql<{ id: string; to_email: string; subject: string; body: string; link: string; status: string; detail: string; created_at: string | Date; fresh: boolean }>`
     select m.id, m.to_email, m.subject, m.body, m.link, m.status, m.detail, m.created_at,
-      (r.used_at is null and r.expires_at > now()) as fresh
+      case
+        when r.id is not null then (r.used_at is null and r.expires_at > now())
+        else exists (select 1 from mail_confirms c where c.email = m.to_email and c.expires_at > now())
+      end as fresh
     from outbound_mail m
-    join password_resets r on r.id = m.reset_id
+    left join password_resets r on r.id = m.reset_id
     order by m.created_at desc
     limit 8
   `;
@@ -303,4 +321,176 @@ export async function writeMailLink(sql: Sql, input: { host: string; port: numbe
       password = excluded.password,
       from_address = excluded.from_address
   `;
+}
+
+const confirmSubject = "Bevestig je schooladres op Klopt";
+
+async function codeHashOf(code: string): Promise<string> {
+  const { createHash } = await import("node:crypto");
+  return createHash("sha256").update(code.replace(/\D/g, "")).digest("hex");
+}
+
+async function sameHash(left: string, right: string): Promise<boolean> {
+  const { timingSafeEqual } = await import("node:crypto");
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+async function freshCode(): Promise<string> {
+  const { randomInt } = await import("node:crypto");
+  let code = "";
+  for (let index = 0; index < 6; index += 1) code += String(randomInt(10));
+  return code;
+}
+
+function confirmCopy(name: string, code: string): { subject: string; text: string; html: string } {
+  const who = name || "daar";
+  const safeName = who.replace(/[&<>"]/g, (char) => {
+    if (char === "&") return "&" + "amp;";
+    if (char === "<") return "&" + "lt;";
+    if (char === ">") return "&" + "gt;";
+    return "&" + "quot;";
+  });
+  const text = `Dag ${who}\n\nJe maakte een account op Klopt. Kopieer deze code op de site:\n\n${code}\n\nDe code werkt 48 uur. Daarna meld je aan met je wachtwoord.\n\nInstituut Heilig Hart`;
+  const html = `<p>Dag ${safeName}</p><p>Je maakte een account op Klopt. Kopieer deze code op de site:</p><p style="font-size:24px;letter-spacing:0.28em;font-weight:700">${code}</p><p>De code werkt 48 uur. Daarna meld je aan met je wachtwoord.</p><p>Instituut Heilig Hart</p>`;
+  return { subject: confirmSubject, text, html };
+}
+
+/** Sends the first-login code. The code is only stored in the admin log when the mail did not leave. */
+export async function sendConfirmCode(sql: Sql, email: string, name: string): Promise<void> {
+  const address = email.trim().toLowerCase();
+  const code = await freshCode();
+  const expires = new Date(Date.now() + 48 * 60 * 60 * 1000);
+  await sql`
+    insert into mail_confirms (email, code_hash, expires_at, attempts, created_at)
+    values (${address}, ${await codeHashOf(code)}, ${expires}, 0, now())
+    on conflict (email) do update set
+      code_hash = excluded.code_hash,
+      expires_at = excluded.expires_at,
+      attempts = 0,
+      created_at = now()
+  `;
+  const copy = confirmCopy(name, code);
+  const sent = await trySend(sql, address, copy);
+  const storedBody = sent.status === "sent" ? "De code zit in de mail." : copy.text;
+  const storedLink = sent.status === "sent" ? "" : code;
+  await sql`
+    insert into outbound_mail (id, reset_id, to_email, subject, body, link, status, detail)
+    values (${crypto.randomUUID()}, ${null}, ${address}, ${copy.subject}, ${storedBody}, ${storedLink}, ${sent.status}, ${sent.detail})
+  `;
+}
+
+export async function mailConfirmState(sql: Sql, userId: string): Promise<{ needed: boolean; email: string; mailed: boolean }> {
+  const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
+  const email = users[0]?.email?.trim().toLowerCase() ?? "";
+  if (!email) return { needed: false, email: "", mailed: true };
+  const { ownerEmail } = await import("@/lib/owner.server");
+  if (email === ownerEmail()) {
+    await sql`delete from mail_confirms where email = ${email}`;
+    await sql`update "user" set "emailVerified" = true where id = ${userId}`;
+    await sql`
+      insert into staff_roles (user_id, role, duty)
+      values (${userId}, 'admin', 'beheerder')
+      on conflict (user_id) do update set role = 'admin', duty = 'beheerder'
+    `;
+    return { needed: false, email, mailed: true };
+  }
+  const rows = await sql<{ email: string }>`select email from mail_confirms where email = ${email} and expires_at > now() limit 1`;
+  if (!rows[0]) return { needed: false, email, mailed: true };
+  const mails = await sql<{ status: string }>`
+    select status from outbound_mail
+    where to_email = ${email} and subject = ${confirmSubject}
+    order by created_at desc
+    limit 1
+  `;
+  return { needed: true, email, mailed: mails[0]?.status === "sent" };
+}
+
+async function takeConfirm(sql: Sql, email: string, code: string): Promise<void> {
+  const rows = await sql<{ code_hash: string; attempts: number }>`
+    select code_hash, attempts from mail_confirms where email = ${email} and expires_at > now() limit 1
+  `;
+  const row = rows[0];
+  if (!row) throw new Error("Die code is verlopen. Vraag een nieuwe.");
+  if (Number(row.attempts) >= 5) throw new Error("Te veel pogingen. Vraag een nieuwe code.");
+  if (!(await sameHash(await codeHashOf(code), row.code_hash))) {
+    await sql`update mail_confirms set attempts = attempts + 1 where email = ${email}`;
+    throw new Error("Die code klopt niet.");
+  }
+  await sql`delete from mail_confirms where email = ${email}`;
+}
+
+export async function confirmOwnCode(sql: Sql, userId: string, code: string): Promise<void> {
+  const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
+  const email = users[0]?.email?.trim().toLowerCase() ?? "";
+  if (!email) throw new Error("Account niet gevonden.");
+  await takeConfirm(sql, email, code);
+  await sql`update "user" set "emailVerified" = true where id = ${userId}`;
+}
+
+export async function resendOwnCode(sql: Sql, userId: string): Promise<{ mailed: boolean }> {
+  const users = await sql<{ email: string; name: string }>`select email, name from "user" where id = ${userId} limit 1`;
+  const email = users[0]?.email?.trim().toLowerCase() ?? "";
+  if (!email) throw new Error("Account niet gevonden.");
+  const rows = await sql<{ created_at: string | Date }>`select created_at from mail_confirms where email = ${email} limit 1`;
+  if (!rows[0]) throw new Error("Dit adres is al bevestigd.");
+  const created = new Date(rows[0].created_at).getTime();
+  if (Number.isFinite(created) && Date.now() - created < 60_000) throw new Error("Wacht een minuut voor een nieuwe code.");
+  await sendConfirmCode(sql, email, users[0]?.name ?? "");
+  const state = await mailConfirmState(sql, userId);
+  return { mailed: state.mailed };
+}
+
+async function writeCredential(sql: Sql, email: string, password: string): Promise<void> {
+  const users = await sql<{ id: string }>`select id from "user" where lower(email) = ${email} limit 1`;
+  const user = users[0];
+  if (!user) throw new Error("Dit account bestaat niet meer.");
+  const hash = await hashOf(password);
+  const accounts = await sql<{ id: string }>`
+    select id from "account" where "userId" = ${user.id} and "providerId" = 'credential' limit 1
+  `;
+  if (accounts[0]) {
+    await sql`update "account" set password = ${hash}, "updatedAt" = now() where id = ${accounts[0].id}`;
+  } else {
+    await sql`
+      insert into "account" ("id", "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+      values (${crypto.randomUUID()}, ${user.id}, 'credential', ${user.id}, ${hash}, now(), now())
+    `;
+  }
+  await sql`update "user" set "emailVerified" = true where id = ${user.id}`;
+  await sql`delete from "session" where "userId" = ${user.id}`;
+}
+
+async function takeResetCode(sql: Sql, email: string, code: string): Promise<void> {
+  const rows = await sql<{ id: string; code_hash: string; attempts: number }>`
+    select id, code_hash, attempts from password_resets
+    where lower(email) = ${email} and used_at is null and expires_at > now() and code_hash <> ''
+    order by created_at desc
+    limit 1
+  `;
+  const row = rows[0];
+  if (!row) throw new Error("Die code is verlopen of al gebruikt. Vraag de school om een nieuwe mail.");
+  if (Number(row.attempts) >= 5) throw new Error("Te veel pogingen. Vraag een nieuwe mail.");
+  if (!(await sameHash(await codeHashOf(code), row.code_hash))) {
+    await sql`update password_resets set attempts = attempts + 1 where id = ${row.id}`;
+    throw new Error("Die code klopt niet.");
+  }
+  await sql`update password_resets set used_at = now() where id = ${row.id}`;
+}
+
+/** Code from the mailbox plus a new password. Replaces a password that someone else may have chosen. */
+export async function applyMailedCode(sql: Sql, email: string, code: string, password: string): Promise<{ email: string }> {
+  assertPassword(password);
+  const address = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("Vul een geldig schooladres in.");
+  const pending = await sql<{ email: string }>`select email from mail_confirms where email = ${address} and expires_at > now() limit 1`;
+  if (pending[0]) {
+    await takeConfirm(sql, address, code);
+    await writeCredential(sql, address, password);
+    return { email: address };
+  }
+  await takeResetCode(sql, address, code);
+  await writeCredential(sql, address, password);
+  return { email: address };
 }

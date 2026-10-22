@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import { ensureSchoolSchema } from "@/features/profile/schema";
+import { reportFigure, ruleFrom, subjectResult, type MarkItem } from "@/features/scores/calc";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
@@ -360,35 +361,42 @@ export const getArchive = createServerFn({ method: "GET" })
     `;
     const packed = [];
     for (const period of periods) {
-      const marks = await sql<{ subject: string; score: number | string | null; max_score: number | string; weight: number | string; comment: string | null }>`
-        select s.name as subject, e.score, a.max_score, a.weight, m.body as comment
+      const marks = await sql<{ subject_id: string; subject: string; kind: string; score: number | string | null; max_score: number | string; weight: number | string; status: string | null; letter: string | null; comment: string | null; dw_share: number | string | null; no_exam: unknown; report_base: number | string | null; round_mode: string | null; round_to: string | null }>`
+        select s.id as subject_id, s.name as subject, a.kind, e.score, a.max_score, a.weight, e.status, e.letter, m.body as comment,
+               r.dw_share, r.no_exam, r.report_base, r.round_mode, r.round_to
         from assessments a
         join subjects s on s.id = a.subject_id
         left join score_entries e on e.assessment_id = a.id and e.student_id = ${studentId}
         left join subject_comments m on m.period_id = a.period_id and m.student_id = ${studentId} and m.subject_id = a.subject_id
+        left join score_rules r on r.subject_id = a.subject_id
         where a.period_id = ${period.id}
       `;
-      const bySubject = new Map<string, { score: number; weight: number; comment: string }>();
+      const bySubject = new Map<string, { name: string; items: MarkItem[]; rule: ReturnType<typeof ruleFrom>; comment: string }>();
       for (const mark of marks) {
-        const current = bySubject.get(mark.subject) ?? { score: 0, weight: 0, comment: mark.comment ?? "" };
-        const score = mark.score === null || mark.score === undefined ? null : Number(mark.score);
-        const max = Number(mark.max_score) || 1;
-        const weight = Number(mark.weight) || 0;
-        if (score !== null && weight > 0) {
-          current.score += (score / max) * 20 * weight;
-          current.weight += weight;
-        }
+        const current = bySubject.get(mark.subject_id) ?? {
+          name: mark.subject,
+          items: [],
+          rule: ruleFrom(mark.dw_share === null || mark.dw_share === undefined ? null : mark),
+          comment: "",
+        };
+        current.items.push({
+          kind: mark.kind,
+          score: mark.score === null || mark.score === undefined ? null : Number(mark.score),
+          max: Number(mark.max_score) || 1,
+          weight: Number(mark.weight) || 0,
+          status: mark.status ?? "",
+          letter: mark.letter ?? "",
+        });
         if (mark.comment) current.comment = mark.comment;
-        bySubject.set(mark.subject, current);
+        bySubject.set(mark.subject_id, current);
       }
       const council = await sql<{ conduct: string }>`select conduct from report_cards where period_id = ${period.id} and student_id = ${studentId}`;
       packed.push({
         name: period.name,
-        lines: [...bySubject.entries()].map(([subject, item]) => ({
-          subject,
-          score: item.weight > 0 ? String(Math.round((item.score / item.weight / 20) * 100)) : "",
-          comment: item.comment,
-        })),
+        lines: [...bySubject.values()].map((item) => {
+          const figure = reportFigure(subjectResult(item.items, item.rule), item.rule, true);
+          return { subject: item.name, score: figure === null ? "" : String(figure), comment: item.comment };
+        }),
         council: council[0]?.conduct ?? "",
       });
     }
