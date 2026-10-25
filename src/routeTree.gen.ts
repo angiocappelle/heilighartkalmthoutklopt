@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AfwezighedenRouteImport } from './routes/afwezigheden'
 import { Route as BerichtenRouteImport } from './routes/berichten'
 import { Route as HandleidingRouteImport } from './routes/handleiding'
@@ -20,16 +21,26 @@ import { Route as PlannerRouteImport } from './routes/planner'
 import { Route as ProfielRouteImport } from './routes/profiel'
 import { Route as PuntenRouteImport } from './routes/punten'
 import { Route as RapportenRouteImport } from './routes/rapporten'
+import { Route as ReservatiesRouteImport } from './routes/reservaties'
 import { Route as VakkenRouteImport } from './routes/vakken'
 import { Route as VorigJaarRouteImport } from './routes/vorig-jaar'
 import { Route as ZorgRouteImport } from './routes/zorg'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminTabRouteImport } from './routes/admin.$tab'
 import { Route as VakCourseIdRouteImport } from './routes/vak.$courseId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiMicrosoftCallbackRouteImport } from './routes/api/microsoft/callback'
+import { Route as ApiMicrosoftStartRouteImport } from './routes/api/microsoft/start'
 import { Route as ApiPlannerTokenRouteImport } from './routes/api/planner/$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AfwezighedenRoute = AfwezighedenRouteImport.update({
@@ -82,6 +93,11 @@ const RapportenRoute = RapportenRouteImport.update({
   path: '/rapporten',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReservatiesRoute = ReservatiesRouteImport.update({
+  id: '/reservaties',
+  path: '/reservaties',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VakkenRoute = VakkenRouteImport.update({
   id: '/vakken',
   path: '/vakken',
@@ -97,6 +113,16 @@ const ZorgRoute = ZorgRouteImport.update({
   path: '/zorg',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminTabRoute = AdminTabRouteImport.update({
+  id: '/$tab',
+  path: '/$tab',
+  getParentRoute: () => AdminRoute,
+} as any)
 const VakCourseIdRoute = VakCourseIdRouteImport.update({
   id: '/vak/$courseId',
   path: '/vak/$courseId',
@@ -107,6 +133,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMicrosoftCallbackRoute = ApiMicrosoftCallbackRouteImport.update({
+  id: '/api/microsoft/callback',
+  path: '/api/microsoft/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMicrosoftStartRoute = ApiMicrosoftStartRouteImport.update({
+  id: '/api/microsoft/start',
+  path: '/api/microsoft/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPlannerTokenRoute = ApiPlannerTokenRouteImport.update({
   id: '/api/planner/$token',
   path: '/api/planner/$token',
@@ -115,6 +151,7 @@ const ApiPlannerTokenRoute = ApiPlannerTokenRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/afwezigheden': typeof AfwezighedenRoute
   '/berichten': typeof BerichtenRoute
   '/handleiding': typeof HandleidingRoute
@@ -125,11 +162,16 @@ export interface FileRoutesByFullPath {
   '/profiel': typeof ProfielRoute
   '/punten': typeof PuntenRoute
   '/rapporten': typeof RapportenRoute
+  '/reservaties': typeof ReservatiesRoute
   '/vakken': typeof VakkenRoute
   '/vorig-jaar': typeof VorigJaarRoute
   '/zorg': typeof ZorgRoute
+  '/admin/$tab': typeof AdminTabRoute
   '/vak/$courseId': typeof VakCourseIdRoute
+  '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/microsoft/callback': typeof ApiMicrosoftCallbackRoute
+  '/api/microsoft/start': typeof ApiMicrosoftStartRoute
   '/api/planner/$token': typeof ApiPlannerTokenRoute
 }
 export interface FileRoutesByTo {
@@ -144,16 +186,22 @@ export interface FileRoutesByTo {
   '/profiel': typeof ProfielRoute
   '/punten': typeof PuntenRoute
   '/rapporten': typeof RapportenRoute
+  '/reservaties': typeof ReservatiesRoute
   '/vakken': typeof VakkenRoute
   '/vorig-jaar': typeof VorigJaarRoute
   '/zorg': typeof ZorgRoute
+  '/admin/$tab': typeof AdminTabRoute
   '/vak/$courseId': typeof VakCourseIdRoute
+  '/admin': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/microsoft/callback': typeof ApiMicrosoftCallbackRoute
+  '/api/microsoft/start': typeof ApiMicrosoftStartRoute
   '/api/planner/$token': typeof ApiPlannerTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/afwezigheden': typeof AfwezighedenRoute
   '/berichten': typeof BerichtenRoute
   '/handleiding': typeof HandleidingRoute
@@ -164,17 +212,23 @@ export interface FileRoutesById {
   '/profiel': typeof ProfielRoute
   '/punten': typeof PuntenRoute
   '/rapporten': typeof RapportenRoute
+  '/reservaties': typeof ReservatiesRoute
   '/vakken': typeof VakkenRoute
   '/vorig-jaar': typeof VorigJaarRoute
   '/zorg': typeof ZorgRoute
+  '/admin/$tab': typeof AdminTabRoute
   '/vak/$courseId': typeof VakCourseIdRoute
+  '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/microsoft/callback': typeof ApiMicrosoftCallbackRoute
+  '/api/microsoft/start': typeof ApiMicrosoftStartRoute
   '/api/planner/$token': typeof ApiPlannerTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/afwezigheden'
     | '/berichten'
     | '/handleiding'
@@ -185,11 +239,16 @@ export interface FileRouteTypes {
     | '/profiel'
     | '/punten'
     | '/rapporten'
+    | '/reservaties'
     | '/vakken'
     | '/vorig-jaar'
     | '/zorg'
+    | '/admin/$tab'
     | '/vak/$courseId'
+    | '/admin/'
     | '/api/auth/$'
+    | '/api/microsoft/callback'
+    | '/api/microsoft/start'
     | '/api/planner/$token'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -204,15 +263,21 @@ export interface FileRouteTypes {
     | '/profiel'
     | '/punten'
     | '/rapporten'
+    | '/reservaties'
     | '/vakken'
     | '/vorig-jaar'
     | '/zorg'
+    | '/admin/$tab'
     | '/vak/$courseId'
+    | '/admin'
     | '/api/auth/$'
+    | '/api/microsoft/callback'
+    | '/api/microsoft/start'
     | '/api/planner/$token'
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/afwezigheden'
     | '/berichten'
     | '/handleiding'
@@ -223,16 +288,22 @@ export interface FileRouteTypes {
     | '/profiel'
     | '/punten'
     | '/rapporten'
+    | '/reservaties'
     | '/vakken'
     | '/vorig-jaar'
     | '/zorg'
+    | '/admin/$tab'
     | '/vak/$courseId'
+    | '/admin/'
     | '/api/auth/$'
+    | '/api/microsoft/callback'
+    | '/api/microsoft/start'
     | '/api/planner/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
   AfwezighedenRoute: typeof AfwezighedenRoute
   BerichtenRoute: typeof BerichtenRoute
   HandleidingRoute: typeof HandleidingRoute
@@ -243,11 +314,14 @@ export interface RootRouteChildren {
   ProfielRoute: typeof ProfielRoute
   PuntenRoute: typeof PuntenRoute
   RapportenRoute: typeof RapportenRoute
+  ReservatiesRoute: typeof ReservatiesRoute
   VakkenRoute: typeof VakkenRoute
   VorigJaarRoute: typeof VorigJaarRoute
   ZorgRoute: typeof ZorgRoute
   VakCourseIdRoute: typeof VakCourseIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiMicrosoftCallbackRoute: typeof ApiMicrosoftCallbackRoute
+  ApiMicrosoftStartRoute: typeof ApiMicrosoftStartRoute
   ApiPlannerTokenRoute: typeof ApiPlannerTokenRoute
 }
 
@@ -258,6 +332,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/afwezigheden': {
@@ -330,6 +411,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RapportenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reservaties': {
+      id: '/reservaties'
+      path: '/reservaties'
+      fullPath: '/reservaties'
+      preLoaderRoute: typeof ReservatiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/vakken': {
       id: '/vakken'
       path: '/vakken'
@@ -351,6 +439,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ZorgRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/$tab': {
+      id: '/admin/$tab'
+      path: '/$tab'
+      fullPath: '/admin/$tab'
+      preLoaderRoute: typeof AdminTabRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/vak/$courseId': {
       id: '/vak/$courseId'
       path: '/vak/$courseId'
@@ -365,6 +467,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/microsoft/callback': {
+      id: '/api/microsoft/callback'
+      path: '/api/microsoft/callback'
+      fullPath: '/api/microsoft/callback'
+      preLoaderRoute: typeof ApiMicrosoftCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/microsoft/start': {
+      id: '/api/microsoft/start'
+      path: '/api/microsoft/start'
+      fullPath: '/api/microsoft/start'
+      preLoaderRoute: typeof ApiMicrosoftStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/planner/$token': {
       id: '/api/planner/$token'
       path: '/api/planner/$token'
@@ -375,8 +491,21 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminRouteChildren {
+  AdminTabRoute: typeof AdminTabRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminTabRoute: AdminTabRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
   AfwezighedenRoute: AfwezighedenRoute,
   BerichtenRoute: BerichtenRoute,
   HandleidingRoute: HandleidingRoute,
@@ -387,11 +516,14 @@ const rootRouteChildren: RootRouteChildren = {
   ProfielRoute: ProfielRoute,
   PuntenRoute: PuntenRoute,
   RapportenRoute: RapportenRoute,
+  ReservatiesRoute: ReservatiesRoute,
   VakkenRoute: VakkenRoute,
   VorigJaarRoute: VorigJaarRoute,
   ZorgRoute: ZorgRoute,
   VakCourseIdRoute: VakCourseIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiMicrosoftCallbackRoute: ApiMicrosoftCallbackRoute,
+  ApiMicrosoftStartRoute: ApiMicrosoftStartRoute,
   ApiPlannerTokenRoute: ApiPlannerTokenRoute,
 }
 export const routeTree = rootRouteImport

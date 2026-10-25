@@ -50,6 +50,7 @@ export type ContactView = {
   bookings: ContactBooking[];
   blocks: ContactBlock[];
   pauses: ContactPause[];
+  preview: boolean;
 };
 
 function plain(value: unknown, max: number): string {
@@ -98,9 +99,15 @@ async function roleOf(sql: Sql, userId: string) {
 async function viewer(sql: Sql, userId: string) {
   const who = await roleOf(sql, userId);
   const lens = await readLens(sql, userId);
-  if (lens?.kind === "student") return { role: "student" as const, teacherId: "", studentId: lens.personId, kids: [] as typeof who.kids };
-  if (lens?.kind === "teacher") return { role: "teacher" as const, teacherId: lens.personId, studentId: "", kids: [] as typeof who.kids };
-  return who;
+  if (lens?.kind === "student") return { role: "student" as const, teacherId: "", studentId: lens.personId, kids: [] as typeof who.kids, preview: false };
+  if (lens?.kind === "teacher") return { role: "teacher" as const, teacherId: lens.personId, studentId: "", kids: [] as typeof who.kids, preview: false };
+  if (lens?.kind === "parent") {
+    const rows = await sql<{ id: string; name: string; class_id: string | null }>`
+      select id, first_name || ' ' || last_name as name, class_id from students where id = ${lens.studentId} limit 1
+    `;
+    return { role: "parent" as const, teacherId: "", studentId: "", kids: rows[0] ? [rows[0]] : [], preview: true };
+  }
+  return { ...who, preview: false };
 }
 
 function covered(blocks: { evening_id: string; teacher_id: string; starts_at: string; ends_at: string }[], eveningId: string, teacherId: string, at: string) {
@@ -137,7 +144,7 @@ export const getContactDesk = createServerFn({ method: "GET" })
     const sql = await getSql();
     const who = await viewer(sql, context.userId);
     if (who.role === "student") {
-      return { role: "student", teachers: [], evenings: [], rows: [], bookings: [], blocks: [], pauses: [] };
+      return { role: "student", teachers: [], evenings: [], rows: [], bookings: [], blocks: [], pauses: [], preview: false };
     }
     const teachers = await sql<{ id: string; first_name: string; last_name: string }>`select id, first_name, last_name from teachers order by last_name, first_name`;
     const evenings = await sql<{ id: string; title: string; occurs_on: string | Date; starts_at: string; ends_at: string; slot_minutes: number; open: boolean }>`
@@ -258,6 +265,7 @@ export const getContactDesk = createServerFn({ method: "GET" })
         endsAt: row.ends_at,
         status: pauseStatus(row.status),
       })),
+      preview: who.preview,
     };
   });
 
@@ -363,6 +371,7 @@ export const bookContact = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const who = await viewer(sql, context.userId);
+    if (who.preview) throw new Error("Je bekijkt een voorbeeld. Een echte afspraak leg je niet vanuit dit account.");
     if (who.role !== "parent" || !who.kids.some((child) => child.id === data.studentId)) throw new Error("Je boekt alleen voor je eigen kind.");
     const evenings = await sql<{ starts_at: string; ends_at: string; slot_minutes: number; open: boolean; class_id: string | null }>`
       select e.starts_at, e.ends_at, e.slot_minutes, e.open, s.class_id

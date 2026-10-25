@@ -589,6 +589,10 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`insert into school_flags (id) values ('school') on conflict do nothing`;
+  await sql`alter table school_flags add column if not exists school_name text not null default 'Instituut Heilig Hart'`;
+  await sql`alter table school_flags add column if not exists school_address text not null default 'Kapellensteenweg 190, 2920 Kalmthout'`;
+  await sql`alter table school_flags add column if not exists school_phone text not null default ''`;
+  await sql`alter table school_flags add column if not exists school_website text not null default 'hhartkalmthout.be'`;
   await sql`alter table students add column if not exists left_on text not null default ''`;
   await sql`alter table attendance_marks add column if not exists code text not null default ''`;
   await sql`alter table attendance_marks add column if not exists parent_told boolean not null default false`;
@@ -689,6 +693,83 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`create index if not exists contact_pause_evening_idx on contact_pause_requests (evening_id, teacher_id)`;
+  await sql`
+    create table if not exists bookable_items (
+      id text primary key,
+      kind text not null,
+      name text not null,
+      detail text not null default ''
+    )
+  `;
+  await sql`
+    insert into bookable_items (id, kind, name, detail) values
+      ('lokaal-informatica', 'lokaal', 'Informaticazaal', 'Computers'),
+      ('lokaal-poly', 'lokaal', 'Polyvalente zaal', ''),
+      ('lokaal-stem', 'lokaal', 'STEM-lokaal', ''),
+      ('kar-laptop', 'kar', 'Laptopkar', 'Kar met laptops'),
+      ('kar-ipad', 'kar', 'iPad-kar', 'Kar met iPads'),
+      ('kar-mac', 'kar', 'MacBooks', 'Kar met MacBooks'),
+      ('mat-beamer-1', 'materiaal', 'Beamer 1', 'Mobiele beamer'),
+      ('mat-beamer-2', 'materiaal', 'Beamer 2', 'Mobiele beamer')
+    on conflict (id) do nothing
+  `;
+  await sql`
+    create table if not exists bookings (
+      id text primary key,
+      item_id text not null references bookable_items (id) on delete cascade,
+      user_id text not null,
+      who_name text not null default '',
+      starts_on date not null,
+      slot text not null,
+      note text not null default '',
+      created_at timestamptz not null default now()
+    )
+  `;
+  await sql`create index if not exists bookings_item_idx on bookings (item_id, starts_on)`;
+  await sql`
+    create table if not exists ict_tickets (
+      id text primary key,
+      user_id text not null,
+      who_name text not null default '',
+      device text not null,
+      place text not null default '',
+      problem text not null,
+      status text not null default 'open',
+      desk text not null default 'ict',
+      created_at timestamptz not null default now()
+    )
+  `;
+  await sql`alter table ict_tickets add column if not exists desk text not null default 'ict'`;
+  await sql`
+    create table if not exists deliberations (
+      student_id text not null references students (id) on delete cascade,
+      period_id text not null,
+      attest text not null default '',
+      clause text not null default '',
+      warning text not null default '',
+      holiday_task text not null default '',
+      author_name text not null default '',
+      updated_at timestamptz not null default now(),
+      primary key (student_id, period_id)
+    )
+  `;
+  await sql`
+    create table if not exists entra_link (
+      id text primary key,
+      tenant text not null default '',
+      client_id text not null default '',
+      client_secret text not null default '',
+      enabled boolean not null default false
+    )
+  `;
+  await sql`insert into entra_link (id) values ('school') on conflict do nothing`;
+  await sql`
+    create table if not exists microsoft_sessions (
+      session_id text primary key,
+      user_id text not null,
+      created_at timestamptz not null default now()
+    )
+  `;
   await sql`alter table planner_items add column if not exists period smallint not null default 0`;
   await sql`
     create table if not exists subject_colors (
@@ -711,6 +792,18 @@ async function apply(): Promise<void> {
     await sql`alter table mailbox add constraint mailbox_owner_pkey primary key (owner_kind, owner_id, message_id, folder)`;
   }
   await sql`create index if not exists mailbox_owner_idx on mailbox (owner_kind, owner_id, folder)`;
+  await sql`
+    create or replace function owner_in(kind text, id text, accounts text[], students text[], teachers text[], parents text[])
+    returns boolean
+    language sql
+    immutable
+    as $$
+      select (kind = 'account' and id = any(accounts))
+          or (kind = 'student' and id = any(students))
+          or (kind = 'teacher' and id = any(teachers))
+          or (kind = 'parent' and id = any(parents))
+    $$
+  `;
   await sql`
     insert into mailbox (user_id, message_id, folder, owner_kind, owner_id)
     select r.person_id, r.message_id, 'inbox', r.kind, r.person_id

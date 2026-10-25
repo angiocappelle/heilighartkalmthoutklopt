@@ -20,12 +20,14 @@ export function schoolLoginCookieValue(cookieHeader: string): string {
   }
 }
 
+const keptProviders = new Set(["credential", "microsoft"]);
+
 export function keepsSchoolPasswordSession(
   cookieHeader: string,
   accounts: readonly { providerId: string }[],
 ): boolean {
   if (schoolLoginCookieValue(cookieHeader) !== "1") return false;
-  return accounts.some((account) => account.providerId === "credential");
+  return accounts.some((account) => keptProviders.has(account.providerId));
 }
 
 export function hasSchoolLogin(): boolean {

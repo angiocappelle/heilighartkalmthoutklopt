@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { DirectoryPerson, MailFlag, MailFolder, MailGroup, MailListItem, MailMessage, MailRecipient, PersonKind, RecipientField } from "@/features/messages/types";
 import { requireAdmin } from "@/features/admin/access";
-import { readLens } from "@/features/preview/lens";
+import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { rebuildMailGroups } from "@/features/messages/groups-build";
 import { cleanHtml } from "@/features/messages/clean-html";
-import { ensureSchoolSchema } from "@/features/profile/schema";
+import { readLens } from "@/features/preview/lens";
 
 type RecipientInput = { kind: PersonKind; personId: string };
 
@@ -67,9 +67,17 @@ async function senderName(sql: Sql, userId: string): Promise<string> {
 
 type MailOwner = { kind: "account" | PersonKind; id: string; name: string };
 
+export type OwnerSets = { accounts: string[]; students: string[]; teachers: string[]; parents: string[] };
+
+export function ownerSets(owners: MailOwner[]): OwnerSets {
+  const pick = (kind: MailOwner["kind"]) => {
+    const ids = owners.filter((owner) => owner.kind === kind).map((owner) => owner.id);
+    return ids.length > 0 ? ids : ["__geen__"];
+  };
+  return { accounts: pick("account"), students: pick("student"), teachers: pick("teacher"), parents: pick("parent") };
+}
+
 export async function mailOwners(sql: Sql, userId: string): Promise<MailOwner[]> {
-  const lens = await readLens(sql, userId);
-  if (lens?.kind === "student" || lens?.kind === "teacher") return [{ kind: lens.kind, id: lens.personId, name: lens.name }];
   const owners: MailOwner[] = [{ kind: "account", id: userId, name: await senderName(sql, userId) }];
   const students = await sql<{ id: string; first_name: string; last_name: string }>`
     select id, first_name, last_name from students where user_id = ${userId}
@@ -81,7 +89,10 @@ export async function mailOwners(sql: Sql, userId: string): Promise<MailOwner[]>
   for (const row of teachers) owners.push({ kind: "teacher", id: row.id, name: `${row.first_name} ${row.last_name}` });
   const parents = await sql<{ id: string; name: string }>`select id, name from guardians where user_id = ${userId}`;
   for (const row of parents) owners.push({ kind: "parent", id: row.id, name: row.name });
-  return owners;
+  const lens = await readLens(sql, userId);
+  if (!lens) return owners;
+  const blocked = new Set([lens.personId, lens.studentId].filter((id) => id.length > 0));
+  return owners.filter((owner) => owner.kind === "account" || !blocked.has(owner.id));
 }
 
 function senderOf(owners: MailOwner[]): MailOwner {
@@ -146,15 +157,14 @@ type MailRow = {
 };
 
 async function rowsFor(sql: Sql, owners: MailOwner[], folder: MailFolder | null, flag: MailFlag | null): Promise<MailRow[]> {
-  const kinds = owners.map((owner) => owner.kind);
-  const ids = owners.map((owner) => owner.id);
+  const sets = ownerSets(owners);
   if (folder) {
     return sql<MailRow>`
       select m.id, box.folder, m.sender_name, m.subject, m.body, m.sent_at, m.created_at, box.read_at, box.flag
       from mailbox box
       join messages m on m.id = box.message_id
       where box.folder = ${folder}
-        and (box.owner_kind, box.owner_id) in (select * from unnest(${kinds}::text[], ${ids}::text[]))
+        and owner_in(box.owner_kind, box.owner_id, ${sets.accounts}::text[], ${sets.students}::text[], ${sets.teachers}::text[], ${sets.parents}::text[])
       order by coalesce(m.sent_at, m.created_at) desc
     `;
   }
@@ -163,7 +173,7 @@ async function rowsFor(sql: Sql, owners: MailOwner[], folder: MailFolder | null,
     from mailbox box
     join messages m on m.id = box.message_id
     where box.folder <> 'trash' and box.flag = ${flag ?? ""}
-      and (box.owner_kind, box.owner_id) in (select * from unnest(${kinds}::text[], ${ids}::text[]))
+      and owner_in(box.owner_kind, box.owner_id, ${sets.accounts}::text[], ${sets.students}::text[], ${sets.teachers}::text[], ${sets.parents}::text[])
     order by coalesce(m.sent_at, m.created_at) desc
   `;
 }
@@ -305,7 +315,7 @@ export const getFolderCounts = createServerFn({ method: "GET" })
         count(*) filter (where folder = 'trash') as trash,
         count(*) filter (where folder = 'inbox' and read_at is null) as unread
       from mailbox
-      where (owner_kind, owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+      where owner_in(owner_kind, owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
     `;
     const row = rows[0];
     const num = (value: number | string | undefined) => (typeof value === "number" ? value : Number(value ?? 0));
@@ -328,7 +338,7 @@ export const getUnreadCount = createServerFn({ method: "GET" })
     const rows = await sql<{ n: number | string }>`
       select count(*) as n from mailbox
       where folder = 'inbox' and read_at is null
-        and (owner_kind, owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+        and owner_in(owner_kind, owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
     `;
     const value = rows[0]?.n ?? 0;
     const count = typeof value === "number" ? value : Number(value);
@@ -368,7 +378,7 @@ export const getMessage = createServerFn({ method: "POST" })
       from mailbox box
       join messages m on m.id = box.message_id
       where box.message_id = ${data.id} and box.folder = ${data.folder}
-        and (box.owner_kind, box.owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+        and owner_in(box.owner_kind, box.owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
       limit 1
     `;
     const row = rows[0];
@@ -377,7 +387,7 @@ export const getMessage = createServerFn({ method: "POST" })
       await sql`
         update mailbox set read_at = now()
         where message_id = ${data.id} and folder = 'inbox'
-          and (owner_kind, owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+          and owner_in(owner_kind, owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
       `;
     }
     const recipients = await sql<{ field: string; kind: string; person_id: string; person_name: string }>`
@@ -432,7 +442,7 @@ export const acknowledgeMessage = createServerFn({ method: "POST" })
     await sql`
       update mailbox set acked_at = now(), read_at = coalesce(read_at, now())
       where message_id = ${data} and folder = 'inbox' and acked_at is null
-        and (owner_kind, owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+        and owner_in(owner_kind, owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
     `;
   });
 
@@ -469,7 +479,7 @@ async function writeMessage(
       from messages m
       join mailbox b on b.message_id = m.id
       where m.id = ${input.replyTo} and b.folder = 'inbox'
-        and (b.owner_kind, b.owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+        and owner_in(b.owner_kind, b.owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
       limit 1
     `;
     if (!original[0]) throw new Error("Dit bericht staat niet in je postvak.");
@@ -661,7 +671,7 @@ export const moveMessage = createServerFn({ method: "POST" })
     await sql`
       update mailbox set folder = ${data.to}
       where message_id = ${data.id} and folder = ${data.from}
-        and (owner_kind, owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+        and owner_in(owner_kind, owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
     `;
   });
 
@@ -678,7 +688,7 @@ export const setFlag = createServerFn({ method: "POST" })
     await sql`
       update mailbox set flag = ${data.flag}
       where message_id = ${data.id} and folder = ${data.folder}
-        and (owner_kind, owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+        and owner_in(owner_kind, owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
     `;
   });
 
@@ -698,7 +708,7 @@ export const getMessageFile = createServerFn({ method: "POST" })
       from message_files f
       join mailbox b on b.message_id = f.message_id
       where f.id = ${data}
-        and (b.owner_kind, b.owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+        and owner_in(b.owner_kind, b.owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
       limit 1
     `;
     const file = rows[0];

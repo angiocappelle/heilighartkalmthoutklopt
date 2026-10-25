@@ -520,5 +520,17 @@ describe("keepsSchoolPasswordSession", () => {
       false,
     );
     assert.equal(keepsSchoolPasswordSession("klopt_school=", [{ providerId: "credential" }]), false);
+    assert.equal(
+      keepsSchoolPasswordSession("klopt_school=1", [{ providerId: "microsoft" }]),
+      true,
+    );
+    assert.equal(
+      keepsSchoolPasswordSession("", [{ providerId: "microsoft" }]),
+      false,
+    );
+    assert.equal(
+      keepsSchoolPasswordSession("klopt_school=1", [{ providerId: "grok-google" }]),
+      false,
+    );
   });
 });

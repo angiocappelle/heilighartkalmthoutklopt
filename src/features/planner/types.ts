@@ -17,6 +17,7 @@ export type PlanCell = {
   slotId: string;
   classId: string;
   className: string;
+  subjectId: string;
   subject: string;
   teacher: string;
   room: string;

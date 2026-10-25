@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { applyMailedCode, askPasswordMail } from "@/features/profile/api";
+import { getMicrosoftReady } from "@/features/microsoft/api";
 import { passwordProblem } from "@/features/profile/password-rules";
 import { signInWithEmail, signUpWithEmail } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
@@ -14,9 +15,13 @@ export function OutlookSignIn({ callbackURL, initialEmail = "", justSet = false 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [microsoft, setMicrosoft] = useState(false);
   useEffect(() => {
     if (initialEmail) setEmail(initialEmail);
   }, [initialEmail]);
+  useEffect(() => {
+    getMicrosoftReady().then(setMicrosoft).catch(() => setMicrosoft(false));
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -75,10 +80,23 @@ export function OutlookSignIn({ callbackURL, initialEmail = "", justSet = false 
       ? "Vul de code uit je schoolmail en kies je wachtwoord. Zo weten we dat het adres van jou is."
       : mode === "up"
         ? "Gebruik het adres dat de school al heeft ingevuld. Kies meteen een wachtwoord. Daarna krijg je een code in die mail."
-        : "Meld aan met je schoolaccount. Dit is het wachtwoord van Klopt, niet dat van Microsoft.";
+        : "Meld aan met je schoolaccount. Met Microsoft 365 als de school dat aanzet, of met het wachtwoord van Klopt.";
 
   return (
     <div className="flex flex-col gap-4">
+      {microsoft ? (
+        <button
+          type="button"
+          className="inline-flex h-11 items-center justify-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary"
+          onClick={() => {
+            const url = "/api/microsoft/start";
+            if (window.top && window.top !== window.self) window.open(url, "klopt-microsoft", "popup,width=480,height=720");
+            else window.location.assign(url);
+          }}
+        >
+          Aanmelden met Microsoft 365
+        </button>
+      ) : null}
       <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
         <p className="text-sm text-muted">{intro}</p>
         {mode === "up" ? (

@@ -100,6 +100,7 @@ function fileOf(name: unknown, mime: unknown, content: unknown): { name: string;
 async function viewerOf(sql: Sql, userId: string): Promise<Viewer> {
   const lens = await readLens(sql, userId);
   if (lens?.kind === "student") return { userId, isAdmin: false, teacherId: null, studentId: lens.personId };
+  if (lens?.kind === "parent") return { userId, isAdmin: false, teacherId: null, studentId: lens.studentId || null };
   if (lens?.kind === "teacher") return { userId, isAdmin: false, teacherId: lens.personId, studentId: null };
   const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
   const teachers = await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`;

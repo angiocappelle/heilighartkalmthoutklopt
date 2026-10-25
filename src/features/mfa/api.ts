@@ -10,6 +10,7 @@ export type MfaState = {
   staff: boolean;
   owner: boolean;
   rescue: boolean;
+  microsoft: boolean;
   mode: "pilot" | "required";
   enrolled: boolean;
   verified: boolean;
@@ -78,6 +79,12 @@ async function clearAttempts(sql: Sql, userId: string) {
   await sql`delete from mfa_attempts where user_id = ${userId}`;
 }
 
+async function microsoftSession(sql: Sql, sessionId: string): Promise<boolean> {
+  if (!sessionId) return false;
+  const rows = await sql<{ ok: number }>`select 1 as ok from microsoft_sessions where session_id = ${sessionId} limit 1`;
+  return Boolean(rows[0]);
+}
+
 export async function assertStaffMfa(sql: Sql, userId: string): Promise<void> {
   const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
   const { ownerEmail } = await import("@/lib/owner.server");
@@ -87,6 +94,7 @@ export async function assertStaffMfa(sql: Sql, userId: string): Promise<void> {
   if (!rows[0]?.enabled) throw new Error("Bevestig eerst je tweestapsverificatie.");
   const { requestAuth } = await import("@/lib/auth/request-auth.server");
   const sessionId = requestAuth.getStore()?.sessionId ?? "";
+  if (await microsoftSession(sql, sessionId)) return;
   if (!(await sessionFresh(sql, userId, sessionId))) throw new Error("Bevestig eerst je tweestapsverificatie.");
 }
 
@@ -154,13 +162,15 @@ export const getMfaStatus = createServerFn({ method: "GET" })
     const owner = email.trim().toLowerCase() === ownerEmail();
     const pending = rows[0] && !rows[0].enabled && rows[0].secret ? await setupOf(email, rows[0].secret) : null;
     const sessionId = context.sessionId;
+    const microsoft = await microsoftSession(sql, sessionId);
     return {
       staff: staff && !owner,
       owner,
       rescue: owner && (await ownerUsesRescuePassword(sql, context.userId)),
+      microsoft,
       mode: await modeOf(sql),
       enrolled: Boolean(rows[0]?.enabled),
-      verified: Boolean(rows[0]?.enabled) && (await sessionFresh(sql, context.userId, sessionId)),
+      verified: microsoft || (Boolean(rows[0]?.enabled) && (await sessionFresh(sql, context.userId, sessionId))),
       secret: pending?.secret ?? "",
       email,
       qr: pending?.qr ?? "",

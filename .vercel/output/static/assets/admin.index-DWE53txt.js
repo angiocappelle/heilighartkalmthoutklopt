@@ -1,0 +1,1 @@
+import{t as e}from"./useNavigate-7Ol8DUlk.js";import{t}from"./jsx-runtime-BtH0gOTJ.js";var n=t(),r=function(){return(0,n.jsx)(e,{to:`/admin/$tab`,params:{tab:`leerlingen`},replace:!0})};export{r as component};

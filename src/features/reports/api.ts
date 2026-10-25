@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import { readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
-import type { ReportClass, ReportHome, ReportLayout, ReportStudent, ReportSubject } from "@/features/reports/types";
+import type { Attest, DeliberationRow, DeliberationSheet, ReportClass, ReportHome, ReportLayout, ReportStudent, ReportSubject } from "@/features/reports/types";
 import { reportFigure, ruleFrom, subjectResult, type MarkItem } from "@/features/scores/calc";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -68,6 +68,9 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
   }
   if (lens?.kind === "teacher") {
     return { role: "teacher", isAdmin: false, teacherId: lens.personId, studentId: null, classId: null, childId: null, childClassId: null };
+  }
+  if (lens?.kind === "parent") {
+    return { role: "parent", isAdmin: false, teacherId: null, studentId: null, classId: null, childId: lens.studentId || null, childClassId: lens.classId };
   }
   const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
   const teachers = await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`;
@@ -560,4 +563,120 @@ export const deleteReportPhrase = createServerFn({ method: "POST" })
     const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${context.userId} and role = 'admin' limit 1`;
     if (admin[0]) await sql`delete from report_phrases where id = ${data}`;
     else await sql`delete from report_phrases where id = ${data} and owner_id = ${context.userId}`;
+  });
+
+function suggestAttest(fails: number, counted: number): "A" | "B" | "C" {
+  if (counted === 0 || fails === 0) return "A";
+  if (fails <= 2) return "B";
+  return "C";
+}
+
+function attestOf(value: unknown): Attest {
+  return value === "A" || value === "B" || value === "C" ? value : "";
+}
+
+export const getDeliberation = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: { periodId?: string; classId?: string } | undefined) => ({
+    periodId: typeof input?.periodId === "string" ? input.periodId : "",
+    classId: typeof input?.classId === "string" ? input.classId : "",
+  }))
+  .handler(async ({ context, data }): Promise<DeliberationSheet> => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const viewer = await readViewer(sql, context.userId);
+    const layout = await layoutOf(sql);
+    const periods = await sql<{ id: string; name: string; published: boolean }>`select id, name, published from evaluation_periods order by starts_on`;
+    const period = periods.find((item) => item.id === data.periodId) ?? periods[periods.length - 1];
+    const empty: DeliberationSheet = { visible: false, canEdit: false, periodId: period?.id ?? "", periodName: period?.name ?? "", classId: "", className: "", failBelow: layout.failBelow, rows: [] };
+    if (!period) return empty;
+    const locked = (viewer.role === "student" || viewer.role === "parent") && !period.published;
+    if (locked) return { ...empty, periodId: period.id, periodName: period.name };
+    const classes = await classRows(sql);
+    const allowed = viewer.isAdmin
+      ? new Set(classes.map((item) => item.id))
+      : viewer.teacherId
+        ? await taughtClassIds(sql, viewer.teacherId)
+        : new Set([viewer.classId, viewer.childClassId].filter((id): id is string => Boolean(id)));
+    const classId = allowed.has(data.classId) ? data.classId : [...allowed][0] ?? "";
+    const klass = classes.find((item) => item.id === classId);
+    if (!klass) return { ...empty, periodId: period.id, periodName: period.name };
+    const canEdit = viewer.isAdmin || Boolean(viewer.teacherId && klass.tutorIds.includes(viewer.teacherId));
+    const focus = viewer.studentId ?? viewer.childId;
+    const subjects = await subjectsOf(sql, classId, period.id, viewer.teacherId, viewer.isAdmin);
+    const students = await studentsOf(sql, classId, period.id, subjects, layout.asPercent, focus, true);
+    const saved = await sql<{ student_id: string; attest: string; clause: string; warning: string; holiday_task: string }>`
+      select student_id, attest, clause, warning, holiday_task from deliberations where period_id = ${period.id}
+    `;
+    const decision = new Map(saved.map((row) => [row.student_id, row]));
+    const rows: DeliberationRow[] = students.map((student) => {
+      const marks = student.scores.map((score) => {
+        const subject = subjects.find((item) => item.id === score.subjectId);
+        const fail = score.value !== null && score.value < layout.failBelow;
+        return { name: subject?.name ?? "Vak", value: score.value, fail };
+      });
+      const counted = marks.filter((mark) => mark.value !== null);
+      const fails = counted.filter((mark) => mark.fail).length;
+      const average = counted.length ? Math.round((counted.reduce((sum, mark) => sum + (mark.value ?? 0), 0) / counted.length) * 10) / 10 : null;
+      const row = decision.get(student.id);
+      return {
+        studentId: student.id,
+        name: student.name,
+        average,
+        fails,
+        suggestion: suggestAttest(fails, counted.length),
+        attest: attestOf(row?.attest),
+        clause: row?.clause ?? "",
+        warning: row?.warning ?? "",
+        holidayTask: row?.holiday_task ?? "",
+        marks,
+      };
+    });
+    return { visible: true, canEdit, periodId: period.id, periodName: period.name, classId, className: klass.name, failBelow: layout.failBelow, rows };
+  });
+
+export const saveDeliberation = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { periodId?: string; classId?: string; rows?: { studentId?: string; attest?: string; clause?: string; warning?: string; holidayTask?: string }[] }) => {
+    const rows = (Array.isArray(input.rows) ? input.rows : []).slice(0, 60).map((row) => ({
+      studentId: plain(row.studentId, 80),
+      attest: attestOf(row.attest),
+      clause: plain(row.clause, 400),
+      warning: plain(row.warning, 400),
+      holidayTask: plain(row.holidayTask, 400),
+    })).filter((row) => row.studentId);
+    return {
+      periodId: plain(input.periodId, 80),
+      classId: plain(input.classId, 80),
+      rows,
+    };
+  })
+  .handler(async ({ context, data }) => {
+    if (!data.periodId || !data.classId) throw new Error("Kies een klas en een periode.");
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const viewer = await readViewer(sql, context.userId);
+    const classes = await classRows(sql);
+    const klass = classes.find((item) => item.id === data.classId);
+    const canEdit = viewer.isAdmin || Boolean(viewer.teacherId && klass?.tutorIds.includes(viewer.teacherId));
+    if (!canEdit) throw new Error("Enkel de titularis of het secretariaat beslist het attest.");
+    const names = await sql<{ name: string }>`select name from "user" where id = ${context.userId} limit 1`;
+    const author = names[0]?.name ?? "";
+    for (const row of data.rows) {
+      const pupil = await sql<{ id: string }>`select id from students where id = ${row.studentId} and class_id = ${data.classId} limit 1`;
+      if (!pupil[0]) continue;
+      await sql`
+        insert into deliberations (student_id, period_id, attest, clause, warning, holiday_task, author_name, updated_at)
+        values (${row.studentId}, ${data.periodId}, ${row.attest}, ${row.clause}, ${row.warning}, ${row.holidayTask}, ${author}, now())
+        on conflict (student_id, period_id) do update set
+          attest = excluded.attest,
+          clause = excluded.clause,
+          warning = excluded.warning,
+          holiday_task = excluded.holiday_task,
+          author_name = excluded.author_name,
+          updated_at = now()
+      `;
+    }
   });

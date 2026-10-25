@@ -539,22 +539,6 @@ var Inbox = createLucideIcon("inbox", [["polyline", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var KeyRound = createLucideIcon("key-round", [["path", {
-	d: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
-	key: "1s6t7t"
-}], ["circle", {
-	cx: "16.5",
-	cy: "7.5",
-	r: ".5",
-	fill: "currentColor",
-	key: "w0ekpg"
-}]]);
-/**
-* @license lucide-react v0.510.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
 var Link2 = createLucideIcon("link-2", [
 	["path", {
 		d: "M9 17H7A5 5 0 0 1 7 7h2",
@@ -691,6 +675,36 @@ var MessageSquareWarning = createLucideIcon("message-square-warning", [
 	["path", {
 		d: "M12 13h.01",
 		key: "y0uutt"
+	}]
+]);
+/**
+* @license lucide-react v0.510.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Monitor = createLucideIcon("monitor", [
+	["rect", {
+		width: "20",
+		height: "14",
+		x: "2",
+		y: "3",
+		rx: "2",
+		key: "48i651"
+	}],
+	["line", {
+		x1: "8",
+		x2: "16",
+		y1: "21",
+		y2: "21",
+		key: "1svkeh"
+	}],
+	["line", {
+		x1: "12",
+		x2: "12",
+		y1: "17",
+		y2: "21",
+		key: "vw1qmm"
 	}]
 ]);
 /**
@@ -888,21 +902,6 @@ var UserPlus = createLucideIcon("user-plus", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var UserRound = createLucideIcon("user-round", [["circle", {
-	cx: "12",
-	cy: "8",
-	r: "5",
-	key: "1hypcn"
-}], ["path", {
-	d: "M20 21a8 8 0 0 0-16 0",
-	key: "rfgkzh"
-}]]);
-/**
-* @license lucide-react v0.510.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
 var Users = createLucideIcon("users", [
 	["path", {
 		d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
@@ -937,4 +936,4 @@ var X = createLucideIcon("x", [["path", {
 	key: "d8bk6v"
 }]]);
 //#endregion
-export { FolderPlus as A, CalendarDays as B, Inbox as C, HeartHandshake as D, House as E, CircleHelp as F, BookOpen as H, ChevronRight as I, ChevronLeft as L, FileText as M, FilePen as N, GraduationCap as O, ClipboardCheck as P, ChevronDown as R, KeyRound as S, ImagePlus as T, Bell as U, CalendarClock as V, Mail as _, Upload as a, LoaderCircle as b, Send as c, Plus as d, Pencil as f, Megaphone as g, Menu as h, UserPlus as i, Flag as j, Forward as k, Search as l, MessageSquareWarning as m, Users as n, TriangleAlert as o, Paperclip as p, UserRound as r, Trash2 as s, X as t, Reply as u, LogOut as v, Image as w, Link2 as x, Lock as y, CalendarRange as z };
+export { Flag as A, CalendarClock as B, Image as C, GraduationCap as D, HeartHandshake as E, ChevronRight as F, Bell as H, ChevronLeft as I, ChevronDown as L, FilePen as M, ClipboardCheck as N, Forward as O, CircleHelp as P, CalendarRange as R, Inbox as S, House as T, BookOpen as V, Mail as _, TriangleAlert as a, LoaderCircle as b, Search as c, Pencil as d, Paperclip as f, Megaphone as g, Menu as h, Upload as i, FileText as j, FolderPlus as k, Reply as l, MessageSquareWarning as m, Users as n, Trash2 as o, Monitor as p, UserPlus as r, Send as s, X as t, Plus as u, LogOut as v, ImagePlus as w, Link2 as x, Lock as y, CalendarDays as z };

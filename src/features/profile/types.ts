@@ -29,7 +29,7 @@ export type MyAccount = {
   student: { id: string; name: string; className: string | null; photo: string } | null;
   guardians: [GuardianSlot, GuardianSlot];
   children: FamilyChild[];
-  viewing: { kind: "student" | "teacher"; name: string } | null;
+  viewing: { kind: "student" | "teacher" | "parent"; name: string } | null;
   duty: "" | "beheerder" | "secretariaat" | "directie";
 };
 

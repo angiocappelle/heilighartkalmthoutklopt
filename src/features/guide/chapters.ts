@@ -114,7 +114,7 @@ export const guide: Record<GuideAudience, GuideChapter[]> = {
       steps: [
         "Je ziet je naam, klas en foto. Telefoon en foto wijzig je zelf.",
         "Bij Belletje kies je wat er bovenaan verschijnt: berichten, agenda of punten. Er gaat geen extra mail uit.",
-        "In je profiel vul je twee ouderaccounts in: naam en e-mail. Zij kunnen dan meekijken met hetzelfde kind.",
+        "In je profiel zie je de twee ouderadressen. Die vult het secretariaat in, niet jij. Zo kan niemand een rapport of een strafstudie naar een ander adres sturen.",
         "Je wachtwoord wijzig je daar ook.",
         "Oudercontact boeken je ouders zelf. Jij ziet die uren niet. Het secretariaat kan je er een mail over sturen.",
         "Vorig schooljaar blijft later inkijkbaar, ook als het nieuwe jaar al bezig is.",
@@ -129,7 +129,7 @@ export const guide: Record<GuideAudience, GuideChapter[]> = {
       lead: "Na het wachtwoord vraagt Klopt een code uit je authenticator.",
       picture: "aanmelden",
       steps: [
-        "De school voegt je eerst toe met je e-mailadres. Je kiest zelf een wachtwoord van minstens 10 tekens, met een letter en een cijfer. Daarna kopieer je de code uit je schoolmail. Zonder die code lukt het niet, ook niet als iemand je adres raadt.",
+        "Staat Microsoft 365 aan, dan gebruik je de knop Aanmelden met Microsoft 365. Dan heb je geen apart Klopt-wachtwoord, geen mailcode en geen extra authenticator. Het wachtwoord van Klopt blijft werken voor wie geen Microsoft-account gebruikt, en voor de beheerder.",
         "De eerste keer scan je de QR-code met Google Authenticator, Microsoft Authenticator of 1Password. Noteer de 8 herstelcodes op papier.",
         "Bij elk nieuw toestel, en na 4 uur niets doen, vul je de 6 cijfers opnieuw in. Zonder code kom je de site niet in.",
         "Leerlingen en ouders slaan deze stap over. Zelf uitzetten kan niet. Een andere beheerder doet dat onder Beveiliging als je telefoon weg is.",
@@ -230,6 +230,7 @@ export const guide: Record<GuideAudience, GuideChapter[]> = {
         "Een beheerder kan een standaardzin voor alle leerkrachten zetten.",
         "Ben je titularis, dan schrijf je onderaan ook de algemene feedback. Andere leerkrachten zien die niet.",
         "Leerlingen zien het rapport pas nadat de school de periode publiceert.",
+        "Onder deliberatie zet de titularis het A-, B- of C-attest, een clausulering, een waarschuwing of een vakantietaak. De fiche toont zelf het voorstel op basis van de tekorten.",
       ],
     },
     {

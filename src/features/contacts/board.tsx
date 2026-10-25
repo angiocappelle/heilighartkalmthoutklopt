@@ -55,6 +55,7 @@ function ParentSheet({ view, error, onChange, onError }: { view: ContactView; er
         Afspraken maken
       </h2>
       <p className="text-sm text-muted">Je ziet de leerkrachten van je kind. Klik een vrij uur, vul je naam in en leg de afspraak vast. Een grijs uur is een pauze of al bezet. Ongeveer 24 uur op voorhand staat de afspraak in het belletje.</p>
+      {view.preview ? <p className="rounded-xl bg-ihh-orange-soft px-3 py-2 text-sm">Dit is het scherm van de ouder. Een uur vastleggen kan niet, zodat er geen echte afspraak op het beheerdersaccount komt.</p> : null}
       {error ? <p className="text-sm text-ihh-orange">{error}</p> : null}
       {open.length === 0 ? <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">De school heeft het oudercontact nog niet opengezet.</p> : null}
       {view.rows.length === 0 && open.length > 0 ? <p className="text-sm text-muted">Geen leerkracht gevonden voor de klas van je kind.</p> : null}
@@ -72,7 +73,7 @@ function ParentSheet({ view, error, onChange, onError }: { view: ContactView; er
                     <button
                       key={time.at}
                       type="button"
-                      disabled={time.state !== "free"}
+                      disabled={time.state !== "free" || view.preview}
                       aria-pressed={picked}
                       onClick={() => {
                         setPick({ eveningId: row.eveningId, teacherId: row.teacherId, studentId: row.childId, at: time.at, childName: row.childName, teacherName: row.teacherName });
@@ -87,7 +88,7 @@ function ParentSheet({ view, error, onChange, onError }: { view: ContactView; er
               </div>
             </div>
           ))}
-          {pick && pick.eveningId === evening.id ? (
+          {pick && pick.eveningId === evening.id && !view.preview ? (
             <form className="mt-3 grid gap-2 rounded-xl bg-page p-3 sm:grid-cols-[1fr_auto]" onSubmit={(event) => {
               event.preventDefault();
               setBusy(true);

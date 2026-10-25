@@ -60,3 +60,31 @@ export type ReportHome = {
   canCouncil: boolean;
   locked: boolean;
 };
+
+export type Attest = "" | "A" | "B" | "C";
+
+export type DeliberationMark = { name: string; value: number | null; fail: boolean };
+
+export type DeliberationRow = {
+  studentId: string;
+  name: string;
+  average: number | null;
+  fails: number;
+  suggestion: "A" | "B" | "C";
+  attest: Attest;
+  clause: string;
+  warning: string;
+  holidayTask: string;
+  marks: DeliberationMark[];
+};
+
+export type DeliberationSheet = {
+  visible: boolean;
+  canEdit: boolean;
+  periodId: string;
+  periodName: string;
+  classId: string;
+  className: string;
+  failBelow: number;
+  rows: DeliberationRow[];
+};

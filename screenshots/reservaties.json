@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/reservaties",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Reservaties — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 364,
+      "bodyTextHash": "3a70782fa2226342d455245fecf2300c43639842c69f9e380ed277be9226b522",
+      "bodyTextPrefix": "A Aanmelden Start Vakken Menu Reservaties Meld je aan om een lok",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/reservaties.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Reservaties — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 357,
+      "bodyTextHash": "42e9530565b1592c10f94781fe9e29fa5762311dedb9a1d830773dcb7d565527",
+      "bodyTextPrefix": "A Aanmelden Start Menu Reservaties Meld je aan om een lokaal te ",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/reservaties-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/reservaties.json"
+}

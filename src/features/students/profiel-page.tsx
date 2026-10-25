@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { FolderPlus, Pencil, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
 import {
   assignStudent,
@@ -23,6 +24,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { MyProfile } from "@/features/profile/page";
 import { DemoPanel } from "@/features/demo/panel";
+import { getViewState } from "@/features/preview/api";
 import { RapportAdmin, TitularissenAdmin } from "@/features/reports/admin";
 import { SecurityPanel, ToolboxPanel } from "@/features/toolbox/panel";
 import { StaffAccessPanel } from "@/features/admin/staff-panel";
@@ -31,6 +33,10 @@ import { YearPanel } from "@/features/years/panel";
 import { LinksEditor } from "@/features/start/editor";
 import { getStartDashboard } from "@/features/start/api";
 import type { ExternalLink } from "@/features/start/types";
+import { GuardianPicker } from "@/features/profile/guardians";
+import { getAuditLog, type AuditLine } from "@/features/audit/api";
+import { HelpNote } from "@/components/ui/help-note";
+import { RoomsAdmin } from "@/features/reservations/page";
 
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
@@ -39,7 +45,6 @@ function errorText(error: unknown): string {
 
 export function ProfielPage() {
   const { isPending } = useCurrentUserState();
-  const [desk, setDesk] = useState(false);
 
   return (
     <PlatformShell>
@@ -47,18 +52,7 @@ export function ProfielPage() {
         <ProfielSkeleton />
       ) : (
         <SignInGate fallback={<SignedOut />}>
-          {desk ? (
-            <div>
-              <div className="mx-auto max-w-6xl px-3 pt-4 sm:px-4">
-                <button type="button" className="text-sm font-medium text-ihh-blue" onClick={() => setDesk(false)}>
-                  Terug naar mijn profiel
-                </button>
-              </div>
-              <AdminDesk />
-            </div>
-          ) : (
-            <MyProfile onOpenAdmin={() => setDesk(true)} />
-          )}
+          <MyProfile />
         </SignInGate>
       )}
     </PlatformShell>
@@ -86,69 +80,142 @@ function ProfielSkeleton() {
   );
 }
 
-function AdminDesk() {
-  const [tab, setTab] = useState<"leerlingen" | "leerkrachten" | "titularissen" | "rapporten" | "schooljaar" | "links" | "groepen" | "rechten" | "toolbox" | "beveiliging">("leerlingen");
-  const [tick, setTick] = useState(0);
+export const adminTabs = [
+  { id: "schooljaar", label: "Schooljaar", group: "School en mensen" },
+  { id: "titularissen", label: "Klassen en titularissen", group: "School en mensen" },
+  { id: "leerlingen", label: "Leerlingen", group: "School en mensen" },
+  { id: "leerkrachten", label: "Leerkrachten", group: "School en mensen" },
+  { id: "ouders", label: "Ouders", group: "School en mensen" },
+  { id: "start", label: "Startpagina", group: "Inhoud" },
+  { id: "links", label: "Links", group: "Inhoud" },
+  { id: "rapporten", label: "Rapportopmaak", group: "Inhoud" },
+  { id: "groepen", label: "Mailgroepen", group: "Inhoud" },
+  { id: "lokalen", label: "Lokalen", group: "Inhoud" },
+  { id: "rechten", label: "Rechten", group: "Techniek en veiligheid" },
+  { id: "beveiliging", label: "Beveiliging en 2FA", group: "Techniek en veiligheid" },
+  { id: "toolbox", label: "Toolbox-koppeling", group: "Techniek en veiligheid" },
+  { id: "audit", label: "Auditlog", group: "Techniek en veiligheid" },
+] as const;
+
+export type AdminTab = (typeof adminTabs)[number]["id"];
+
+function isAdminTab(value: string): value is AdminTab {
+  return adminTabs.some((item) => item.id === value);
+}
+
+export function AdminRoutePage({ tab }: { tab: string }) {
+  const { isPending } = useCurrentUserState();
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    getViewState().then((state) => setAllowed(state.admin)).catch(() => setAllowed(false));
+  }, []);
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3 py-5 sm:px-4">
-      <header>
-        <p className="text-sm font-medium text-ihh-blue">Profiel</p>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Administratie</h1>
+    <PlatformShell>
+      {isPending || allowed === null ? (
+        <ProfielSkeleton />
+      ) : (
+        <SignInGate fallback={<SignedOut />}>
+          {allowed ? <AdminDesk tab={isAdminTab(tab) ? tab : null} /> : (
+            <section className="mx-auto max-w-lg px-4 py-16">
+              <h1 className="text-2xl font-semibold tracking-tight">Administratie</h1>
+              <p className="mt-2 text-sm text-muted">Enkel voor beheerders.</p>
+            </section>
+          )}
+        </SignInGate>
+      )}
+    </PlatformShell>
+  );
+}
+
+function AdminDesk({ tab }: { tab: AdminTab | null }) {
+  const [tick, setTick] = useState(0);
+  const groups = ["School en mensen", "Inhoud", "Techniek en veiligheid"] as const;
+  return (
+    <div className="mx-auto grid w-full max-w-6xl gap-4 px-3 py-5 sm:px-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <aside className="h-fit rounded-2xl border border-line bg-surface p-2 shadow-soft lg:sticky lg:top-20">
+        <p className="px-2 pt-1 text-xs font-semibold tracking-wide text-muted uppercase">Administratie</p>
+        {groups.map((group) => (
+          <div key={group} className="mt-2">
+            <p className="px-2 py-1 text-xs font-semibold text-ihh-blue">{group}</p>
+            <nav className="flex flex-col" aria-label={group}>
+              {adminTabs.filter((item) => item.group === group).map((item) => (
+                <Link key={item.id} to="/admin/$tab" params={{ tab: item.id }} aria-current={tab === item.id ? "page" : undefined} className={`rounded-xl px-2 py-2 text-sm ${tab === item.id ? "bg-ihh-blue font-semibold text-on-primary" : "hover:bg-ihh-blue-soft"}`}>
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        ))}
+      </aside>
+      <div className="flex min-w-0 flex-col gap-4">
+        <header>
+          <h1 className="text-2xl font-semibold tracking-tight">{adminTabs.find((item) => item.id === tab)?.label ?? "Administratie"}</h1>
           <Badge variant="blue">Beheerder</Badge>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Administratie">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "leerlingen"}
-            onClick={() => setTab("leerlingen")}
-            className={`h-10 rounded-xl px-4 text-sm font-semibold ${
-              tab === "leerlingen" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"
-            }`}
-          >
-            Leerlingen
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "leerkrachten"}
-            onClick={() => setTab("leerkrachten")}
-            className={`h-10 rounded-xl px-4 text-sm font-semibold ${
-              tab === "leerkrachten" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"
-            }`}
-          >
-            Leerkrachten
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "titularissen"} onClick={() => setTab("titularissen")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "titularissen" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Titularissen
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "rapporten"} onClick={() => setTab("rapporten")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "rapporten" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Rapporten
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "schooljaar"} onClick={() => setTab("schooljaar")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "schooljaar" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Schooljaar
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "links"} onClick={() => setTab("links")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "links" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Links
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "groepen"} onClick={() => setTab("groepen")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "groepen" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Mailgroepen
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "rechten"} onClick={() => setTab("rechten")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "rechten" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Rechten
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "toolbox"} onClick={() => setTab("toolbox")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "toolbox" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Toolbox
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "beveiliging"} onClick={() => setTab("beveiliging")} className={`h-10 rounded-xl px-4 text-sm font-semibold ${tab === "beveiliging" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface text-ink"}`}>
-            Beveiliging
-          </button>
-        </div>
-      </header>
-      <DemoPanel onChanged={() => setTick((value) => value + 1)} />
-      {tab === "leerlingen" ? <LeerlingenAdmin key={tick} /> : tab === "leerkrachten" ? <LeerkrachtenAdmin key={tick} /> : tab === "titularissen" ? <TitularissenAdmin key={tick} /> : tab === "rapporten" ? <RapportAdmin key={tick} /> : tab === "schooljaar" ? <YearPanel /> : tab === "links" ? <LinksAdmin key={tick} /> : tab === "groepen" ? <MailGroupsAdmin key={tick} /> : tab === "rechten" ? <StaffAccessPanel key={tick} /> : tab === "toolbox" ? <ToolboxPanel /> : <SecurityPanel />}
+        </header>
+        {tab === null ? <p className="text-sm text-muted">Die bladzijde bestaat niet. Kies iets in het menu.</p> : null}
+        {tab === "leerlingen" ? <DemoPanel onChanged={() => setTick((value) => value + 1)} /> : null}
+        {tab === "leerlingen" ? <LeerlingenAdmin key={tick} /> : null}
+        {tab === "leerkrachten" ? <LeerkrachtenAdmin key={tick} /> : null}
+        {tab === "titularissen" ? <TitularissenAdmin key={tick} /> : null}
+        {tab === "rapporten" ? <RapportAdmin key={tick} /> : null}
+        {tab === "schooljaar" ? <YearPanel /> : null}
+        {tab === "links" ? <LinksAdmin key={tick} /> : null}
+        {tab === "groepen" ? <MailGroupsAdmin key={tick} /> : null}
+        {tab === "rechten" ? <StaffAccessPanel key={tick} /> : null}
+        {tab === "toolbox" ? <ToolboxPanel /> : null}
+        {tab === "beveiliging" ? <SecurityPanel /> : null}
+        {tab === "ouders" ? <OudersAdmin /> : null}
+        {tab === "start" ? <StartAdmin /> : null}
+        {tab === "lokalen" ? <RoomsAdmin /> : null}
+        {tab === "audit" ? <AuditAdmin /> : null}
+      </div>
     </div>
+  );
+}
+
+function StartAdmin() {
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <h2 className="text-lg font-semibold">Startpagina</h2>
+      <p className="mt-1 max-w-2xl text-sm text-muted">Mededelingen, de weekkalender en de kaarten pas je aan op de startpagina zelf, met het pennetje. Links beheer je hiernaast.</p>
+      <Link to="/" className="mt-3 inline-flex h-10 items-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary">Naar de startpagina</Link>
+    </section>
+  );
+}
+
+function OudersAdmin() {
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <h2 className="text-lg font-semibold">Ouders</h2>
+      <p className="mt-1 text-sm text-muted">Kies een leerling en vul de twee ouderadressen in. Die adressen gebruiken berichten en oudercontact.</p>
+      <GuardianPicker />
+    </section>
+  );
+}
+
+function AuditAdmin() {
+  const [lines, setLines] = useState<AuditLine[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    getAuditLog().then(setLines).catch((caught) => setError(errorText(caught)));
+  }, []);
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <h2 className="text-lg font-semibold">Auditlog</h2>
+      <p className="mt-1 text-sm text-muted">Wie een punt, een afwezigheid, een zorgfiche, een wachtwoord of een meekijk-sessie wijzigde.</p>
+      {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+      {!lines ? <div className="mt-3 h-24 animate-pulse rounded-xl bg-chip" /> : lines.length === 0 ? <p className="mt-2 text-sm text-muted">Nog niets genoteerd.</p> : (
+        <ul className="mt-3 flex flex-col gap-2">
+          {lines.map((line) => (
+            <li key={line.id} className="text-sm">
+              <span className="font-medium">{line.actor}</span>
+              <span className="text-muted"> · {line.area} · {new Date(line.at).toLocaleString("nl-BE")}</span>
+              <span className="block text-muted">{line.action}{line.target ? ` · ${line.target}` : ""}{line.detail ? ` · ${line.detail}` : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -239,9 +306,9 @@ function LeerlingenAdmin() {
   return (
     <div className="flex flex-col gap-4">
       <SchoolFiles onDone={() => void reload()} />
-      <p className="max-w-2xl text-sm text-muted">
-        Maak eerst de klasmappen. Daarna zet je leerlingen erin, met de hand of via een bestand. Bij een leerling zie je ook de ouderprofielen.
-      </p>
+      <HelpNote>
+        <p>Maak eerst de klasmappen. Daarna zet je leerlingen erin, met de hand of via een bestand. Bij een leerling zie je ook de ouderprofielen.</p>
+      </HelpNote>
 
       {error ? (
         <p className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">

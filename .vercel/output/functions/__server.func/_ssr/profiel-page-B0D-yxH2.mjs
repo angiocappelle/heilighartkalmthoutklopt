@@ -1,0 +1,4702 @@
+import { o as __toESM } from "../_runtime.mjs";
+import { u as require_react } from "../_libs/@floating-ui/react-dom+[...].mjs";
+import { b as Link } from "../_libs/@tanstack/react-router+[...].mjs";
+import { a as require_jsx_runtime } from "../_libs/@radix-ui/react-collection+[...].mjs";
+import { n as createServerFn } from "./ssr.mjs";
+import { t as createSsrRpc } from "./createSsrRpc-D75-wYbG.mjs";
+import { t as authMiddleware } from "./middleware-iRBCdEIk.mjs";
+import { l as setMfaMode, o as getMfaStatus, r as clearStaffMfa, s as listMfaStaff } from "./api-DzHctrA6.mjs";
+import { t as passwordProblem } from "./password-rules-BZc6sMRP.mjs";
+import { _ as saveMailGroup, h as removeMailGroup, i as getMailGroupDesk, m as refreshClassGroups, n as getDirectory } from "./api-0qNJz7zR.mjs";
+import { n as changePassword } from "./client-dg5-ZeQb.mjs";
+import { t as getStartDashboard } from "./api-DLgBpT86.mjs";
+import { d as Pencil, i as Upload, k as FolderPlus, n as Users, o as Trash2, r as UserPlus } from "../_libs/lucide-react.mjs";
+import { t as cva } from "../_libs/class-variance-authority+clsx.mjs";
+import { C as saveSettings, E as wipePassword, S as saveSchoolCard, a as cn, b as saveMicrosoftSettings, c as getMailLink, d as getSchoolCard, g as noteOwnPassword, h as listPasswordMails, i as OutlookSignIn, l as getMicrosoftSettings, m as listAccessPeople, r as Input, t as Button, u as getMyAccount, w as saveStudentPhoto, x as saveProfile, y as saveMailLink } from "./input-jRjdoGh1.mjs";
+import { a as DialogOverlay, i as DialogDescription, o as DialogPortal, r as DialogContent, s as DialogTitle, t as Dialog } from "../_libs/@radix-ui/react-dialog+[...].mjs";
+import { b as useCurrentUserState, c as getViewState, n as PlatformShell, r as SignInGate, t as MfaSetup, v as setView } from "./shell-BDtZrosI.mjs";
+import { f as saveReportLayout, i as getReportHome, l as saveClassDesk, s as prepareReports, t as ReportSheet } from "./sheet-CQSA9f3J.mjs";
+import { t as HelpNote } from "./help-note-B1i3o52t.mjs";
+import { a as importNextStudents, c as saveYearLabels, i as getYearDesk, l as startNextYear, n as deleteNextStudent, o as saveNextClass, s as saveNextStudent, t as deleteNextClass } from "./api-6_lM-ZWH.mjs";
+import { s as LinksEditor } from "./editor-B1mZi7Hh.mjs";
+import { n as GuardianPicker } from "./guardians-CdHQoWu4.mjs";
+import { n as RoomsAdmin } from "./page-D37Z9LE9.mjs";
+import { f as importUntis } from "./router-CtuJn_Kg.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/profiel-page-B0D-yxH2.js
+var import_react = /* @__PURE__ */ __toESM(require_react());
+var import_jsx_runtime = require_jsx_runtime();
+function cleanName$1(value, label) {
+	if (typeof value !== "string") throw new Error(`${label} ontbreekt.`);
+	const name = value.trim().replace(/\s+/g, " ");
+	if (name.length < 1 || name.length > 80) throw new Error(`${label} is ongeldig.`);
+	return name;
+}
+function cleanClassName(value) {
+	if (typeof value !== "string") throw new Error("Klasnaam ontbreekt.");
+	const name = value.trim().replace(/\s+/g, " ");
+	if (name.length < 1 || name.length > 20) throw new Error("Klasnaam is ongeldig.");
+	return name;
+}
+function cleanEmail$2(value) {
+	if (typeof value !== "string" || !value.trim()) return "";
+	const email = value.trim().toLowerCase();
+	if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail is ongeldig.");
+	return email;
+}
+function mailOf(value) {
+	if (typeof value !== "string") return "";
+	const email = value.trim().toLowerCase();
+	if (!email.includes("@") || email.length > 120) return "";
+	return email;
+}
+function cleanNumber(value) {
+	if (typeof value !== "string") return "";
+	const number = value.trim();
+	if (number.length > 32) throw new Error("Leerlingnummer is te lang.");
+	return number;
+}
+var getRoster = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(createSsrRpc("4e494221af899834e202ecde8ad4e9cec11741c3c4bbea00d5b777dcc7e4af0c"));
+var createClass = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((name) => cleanClassName(name)).handler(createSsrRpc("78b559db890fb14e72a8eac42e4639deb99191b6a84cde7cebca2244be772ad4"));
+var deleteClass = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((id) => {
+	if (typeof id !== "string" || id.length < 8) throw new Error("Klas ontbreekt.");
+	return id;
+}).handler(createSsrRpc("67faade5164e38e066ff04d25609d66c85596db016ab19c8fa35e8a8ce099d6f"));
+var saveStudent = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => ({
+	id: input.id,
+	firstName: cleanName$1(input.firstName, "Voornaam"),
+	lastName: cleanName$1(input.lastName, "Achternaam"),
+	studentNumber: cleanNumber(input.studentNumber),
+	classId: input.classId,
+	email: cleanEmail$2(input.email)
+})).handler(createSsrRpc("b8883e4a524f1e6f90d3617d2101855b3dc3f98f4d958d497e43b027c698089f"));
+var deleteStudent = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((id) => {
+	if (typeof id !== "string" || id.length < 8) throw new Error("Leerling ontbreekt.");
+	return id;
+}).handler(createSsrRpc("dac5f6c805a30de06b40cefee01f8ef8e20d3cdce7e641ba82040a1a81f92a09"));
+var assignStudent = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	if (!input.studentId) throw new Error("Leerling ontbreekt.");
+	return {
+		studentId: input.studentId,
+		classId: input.classId
+	};
+}).handler(createSsrRpc("d7eeabcdb375514999e13ce86d6c2f277e5779caa010ed4f02ffa485c4d022b2"));
+var importStudents = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((rows) => {
+	if (!Array.isArray(rows) || rows.length === 0 || rows.length > 2e3) throw new Error("Geen leerlingen om te importeren.");
+	return rows.map((row) => ({
+		firstName: cleanName$1(row.firstName, "Voornaam"),
+		lastName: cleanName$1(row.lastName, "Achternaam"),
+		className: typeof row.className === "string" ? row.className.trim() : "",
+		studentNumber: cleanNumber(row.studentNumber ?? ""),
+		email: mailOf(row.email)
+	}));
+}).handler(createSsrRpc("b8bf57d03802314b39cfdfe54c13692d715402df5d140b51585eef6fb614f87f"));
+var HEADER = {
+	voornaam: "firstName",
+	achternaam: "lastName",
+	familienaam: "lastName",
+	naam: "fullName",
+	klas: "className",
+	klascode: "className",
+	klasgroep: "className",
+	leerlingnummer: "studentNumber",
+	stamnummer: "studentNumber",
+	nummer: "studentNumber",
+	firstname: "firstName",
+	lastname: "lastName",
+	class: "className",
+	email: "email",
+	eemail: "email"
+};
+function normHeader(value) {
+	return value.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z]/g, "");
+}
+function parseCsv(text) {
+	const source = text.replace(/^\uFEFF/, "");
+	const first = source.split(/\r?\n/).find((line) => line.trim()) ?? "";
+	const delimiter = (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
+	const rows = [];
+	let row = [];
+	let cell = "";
+	let quoted = false;
+	for (let i = 0; i < source.length; i += 1) {
+		const char = source[i];
+		if (quoted) {
+			if (char === "\"") {
+				if (source[i + 1] === "\"") {
+					cell += "\"";
+					i += 1;
+				} else quoted = false;
+			} else cell += char;
+			continue;
+		}
+		if (char === "\"") quoted = true;
+		else if (char === delimiter) {
+			row.push(cell.trim());
+			cell = "";
+		} else if (char === "\n") {
+			row.push(cell.trim());
+			if (row.some((part) => part.length > 0)) rows.push(row);
+			row = [];
+			cell = "";
+		} else if (char !== "\r") cell += char;
+	}
+	row.push(cell.trim());
+	if (row.some((part) => part.length > 0)) rows.push(row);
+	return rows;
+}
+function splitFullName(value) {
+	const parts = value.trim().split(/\s+/);
+	if (parts.length < 2) return null;
+	return {
+		firstName: parts.slice(0, -1).join(" "),
+		lastName: parts.at(-1) ?? ""
+	};
+}
+function rowsToRoster(matrix) {
+	const errors = [];
+	if (matrix.length === 0) return {
+		rows: [],
+		errors: ["Het bestand is leeg."]
+	};
+	const mapped = matrix[0].map(normHeader).map((cell) => HEADER[cell]);
+	const hasHeader = mapped.some(Boolean);
+	const data = hasHeader ? matrix.slice(1) : matrix;
+	const rows = [];
+	data.forEach((line, index) => {
+		const lineNo = index + (hasHeader ? 2 : 1);
+		let firstName = "";
+		let lastName = "";
+		let className = "";
+		let studentNumber = "";
+		let email = "";
+		if (hasHeader) mapped.forEach((field, column) => {
+			const value = line[column]?.trim() ?? "";
+			if (field === "firstName") firstName = value;
+			if (field === "lastName") lastName = value;
+			if (field === "className") className = value;
+			if (field === "studentNumber") studentNumber = value;
+			if (field === "email") email = value.toLowerCase();
+			if (field === "fullName") {
+				const split = splitFullName(value);
+				if (split) {
+					firstName = split.firstName;
+					lastName = split.lastName;
+				}
+			}
+		});
+		else {
+			firstName = line[0]?.trim() ?? "";
+			lastName = line[1]?.trim() ?? "";
+			className = line[2]?.trim() ?? "";
+			studentNumber = line[3]?.trim() ?? "";
+			if (!lastName) {
+				const split = splitFullName(firstName);
+				if (split) {
+					firstName = split.firstName;
+					lastName = split.lastName;
+				}
+			}
+		}
+		if (!firstName && !lastName && !className && !studentNumber) return;
+		if (!firstName || !lastName) {
+			errors.push(`Rij ${lineNo}: voornaam en achternaam zijn verplicht.`);
+			return;
+		}
+		if (firstName.length > 80 || lastName.length > 80 || className.length > 20 || studentNumber.length > 32) {
+			errors.push(`Rij ${lineNo}: een veld is te lang.`);
+			return;
+		}
+		rows.push({
+			firstName,
+			lastName,
+			className,
+			studentNumber,
+			email
+		});
+	});
+	if (rows.length > 2e3) return {
+		rows: [],
+		errors: ["Maximaal 2000 leerlingen per bestand."]
+	};
+	if (rows.length === 0 && errors.length === 0) errors.push("Geen leerlingen gevonden. Gebruik de kolommen voornaam, achternaam, klas en leerlingnummer.");
+	return {
+		rows,
+		errors
+	};
+}
+function parseCsvRoster(text) {
+	return rowsToRoster(parseCsv(text));
+}
+async function parseRosterFile(file) {
+	if (file.size > 15e5) return {
+		rows: [],
+		errors: ["Het bestand is te groot (maximaal 1,5 MB)."]
+	};
+	const lower = file.name.toLowerCase();
+	if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) return {
+		rows: [],
+		errors: ["Excel wordt niet meer ingelezen. Sla het bestand op als CSV en kies dat."]
+	};
+	return parseCsvRoster(await file.text());
+}
+function rosterTemplate() {
+	return "voornaam;achternaam;klas;leerlingnummer\n";
+}
+function cleanName(value, label, max = 80) {
+	if (typeof value !== "string") throw new Error(`${label} ontbreekt.`);
+	const name = value.trim().replace(/\s+/g, " ");
+	if (name.length < 1 || name.length > max) throw new Error(`${label} is ongeldig.`);
+	return name;
+}
+function cleanEmail$1(value) {
+	if (typeof value !== "string") return "";
+	const email = value.trim().toLowerCase();
+	if (!email) return "";
+	if (email.length > 120 || !email.includes("@") || email.startsWith("@") || email.endsWith("@")) throw new Error("E-mail is ongeldig.");
+	return email;
+}
+function cleanCode(value) {
+	if (typeof value !== "string" || !value.trim()) return "";
+	const code = value.trim().toUpperCase().replace(/\s+/g, "");
+	if (!/^[A-Z0-9]{2,12}$/.test(code)) throw new Error("De Untis-code is 2 tot 12 letters of cijfers.");
+	return code;
+}
+function cleanId(value, label) {
+	if (typeof value !== "string" || value.length < 8) throw new Error(`${label} ontbreekt.`);
+	return value;
+}
+var getStaff = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(createSsrRpc("0652ac6f87646cc4a64092fddc9cb8fec7544609f368fba321e4fdde2ea0e934"));
+var saveTeacher = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => ({
+	id: input.id,
+	firstName: cleanName(input.firstName, "Voornaam"),
+	lastName: cleanName(input.lastName, "Achternaam"),
+	email: cleanEmail$1(input.email),
+	code: cleanCode(input.code)
+})).handler(createSsrRpc("43efeb04080b4b09e1cc09d2aac3608f9e00a96f626819a236dcd7efc5641f3e"));
+var deleteTeacher = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((id) => cleanId(id, "Leerkracht")).handler(createSsrRpc("c6f2665c76ea83d99162d0c8b3131cb06d995830a2b4917c8f2a4ebe8ced3013"));
+var saveAssignment = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const classIds = [...new Set((input.classIds ?? []).filter((id) => typeof id === "string" && id.length >= 8))];
+	if (classIds.length > 80) throw new Error("Te veel klassen.");
+	return {
+		teacherId: cleanId(input.teacherId, "Leerkracht"),
+		assignmentId: input.assignmentId ? cleanId(input.assignmentId, "Vak") : null,
+		subjectName: cleanName(input.subjectName, "Vak", 60),
+		classIds
+	};
+}).handler(createSsrRpc("45be44b9bdb2efc33c130c889d837808fcbc9064db394f3c2f68da5879c54f03"));
+var removeAssignment = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((id) => cleanId(id, "Vak")).handler(createSsrRpc("d190d7c911441983afd73710971f6a5caf298a354bb8df6ac83a796820a80da9"));
+var importTeachers = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((text) => {
+	if (typeof text !== "string" || text.length < 2 || text.length > 15e5) throw new Error("Het bestand is leeg of te groot.");
+	return text;
+}).handler(createSsrRpc("059c7362488adc8c9e4d2f10e1a4fc6689d95305339279f8f0f60e3fc06c17e7"));
+function errorText$10(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Het bestand kon niet gelezen worden.";
+}
+function kindOf(header) {
+	const fold = header.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+	if (/(dag|tag|day)/.test(fold) && /(lesuur|uur|stunde|period)/.test(fold) && /(klas|class)/.test(fold)) return "rooster";
+	if (/(voornaam|firstname)/.test(fold) && /(vak|untis|afkorting)/.test(fold)) return "leerkrachten";
+	if (/(voornaam|firstname)/.test(fold) && /(achternaam|familienaam|lastname)/.test(fold) && /(klas|class)/.test(fold)) return "leerlingen";
+	return "";
+}
+async function asText(file) {
+	const lower = file.name.toLowerCase();
+	if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) throw new Error("Excel wordt niet meer ingelezen. Sla het bestand op als CSV.");
+	return file.text();
+}
+function SchoolFiles({ onDone }) {
+	const [message, setMessage] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-dashed border-ihh-blue/40 bg-surface p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Bestand inlezen"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Sleep of kies een CSV. Leerlingen, leerkrachten en het rooster worden meteen overgenomen. Excel sla je eerst op als CSV. De mailgroepen van klas, vak, jaar en graad volgen vanzelf."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "mt-3 inline-flex h-10 cursor-pointer items-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary",
+				children: [busy ? "Bezig…" : "Bestand kiezen", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "file",
+					accept: ".csv,.txt,.xml,text/csv,text/plain",
+					className: "sr-only",
+					disabled: busy,
+					onChange: (event) => {
+						const file = event.target.files?.[0];
+						event.target.value = "";
+						if (!file) return;
+						setBusy(true);
+						setError(null);
+						setMessage(null);
+						(async () => {
+							const text = await asText(file);
+							const header = text.split(/\r?\n/).find((line) => line.trim()) ?? "";
+							const kind = file.name.toLowerCase().endsWith(".xml") ? "rooster" : kindOf(header);
+							if (kind === "leerlingen") {
+								const parsed = await parseRosterFile(file);
+								if (parsed.errors.length > 0 && parsed.rows.length === 0) throw new Error(parsed.errors[0]);
+								const result = await importStudents({ data: parsed.rows });
+								setMessage(`${result.created} nieuwe leerlingen, ${result.updated} bijgewerkt, ${result.classesCreated} nieuwe klassen.`);
+							} else if (kind === "leerkrachten") {
+								const result = await importTeachers({ data: text });
+								setMessage(`${result.teachers} lijnen verwerkt, ${result.links} vakken aan een klas gekoppeld.`);
+							} else if (kind === "rooster") {
+								const result = await importUntis({ data: text });
+								setMessage(`${result.imported} lesuren in ${result.classes} klassen.`);
+							} else throw new Error("Dit bestand herken ik niet. Gebruik de kolommen van leerlingen, leerkrachten of het rooster.");
+							await refreshClassGroups({ data: "all" }).catch(() => void 0);
+							onDone?.();
+						})().catch((caught) => setError(errorText$10(caught))).finally(() => setBusy(false));
+					}
+				})]
+			}),
+			message ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm",
+				children: message
+			}) : null,
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-danger",
+				children: error
+			}) : null
+		]
+	});
+}
+function errorText$9(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function LeerkrachtenAdmin() {
+	const [board, setBoard] = (0, import_react.useState)(null);
+	const [selected, setSelected] = (0, import_react.useState)(null);
+	const [query, setQuery] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [teacherOpen, setTeacherOpen] = (0, import_react.useState)(null);
+	const [assignmentOpen, setAssignmentOpen] = (0, import_react.useState)(null);
+	const [removeTeacherId, setRemoveTeacherId] = (0, import_react.useState)(null);
+	const [removeAssignmentId, setRemoveAssignmentId] = (0, import_react.useState)(null);
+	async function reload() {
+		const next = await getStaff();
+		setBoard(next);
+		setSelected((current) => current && next.teachers.some((teacher) => teacher.id === current) ? current : next.teachers[0]?.id ?? null);
+	}
+	(0, import_react.useEffect)(() => {
+		let active = true;
+		getStaff().then((next) => {
+			if (!active) return;
+			setBoard(next);
+			setSelected(next.teachers[0]?.id ?? null);
+		}).catch((caught) => {
+			if (active) setError(errorText$9(caught));
+		});
+		return () => {
+			active = false;
+		};
+	}, []);
+	async function run(action) {
+		setBusy(true);
+		setError(null);
+		try {
+			await action();
+			await reload();
+		} catch (caught) {
+			setError(errorText$9(caught));
+		} finally {
+			setBusy(false);
+		}
+	}
+	const visible = (0, import_react.useMemo)(() => {
+		if (!board) return [];
+		const needle = query.trim().toLowerCase();
+		if (!needle) return board.teachers;
+		return board.teachers.filter((teacher) => `${teacher.firstName} ${teacher.lastName} ${teacher.email} ${teacher.subjects.map((subject) => subject.name).join(" ")}`.toLowerCase().includes(needle));
+	}, [board, query]);
+	const teacher = board?.teachers.find((item) => item.id === selected) ?? null;
+	const className = (id) => board?.classes.find((item) => item.id === id)?.name ?? "Klas";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex flex-col gap-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SchoolFiles, { onDone: () => void reload() }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "max-w-2xl text-sm text-muted",
+				children: "Alle leerkrachten staan hier, en of de code voor tweestapsverificatie aan staat. Per persoon maak of koppel je vakken, en hang je die vakken aan klassen."
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger",
+				role: "alert",
+				children: error
+			}) : null,
+			!board ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-64 animate-pulse rounded-2xl bg-chip" }) : null,
+			board ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
+					className: "rounded-2xl border border-line bg-surface p-3 shadow-soft",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								className: "text-sm font-semibold",
+								children: "Leerkrachten"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								leftIcon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, {
+									className: "size-4",
+									"aria-hidden": true
+								}),
+								onClick: () => setTeacherOpen("new"),
+								children: "Nieuw"
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "mt-3",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "Zoek",
+								value: query,
+								onChange: (event) => setQuery(event.target.value),
+								placeholder: "Naam of vak"
+							})
+						}),
+						visible.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "mt-3 text-sm text-muted",
+							children: "Nog geen leerkrachten."
+						}) : null,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "mt-3 flex flex-col gap-1",
+							children: visible.map((item) => {
+								const active = item.id === selected;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setSelected(item.id),
+									className: `flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ${active ? "bg-ihh-blue text-on-primary" : "hover:bg-ihh-blue-soft"}`,
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "min-w-0",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "block truncate text-sm font-semibold",
+											children: [
+												item.lastName,
+												" ",
+												item.firstName
+											]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: `block truncate text-xs ${active ? "text-on-primary" : "text-muted"}`,
+											children: [item.mfa ? "Code aan" : "Code uit", item.subjects.length === 0 ? " · nog geen vak" : ` · ${item.subjects.map((subject) => subject.name).join(", ")}`]
+										})]
+									})
+								}) }, item.id);
+							})
+						})
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+					className: "min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-soft",
+					children: !teacher ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-sm text-muted",
+						children: "Maak een leerkracht. Daarna koppel je vakken aan klassen."
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-start justify-between gap-3",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
+									className: "text-lg font-semibold",
+									children: [
+										teacher.lastName,
+										" ",
+										teacher.firstName
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-sm text-muted",
+									children: teacher.email || "Geen e-mail"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-sm text-muted",
+									children: teacher.mfa ? "Tweestapsverificatie staat aan." : "Tweestapsverificatie staat nog uit."
+								})
+							] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "outline",
+									leftIcon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
+										className: "size-4",
+										"aria-hidden": true
+									}),
+									onClick: () => setTeacherOpen(teacher),
+									children: "Wijzigen"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "outline",
+									onClick: () => setRemoveTeacherId(teacher.id),
+									children: "Verwijderen"
+								})]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "mt-5 flex items-center justify-between gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+								className: "text-sm font-semibold",
+								children: "Vakken en klassen"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								onClick: () => setAssignmentOpen("new"),
+								children: "Vak koppelen"
+							})]
+						}),
+						teacher.subjects.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "mt-3 text-sm text-muted",
+							children: "Nog geen vak. Koppel er een, bijvoorbeeld wiskunde aan 4HWA."
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "mt-3 flex flex-col gap-2",
+							children: teacher.subjects.map((subject) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+								className: "rounded-xl border border-line px-3 py-3",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-start justify-between gap-3",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-sm font-semibold",
+										children: subject.name
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "mt-1 text-sm text-muted",
+										children: subject.classIds.length === 0 ? "Nog niet aan een klas gekoppeld." : subject.classIds.map((id) => className(id)).join(", ")
+									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "flex shrink-0 gap-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											className: "flex size-10 items-center justify-center rounded-xl hover:bg-ihh-blue-soft",
+											"aria-label": "Vak wijzigen",
+											onClick: () => setAssignmentOpen(subject),
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
+												className: "size-4",
+												"aria-hidden": true
+											})
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											className: "flex size-10 items-center justify-center rounded-xl text-danger hover:bg-danger-soft",
+											"aria-label": "Vak loskoppelen",
+											onClick: () => setRemoveAssignmentId(subject.id),
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+												className: "size-4",
+												"aria-hidden": true
+											})
+										})]
+									})]
+								})
+							}, subject.id))
+						})
+					] })
+				})]
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeacherDialog, {
+				open: teacherOpen,
+				busy,
+				onClose: () => setTeacherOpen(null),
+				onSave: (input) => void run(async () => {
+					const saved = await saveTeacher({ data: input });
+					setTeacherOpen(null);
+					setSelected(saved.id);
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssignmentDialog, {
+				open: teacher ? assignmentOpen : null,
+				classes: board?.classes ?? [],
+				subjects: board?.subjects ?? [],
+				busy,
+				onClose: () => setAssignmentOpen(null),
+				onSave: (input) => void run(async () => {
+					if (!teacher) return;
+					await saveAssignment({ data: {
+						teacherId: teacher.id,
+						assignmentId: assignmentOpen && assignmentOpen !== "new" ? assignmentOpen.id : void 0,
+						subjectName: input.subjectName,
+						classIds: input.classIds
+					} });
+					setAssignmentOpen(null);
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm$1, {
+				open: removeTeacherId !== null,
+				title: "Leerkracht verwijderen?",
+				body: "De persoon verdwijnt. Vakken die iemand anders nog geeft, blijven bestaan.",
+				busy,
+				onCancel: () => setRemoveTeacherId(null),
+				onConfirm: () => void run(async () => {
+					if (removeTeacherId) await deleteTeacher({ data: removeTeacherId });
+					setRemoveTeacherId(null);
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm$1, {
+				open: removeAssignmentId !== null,
+				title: "Vak loskoppelen?",
+				body: "Het vak verdwijnt bij deze leerkracht. De klassen zelf blijven.",
+				busy,
+				onCancel: () => setRemoveAssignmentId(null),
+				onConfirm: () => void run(async () => {
+					if (removeAssignmentId) await removeAssignment({ data: removeAssignmentId });
+					setRemoveAssignmentId(null);
+				})
+			})
+		]
+	});
+}
+function TeacherDialog({ open, busy, onClose, onSave }) {
+	const editing = open && open !== "new" ? open : null;
+	const [firstName, setFirstName] = (0, import_react.useState)("");
+	const [lastName, setLastName] = (0, import_react.useState)("");
+	const [email, setEmail] = (0, import_react.useState)("");
+	const [code, setCode] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		setFirstName(editing?.firstName ?? "");
+		setLastName(editing?.lastName ?? "");
+		setEmail(editing?.email ?? "");
+		setCode(editing?.code ?? "");
+	}, [open, editing]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		open: open !== null,
+		onOpenChange: (next) => !next && onClose(),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogPortal, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogOverlay, { className: "fixed inset-0 z-40 bg-ink/30" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogContent, {
+			className: "fixed top-20 left-1/2 z-50 w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-3xl border border-line bg-surface p-5 shadow-card",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitle, {
+				className: "text-base font-semibold",
+				children: editing ? "Leerkracht wijzigen" : "Leerkracht toevoegen"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "mt-4 flex flex-col gap-3",
+				onSubmit: (event) => {
+					event.preventDefault();
+					onSave({
+						id: editing?.id,
+						firstName,
+						lastName,
+						email,
+						code
+					});
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Voornaam",
+						value: firstName,
+						onChange: (event) => setFirstName(event.target.value),
+						required: true
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Achternaam",
+						value: lastName,
+						onChange: (event) => setLastName(event.target.value),
+						required: true
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "E-mail",
+						type: "email",
+						value: email,
+						onChange: (event) => setEmail(event.target.value),
+						hint: "Hiermee maakt de leerkracht zelf een account. Hetzelfde adres, daarna hoort het account bij deze persoon."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Untis-code",
+						value: code,
+						onChange: (event) => setCode(event.target.value),
+						hint: "Zo staat de leerkracht in het rooster, bijvoorbeeld ACC."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "submit",
+						loading: busy,
+						children: "Bewaren"
+					})
+				]
+			})]
+		})] })
+	});
+}
+function AssignmentDialog({ open, classes, subjects, busy, onClose, onSave }) {
+	const editing = open && open !== "new" ? open : null;
+	const [subjectName, setSubjectName] = (0, import_react.useState)("");
+	const [classIds, setClassIds] = (0, import_react.useState)([]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		setSubjectName(editing?.name ?? "");
+		setClassIds(editing?.classIds ?? []);
+	}, [open, editing]);
+	function toggle(id) {
+		setClassIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		open: open !== null,
+		onOpenChange: (next) => !next && onClose(),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogPortal, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogOverlay, { className: "fixed inset-0 z-40 bg-ink/30" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogContent, {
+			className: "fixed top-16 left-1/2 z-50 max-h-[80vh] w-[min(28rem,calc(100%-1.5rem))] -translate-x-1/2 overflow-auto rounded-3xl border border-line bg-surface p-5 shadow-card",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitle, {
+					className: "text-base font-semibold",
+					children: editing ? "Vak wijzigen" : "Vak koppelen"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogDescription, {
+					className: "mt-1 text-sm text-muted",
+					children: "Kies een bestaand vak of typ een nieuwe naam. Vink daarna de klassen aan."
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+					className: "mt-4 flex flex-col gap-3",
+					onSubmit: (event) => {
+						event.preventDefault();
+						onSave({
+							subjectName,
+							classIds
+						});
+					},
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+							label: "Vak",
+							value: subjectName,
+							onChange: (event) => setSubjectName(event.target.value),
+							list: "vakken",
+							required: true
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("datalist", {
+							id: "vakken",
+							children: subjects.map((subject) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: subject.name }, subject.id))
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", {
+							className: "text-sm font-medium",
+							children: "Klassen"
+						}), classes.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "mt-2 text-sm text-muted",
+							children: "Nog geen klassen. Maak die eerst bij leerlingen."
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "mt-2 grid grid-cols-2 gap-2",
+							children: classes.map((schoolClass) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "checkbox",
+									checked: classIds.includes(schoolClass.id),
+									onChange: () => toggle(schoolClass.id),
+									className: "size-4 accent-[#327E9E]"
+								}), schoolClass.name]
+							}) }, schoolClass.id))
+						})] }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "submit",
+							loading: busy,
+							children: "Koppelen"
+						})
+					]
+				})
+			]
+		})] })
+	});
+}
+function Confirm$1({ open, title, body, busy, onCancel, onConfirm }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		open,
+		onOpenChange: (next) => !next && onCancel(),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogPortal, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogOverlay, { className: "fixed inset-0 z-40 bg-ink/30" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogContent, {
+			className: "fixed top-28 left-1/2 z-50 w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-3xl border border-line bg-surface p-5 shadow-card",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitle, {
+					className: "text-base font-semibold",
+					children: title
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "mt-2 text-sm text-muted",
+					children: body
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mt-4 flex gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "outline",
+						onClick: onCancel,
+						children: "Annuleren"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "secondary",
+						loading: busy,
+						onClick: onConfirm,
+						children: "Verwijderen"
+					})]
+				})
+			]
+		})] })
+	});
+}
+var badgeVariants = cva("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", {
+	variants: { variant: {
+		blue: "bg-ihh-blue-soft text-ihh-blue-hover",
+		orange: "bg-ihh-orange-soft text-ihh-orange-ink",
+		gray: "border border-line bg-chip text-muted",
+		green: "bg-ok-soft text-ok",
+		red: "bg-danger-soft text-danger"
+	} },
+	defaultVariants: { variant: "blue" }
+});
+function Badge({ className, variant, ...props }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: cn(badgeVariants({ variant }), className),
+		...props
+	});
+}
+function errorText$8(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function MailCard({ mail }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+		className: "rounded-2xl border border-line bg-page p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "text-xs font-medium text-muted",
+				children: [
+					"Aan ",
+					mail.to,
+					" · ",
+					mail.status === "sent" ? "verstuurd" : "klaargezet"
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "mt-1 font-semibold",
+				children: mail.subject
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 whitespace-pre-wrap text-sm text-ink",
+				children: mail.text
+			}),
+			mail.link ? mail.link.startsWith("http") ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-3 rounded-xl bg-ihh-orange-soft px-3 py-2 text-sm",
+				children: "De mail is niet vertrokken. Deze knop is het wachtwoord. Geef hem alleen aan die persoon."
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+				href: mail.link,
+				className: "inline-flex h-11 items-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary",
+				children: "Nieuw wachtwoord kiezen"
+			})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "mt-3 rounded-xl bg-ihh-orange-soft px-3 py-2 text-sm",
+				children: ["De mail is niet vertrokken. Deze code is het bewijs. Geef hem alleen aan die persoon.", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mt-1 block font-mono text-lg font-semibold tracking-widest",
+					children: mail.link
+				})]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-3 text-sm text-muted",
+				children: mail.status === "sent" ? "De code zit in de mail. Hij staat hier niet." : "Deze code is al gebruikt of verlopen."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-muted",
+				children: mail.note
+			})
+		]
+	});
+}
+function WipeBox({ person }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [mail, setMail] = (0, import_react.useState)(null);
+	const [sure, setSure] = (0, import_react.useState)(false);
+	const ready = person.email.includes("@");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mt-4 flex flex-col gap-3",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "text-sm text-muted",
+				children: [
+					"Het huidige wachtwoord van ",
+					person.name,
+					" werkt daarna niet meer. We sturen een mail naar ",
+					ready ? person.email : "het schooladres",
+					" met een code. Daarmee kiest die persoon zelf een nieuw wachtwoord. De code werkt 48 uur en één keer."
+				]
+			}),
+			!ready ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-ihh-orange",
+				children: "Er is nog geen e-mailadres. Vul dat eerst in bij de administratie."
+			}) : null,
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-ihh-orange",
+				children: error
+			}) : null,
+			mail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MailCard, { mail }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "flex items-start gap-2 text-sm",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "checkbox",
+						checked: sure,
+						onChange: (event) => setSure(event.target.checked),
+						className: "mt-0.5 size-4 accent-ihh-blue"
+					}),
+					"Ik wis het wachtwoord van ",
+					person.name,
+					"."
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				type: "button",
+				variant: "secondary",
+				disabled: !ready || !sure,
+				loading: busy,
+				onClick: () => {
+					setBusy(true);
+					setError(null);
+					wipePassword({ data: {
+						kind: person.kind,
+						id: person.id
+					} }).then(setMail).catch((caught) => setError(errorText$8(caught))).finally(() => setBusy(false));
+				},
+				children: "Wachtwoord wissen en mail sturen"
+			})] })
+		]
+	});
+}
+function PasswordDesk() {
+	const [people, setPeople] = (0, import_react.useState)([]);
+	const [logs, setLogs] = (0, import_react.useState)([]);
+	const [query, setQuery] = (0, import_react.useState)("");
+	const [pending, setPending] = (0, import_react.useState)(null);
+	const [sure, setSure] = (0, import_react.useState)(false);
+	const [mail, setMail] = (0, import_react.useState)(null);
+	const [link, setLink] = (0, import_react.useState)(null);
+	const [host, setHost] = (0, import_react.useState)("");
+	const [port, setPort] = (0, import_react.useState)("587");
+	const [username, setUsername] = (0, import_react.useState)("");
+	const [password, setPassword] = (0, import_react.useState)("");
+	const [from, setFrom] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	function reload() {
+		return Promise.all([
+			listAccessPeople(),
+			listPasswordMails(),
+			getMailLink()
+		]).then(([nextPeople, nextLogs, nextLink]) => {
+			setPeople(nextPeople);
+			setLogs(nextLogs);
+			setLink(nextLink);
+			setHost(nextLink.host);
+			setPort(String(nextLink.port || 587));
+			setUsername(nextLink.username);
+			setFrom(nextLink.from);
+		});
+	}
+	(0, import_react.useEffect)(() => {
+		reload().catch((caught) => setError(errorText$8(caught)));
+	}, []);
+	const shown = (0, import_react.useMemo)(() => {
+		const needle = query.trim().toLowerCase();
+		return (needle ? people.filter((person) => `${person.name} ${person.email} ${person.detail}`.toLowerCase().includes(needle)) : people).slice(0, 12);
+	}, [people, query]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Wachtwoorden"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Wissen stopt het oude wachtwoord meteen. De persoon krijgt een mail met een code en kiest zelf een nieuw wachtwoord. Jij ziet het nieuwe wachtwoord niet."
+			})] }),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-danger",
+				children: error
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Zoek een leerling, leerkracht of ouder",
+				value: query,
+				onChange: (event) => setQuery(event.target.value),
+				placeholder: "Naam of e-mail"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+				className: "flex flex-col gap-2",
+				children: [shown.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					className: "text-sm text-muted",
+					children: "Niemand met een e-mailadres gevonden."
+				}) : null, shown.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "block text-sm font-semibold",
+							children: person.name
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "block text-xs text-muted",
+							children: [
+								person.detail,
+								" · ",
+								person.email
+							]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "outline",
+						onClick: () => {
+							setPending(person);
+							setMail(null);
+							setSure(false);
+						},
+						children: "Wissen"
+					})]
+				}, `${person.kind}-${person.id}`))]
+			}),
+			pending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-2xl bg-ihh-orange-soft p-3",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "text-sm",
+						children: [
+							"Wachtwoord van ",
+							pending.name,
+							" wissen en een mail sturen naar ",
+							pending.email,
+							"?"
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "mt-2 flex items-start gap-2 text-sm",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: sure,
+								onChange: (event) => setSure(event.target.checked),
+								className: "mt-0.5 size-4 accent-ihh-blue"
+							}),
+							"Ik wis het wachtwoord van ",
+							pending.name,
+							"."
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mt-3 flex flex-wrap gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "secondary",
+							loading: busy,
+							disabled: !sure,
+							onClick: () => {
+								setBusy(true);
+								setError(null);
+								wipePassword({ data: {
+									kind: pending.kind,
+									id: pending.id
+								} }).then((sent) => {
+									setMail(sent);
+									setPending(null);
+									return reload();
+								}).catch((caught) => setError(errorText$8(caught))).finally(() => setBusy(false));
+							},
+							children: "Wissen en mail sturen"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => setPending(null),
+							children: "Annuleren"
+						})]
+					})
+				]
+			}) : null,
+			mail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MailCard, { mail }) : null,
+			logs.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "text-sm font-semibold",
+				children: "Laatste mails"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-2 flex flex-col gap-2",
+				children: logs.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "text-sm",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "font-medium",
+							children: item.to
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "text-muted",
+							children: [
+								" · ",
+								item.status === "sent" ? "verstuurd" : "klaargezet",
+								" · ",
+								item.fresh ? "code nog geldig" : "verlopen"
+							]
+						}),
+						item.fresh && item.link && !item.link.startsWith("http") ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "mt-1 block text-ihh-orange",
+							children: ["Code zichtbaar omdat de mail niet vertrok. Geef hem alleen aan die persoon. ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "font-mono text-base font-semibold tracking-widest",
+								children: item.link
+							})]
+						}) : null,
+						item.fresh && item.link.startsWith("http") ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mt-1 block text-ihh-orange",
+							children: "Knop zichtbaar omdat de mail niet vertrok. Die link is het wachtwoord."
+						}) : null,
+						item.fresh && item.link.startsWith("http") ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							href: item.link,
+							className: "font-medium text-ihh-blue",
+							children: "Open de knop"
+						}) : null
+					]
+				}, item.id))
+			})] }) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "grid gap-3 border-t border-line pt-4 sm:grid-cols-2",
+				onSubmit: (event) => {
+					event.preventDefault();
+					setBusy(true);
+					setError(null);
+					saveMailLink({ data: {
+						host,
+						port: Number(port),
+						username,
+						password,
+						from
+					} }).then(() => reload()).then(() => setPassword("")).catch((caught) => setError(errorText$8(caught))).finally(() => setBusy(false));
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+						className: "font-semibold sm:col-span-2",
+						children: "Mailserver"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-sm text-muted sm:col-span-2",
+						children: "Zonder server blijft de code hier staan. Dat is alleen om te testen: die code is het wachtwoord. Met de SMTP van de school (vaak smtp.office365.com, poort 587) vertrekt de mail echt, en dan staat de code hier niet meer. Het wachtwoord van de mailserver wordt versleuteld bewaard."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Server",
+						value: host,
+						onChange: (event) => setHost(event.target.value),
+						placeholder: "smtp.office365.com"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Poort",
+						value: port,
+						onChange: (event) => setPort(event.target.value),
+						inputMode: "numeric"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Gebruiker",
+						value: username,
+						onChange: (event) => setUsername(event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: link?.hasPassword ? "Nieuw wachtwoord (leeg laat het oude staan)" : "Wachtwoord",
+						type: "password",
+						value: password,
+						onChange: (event) => setPassword(event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Afzender",
+						value: from,
+						onChange: (event) => setFrom(event.target.value),
+						placeholder: "school@hhartkalmthout.be"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "sm:col-span-2",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "submit",
+							loading: busy,
+							children: "Mailserver bewaren"
+						})
+					})
+				]
+			})
+		]
+	});
+}
+function ViewAs() {
+	const [students, setStudents] = (0, import_react.useState)([]);
+	const [teachers, setTeachers] = (0, import_react.useState)([]);
+	const [parents, setParents] = (0, import_react.useState)([]);
+	const [studentId, setStudentId] = (0, import_react.useState)("");
+	const [teacherId, setTeacherId] = (0, import_react.useState)("");
+	const [parentId, setParentId] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		getViewState().then((state) => {
+			setStudents(state.students);
+			setTeachers(state.teachers);
+			setParents(state.parents);
+			setStudentId(state.students[0]?.id ?? "");
+			setTeacherId(state.teachers[0]?.id ?? "");
+			setParentId(state.parents[0]?.id ?? "");
+		}).catch(() => setError("De lijst kon niet geladen worden."));
+	}, []);
+	function open(kind) {
+		const id = kind === "student" ? studentId : kind === "teacher" ? teacherId : parentId;
+		if (!id) return;
+		setBusy(true);
+		setView({ data: {
+			kind,
+			id
+		} }).then(() => window.location.assign("/")).catch((caught) => {
+			setError(caught instanceof Error ? caught.message : "De voorbeeldstand lukte niet.");
+			setBusy(false);
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Bekijk de site als"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Agenda, punten, aanwezigheid, zorg, rapport en oudercontact volgen de gekozen persoon. Het postvak blijft van jouw account: berichten van de leerling, leerkracht of ouder worden niet geopend. Elke meekijksessie komt in het logboek onder Beveiliging. Je stopt via de oranje balk."
+			}),
+			students.length === 0 && teachers.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-3 text-sm text-muted",
+				children: "Er staan nog geen leerlingen of leerkrachten. Zet eerst de voorbeeldschool in de administratie."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-3 grid gap-3 lg:grid-cols-3",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-2 text-sm font-medium",
+						children: [
+							"Leerling",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								value: studentId,
+								onChange: (event) => setStudentId(event.target.value),
+								className: "h-11 rounded-xl border border-line bg-surface px-3 font-normal",
+								children: students.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+									value: person.id,
+									children: [
+										person.name,
+										" · ",
+										person.detail
+									]
+								}, person.id))
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "button",
+								variant: "outline",
+								loading: busy,
+								disabled: !studentId,
+								onClick: () => open("student"),
+								children: "Als leerling"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-2 text-sm font-medium",
+						children: [
+							"Leerkracht",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								value: teacherId,
+								onChange: (event) => setTeacherId(event.target.value),
+								className: "h-11 rounded-xl border border-line bg-surface px-3 font-normal",
+								children: teachers.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+									value: person.id,
+									children: [
+										person.name,
+										" · ",
+										person.detail
+									]
+								}, person.id))
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "button",
+								variant: "outline",
+								loading: busy,
+								disabled: !teacherId,
+								onClick: () => open("teacher"),
+								children: "Als leerkracht"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-2 text-sm font-medium",
+						children: [
+							"Ouder",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								value: parentId,
+								onChange: (event) => setParentId(event.target.value),
+								className: "h-11 rounded-xl border border-line bg-surface px-3 font-normal",
+								children: parents.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "",
+									children: "Nog geen ouder"
+								}) : parents.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+									value: person.id,
+									children: [
+										person.name,
+										" · ",
+										person.detail
+									]
+								}, person.id))
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "button",
+								variant: "outline",
+								loading: busy,
+								disabled: !parentId,
+								onClick: () => open("parent"),
+								children: "Als ouder"
+							})
+						]
+					})
+				]
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-danger",
+				children: error
+			}) : null
+		]
+	});
+}
+function errorText$7(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function roleLabel(account) {
+	if (account.viewing?.kind === "student" || account.role === "student") return "Leerling";
+	if (account.viewing?.kind === "parent" || account.role === "parent") return "Ouder";
+	if (account.viewing?.kind === "teacher" || account.role === "teacher") return "Leerkracht";
+	if (account.duty === "secretariaat") return "Secretariaat";
+	if (account.duty === "directie") return "Directie";
+	if (account.role === "admin") return "Beheerder";
+	return "Account";
+}
+function readPhoto(file) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onerror = () => reject(/* @__PURE__ */ new Error("Die foto kan ik niet lezen."));
+		reader.onload = () => {
+			const image = new Image();
+			image.onerror = () => reject(/* @__PURE__ */ new Error("Die foto kan ik niet lezen."));
+			image.onload = () => {
+				const scale = Math.min(1, 480 / Math.max(image.width, image.height));
+				const canvas = document.createElement("canvas");
+				canvas.width = Math.max(1, Math.round(image.width * scale));
+				canvas.height = Math.max(1, Math.round(image.height * scale));
+				const context = canvas.getContext("2d");
+				if (!context) {
+					reject(/* @__PURE__ */ new Error("Die foto kan ik niet lezen."));
+					return;
+				}
+				context.drawImage(image, 0, 0, canvas.width, canvas.height);
+				resolve(canvas.toDataURL("image/jpeg", .82));
+			};
+			image.src = String(reader.result);
+		};
+		reader.readAsDataURL(file);
+	});
+}
+function MyProfile() {
+	const [account, setAccount] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [tick, setTick] = (0, import_react.useState)(0);
+	(0, import_react.useEffect)(() => {
+		let active = true;
+		getMyAccount().then((next) => {
+			if (active) setAccount(next);
+		}).catch((caught) => {
+			if (active) setError(errorText$7(caught));
+		});
+		return () => {
+			active = false;
+		};
+	}, [tick]);
+	if (!account) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "mx-auto max-w-3xl px-4 py-6",
+		children: error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "text-sm text-danger",
+			children: error
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-64 animate-pulse rounded-2xl bg-chip" })
+	});
+	const viewing = account.viewing;
+	const ownAdmin = account.role === "admin" && !viewing;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: "flex flex-wrap items-end justify-between gap-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-sm font-medium text-ihh-blue",
+						children: "Profiel"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+						className: "text-2xl font-semibold tracking-tight",
+						children: viewing ? `Profiel van ${account.name}` : "Mijn profiel"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-sm text-muted",
+						children: viewing ? "Je bekijkt iemand anders. Het postvak blijft van jouw account." : "Dit is jouw account. Telefoon, taal en berichten regel je hier."
+					})
+				] }), ownAdmin ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+					to: "/admin/$tab",
+					params: { tab: "leerlingen" },
+					className: "inline-flex h-11 items-center rounded-xl border border-line bg-surface px-4 text-sm font-semibold",
+					children: "Naar de administratie"
+				}) : null]
+			}),
+			viewing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "rounded-xl border border-ihh-orange/40 bg-ihh-orange-soft px-3 py-2 text-sm text-ihh-orange-ink",
+				children: [
+					"Je bekijkt ",
+					viewing.name,
+					". ",
+					viewing.kind === "parent" ? "Dit is een voorbeeld. Vanuit dit account wijzig je die gegevens niet." : "Wat je hier wijzigt, geldt voor die persoon, niet voor jouw account."
+				]
+			}) : null,
+			ownAdmin ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ViewAs, {}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileCard, {
+				account,
+				onSaved: () => setTick((value) => value + 1)
+			}),
+			!viewing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PasswordForm, {}) : null,
+			!viewing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MfaSetup, {}) : null,
+			viewing && account.personId && account.personKind ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
+						className: "font-semibold",
+						children: ["Wachtwoord van ", account.name]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-sm text-muted",
+						children: "Iemand anders zijn wachtwoord wissen doe je hier, of onder Administratie bij Beveiliging."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WipeBox, { person: {
+						kind: account.personKind,
+						id: account.personId,
+						name: account.name,
+						email: account.email
+					} })
+				]
+			}) : null,
+			viewing?.kind === "parent" && account.children[0] ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "font-semibold",
+						children: "Als ouder"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "mt-1 text-sm text-muted",
+						children: [
+							"Kind: ",
+							account.children[0].name,
+							account.children[0].className ? ` · ${account.children[0].className}` : "",
+							". Een afspraak vanuit dit voorbeeld wordt niet bewaard."
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mt-3 flex flex-wrap gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+							to: "/oudercontact",
+							className: "inline-flex h-10 items-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary",
+							children: "Oudercontact bekijken"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+							to: "/rapporten",
+							search: {
+								period: "",
+								classes: "",
+								afdruk: ""
+							},
+							className: "inline-flex h-10 items-center rounded-xl border border-line bg-surface px-4 text-sm font-semibold",
+							children: "Rapport bekijken"
+						})]
+					})
+				]
+			}) : null,
+			ownAdmin ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SchoolForm, {}) : null
+		]
+	});
+}
+function ProfileCard({ account, onSaved }) {
+	const [firstName, setFirstName] = (0, import_react.useState)(account.firstName);
+	const [lastName, setLastName] = (0, import_react.useState)(account.lastName);
+	const [phone, setPhone] = (0, import_react.useState)(account.phone);
+	const [language, setLanguage] = (0, import_react.useState)(account.language);
+	const [notifyMail, setNotifyMail] = (0, import_react.useState)(account.notifyMail);
+	const [notifyPlanner, setNotifyPlanner] = (0, import_react.useState)(account.notifyPlanner);
+	const [notifyGrades, setNotifyGrades] = (0, import_react.useState)(account.notifyGrades);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [note, setNote] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	const locked = account.viewing?.kind === "parent";
+	(0, import_react.useEffect)(() => {
+		setFirstName(account.firstName);
+		setLastName(account.lastName);
+		setPhone(account.phone);
+		setLanguage(account.language);
+		setNotifyMail(account.notifyMail);
+		setNotifyPlanner(account.notifyPlanner);
+		setNotifyGrades(account.notifyGrades);
+	}, [account]);
+	const initials = `${account.firstName.slice(0, 1)}${account.lastName.slice(0, 1)}`.toUpperCase() || account.name.slice(0, 1);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap items-center gap-4",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "relative size-20 overflow-hidden rounded-full bg-ihh-blue-soft",
+					children: account.photo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+						src: account.photo,
+						alt: "",
+						className: "size-full object-cover"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "flex size-full items-center justify-center text-xl font-semibold text-ihh-blue",
+						children: initials
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "min-w-0 flex-1",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center gap-2",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+									className: "text-lg font-semibold",
+									children: account.name
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Badge, {
+									variant: "blue",
+									children: roleLabel(account)
+								}),
+								account.className ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-sm text-muted",
+									children: account.className
+								}) : null
+							]
+						}),
+						account.code ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "text-sm text-muted",
+							children: ["Code ", account.code]
+						}) : null,
+						!locked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "mt-2 inline-flex h-9 cursor-pointer items-center text-sm font-medium text-ihh-blue",
+							children: ["Foto wijzigen", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "file",
+								accept: "image/jpeg,image/png,image/webp",
+								className: "sr-only",
+								onChange: (event) => {
+									const file = event.target.files?.[0];
+									event.target.value = "";
+									if (!file) return;
+									setError(null);
+									setBusy(true);
+									readPhoto(file).then((data) => saveStudentPhoto({ data })).then(() => {
+										setNote("Foto bewaard.");
+										onSaved();
+									}).catch((caught) => setError(errorText$7(caught))).finally(() => setBusy(false));
+								}
+							})]
+						}) : null
+					]
+				})]
+			}),
+			account.assignments.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-3 flex flex-wrap gap-2",
+				children: account.assignments.map((line) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					className: "rounded-full bg-chip px-3 py-1 text-xs",
+					children: line
+				}, line))
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "mt-4 flex flex-col gap-3",
+				onSubmit: (event) => {
+					event.preventDefault();
+					if (locked) return;
+					setBusy(true);
+					setError(null);
+					setNote(null);
+					saveProfile({ data: {
+						firstName,
+						lastName,
+						phone
+					} }).then(() => saveSettings({ data: {
+						phone,
+						language,
+						notifyMail,
+						notifyPlanner,
+						notifyGrades
+					} })).then(() => {
+						setNote("Gegevens bewaard.");
+						onSaved();
+					}).catch((caught) => setError(errorText$7(caught))).finally(() => setBusy(false));
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "E-mail",
+						value: account.email,
+						readOnly: true
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid gap-3 sm:grid-cols-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+							label: "Voornaam",
+							value: firstName,
+							onChange: (event) => setFirstName(event.target.value),
+							disabled: locked,
+							required: true
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+							label: "Achternaam",
+							value: lastName,
+							onChange: (event) => setLastName(event.target.value),
+							disabled: locked
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Telefoon",
+						value: phone,
+						onChange: (event) => setPhone(event.target.value),
+						disabled: locked
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-1.5 text-sm font-medium",
+						children: ["Taal", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: language,
+							disabled: locked,
+							onChange: (event) => setLanguage(event.target.value),
+							className: "h-11 rounded-xl border border-line bg-surface px-3 font-normal",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "nl",
+									children: "Nederlands"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "fr",
+									children: "Frans"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "en",
+									children: "Engels"
+								})
+							]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex items-center gap-2 text-sm",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: notifyMail,
+							disabled: locked,
+							onChange: (event) => setNotifyMail(event.target.checked),
+							className: "size-4 accent-ihh-blue"
+						}), " Bericht bij nieuwe mail"]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex items-center gap-2 text-sm",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: notifyPlanner,
+							disabled: locked,
+							onChange: (event) => setNotifyPlanner(event.target.checked),
+							className: "size-4 accent-ihh-blue"
+						}), " Bericht bij een nieuwe agenda"]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex items-center gap-2 text-sm",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: notifyGrades,
+							disabled: locked,
+							onChange: (event) => setNotifyGrades(event.target.checked),
+							className: "size-4 accent-ihh-blue"
+						}), " Bericht bij nieuwe punten"]
+					}),
+					error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-sm text-danger",
+						children: error
+					}) : null,
+					note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-sm text-ok",
+						children: note
+					}) : null,
+					locked ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "submit",
+						loading: busy,
+						children: "Gegevens bewaren"
+					})
+				]
+			})
+		]
+	});
+}
+function PasswordForm() {
+	const [current, setCurrent] = (0, import_react.useState)("");
+	const [next, setNext] = (0, import_react.useState)("");
+	const [again, setAgain] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [note, setNote] = (0, import_react.useState)(null);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+		className: "flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card",
+		onSubmit: (event) => {
+			event.preventDefault();
+			const problem = passwordProblem(next);
+			if (problem) {
+				setError(problem);
+				return;
+			}
+			if (next !== again) {
+				setError("De twee nieuwe wachtwoorden verschillen.");
+				return;
+			}
+			setBusy(true);
+			setError(null);
+			setNote(null);
+			changePassword(current, next).then(() => noteOwnPassword()).then(() => {
+				setCurrent("");
+				setNext("");
+				setAgain("");
+				setNote("Wachtwoord bewaard.");
+			}).catch((caught) => setError(errorText$7(caught))).finally(() => setBusy(false));
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Wachtwoord"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Huidig wachtwoord",
+				type: "password",
+				value: current,
+				onChange: (event) => setCurrent(event.target.value),
+				autoComplete: "current-password",
+				required: true
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Nieuw wachtwoord",
+				type: "password",
+				value: next,
+				onChange: (event) => setNext(event.target.value),
+				autoComplete: "new-password",
+				required: true
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Herhaal",
+				type: "password",
+				value: again,
+				onChange: (event) => setAgain(event.target.value),
+				autoComplete: "new-password",
+				required: true
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-xs text-muted",
+				children: "Minstens 10 tekens, met een letter en een cijfer."
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-danger",
+				children: error
+			}) : null,
+			note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-ok",
+				children: note
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				type: "submit",
+				variant: "secondary",
+				loading: busy,
+				children: "Wachtwoord bewaren"
+			})
+		]
+	});
+}
+function SchoolForm() {
+	const [card, setCard] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [note, setNote] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		getSchoolCard().then(setCard).catch((caught) => setError(errorText$7(caught)));
+	}, []);
+	if (!card) return error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "text-sm text-danger",
+		children: error
+	}) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+		className: "flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card",
+		onSubmit: (event) => {
+			event.preventDefault();
+			setBusy(true);
+			setError(null);
+			setNote(null);
+			saveSchoolCard({ data: card }).then(() => setNote("School bewaard.")).catch((caught) => setError(errorText$7(caught))).finally(() => setBusy(false));
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Schoolgegevens"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-muted",
+				children: "Naam, adres, telefoon en website van de school."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Naam",
+				value: card.name,
+				onChange: (event) => setCard({
+					...card,
+					name: event.target.value
+				}),
+				required: true
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Adres",
+				value: card.address,
+				onChange: (event) => setCard({
+					...card,
+					address: event.target.value
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Telefoon",
+				value: card.phone,
+				onChange: (event) => setCard({
+					...card,
+					phone: event.target.value
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Website",
+				value: card.website,
+				onChange: (event) => setCard({
+					...card,
+					website: event.target.value
+				})
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-danger",
+				children: error
+			}) : null,
+			note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-ok",
+				children: note
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				type: "submit",
+				loading: busy,
+				children: "School bewaren"
+			})
+		]
+	});
+}
+"Lina,Noah,Amelie,Milan,Emma,Louis,Nora,Jef,Sara,Daan,Julie,Mats,Elena,Robbe,Fien,Kasper,Lara,Vince,Noor,Seppe,Yana,Tuur,Hanne,Bas,Lotte".split(",");
+"Peeters,Janssens,Maes,Jacobs,Willems,Claes,Mertens,Goossens,Wouters,Dubois,Hermans,Aerts,Lemmens,Simons,De Smet,Coppens,Vermeulen,Hendrickx,Stevens,Bosch".split(",");
+"An,Bram,Celine,Dirk,Els,Filip,Greet,Hans,Ine,Joost,Karen,Luc,Mieke,Niels,Olga,Piet,Ruth,Sven,Tine,Wim".split(",");
+var getDemoState = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(createSsrRpc("4394f18f92da8e47c1140fc0b899e697a88ee6086e4950d3942dcf83e5f7f4c1"));
+var loadDemoSchool = createServerFn({ method: "POST" }).middleware([authMiddleware]).handler(createSsrRpc("20d6797ae9a8b626fb41de131ba452311b6f536738b07dc1629d050a125b7240"));
+var wipeDemoSchool = createServerFn({ method: "POST" }).middleware([authMiddleware]).handler(createSsrRpc("da9c095a57d3834429767e92e9198937c4a93b9bc17443c844be1742ecf8cf17"));
+var files = [
+	{
+		href: "/voorbeelden/leerlingen.csv",
+		label: "Leerlingen",
+		note: "CSV voor de leerlingenimport"
+	},
+	{
+		href: "/voorbeelden/leerkrachten.csv",
+		label: "Leerkrachten",
+		note: "Namen, Untis-code, vak en klas"
+	},
+	{
+		href: "/voorbeelden/rooster.csv",
+		label: "Rooster",
+		note: "Untis-tabel voor de agenda"
+	}
+];
+function DemoPanel({ onChanged }) {
+	const [loaded, setLoaded] = (0, import_react.useState)(false);
+	const [busy, setBusy] = (0, import_react.useState)(null);
+	const [message, setMessage] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [confirm, setConfirm] = (0, import_react.useState)(null);
+	const [typed, setTyped] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		getDemoState().then((state) => setLoaded(state.loaded)).catch(() => setLoaded(false));
+	}, [message]);
+	function run() {
+		if (typed !== "WISSEN" || !confirm) return;
+		const action = confirm;
+		setBusy(action);
+		setError(null);
+		(action === "load" ? loadDemoSchool() : wipeDemoSchool()).then((result) => {
+			if (action === "load" && "students" in result) setMessage(`${result.students} leerlingen in ${result.classes} klassen, ${result.teachers} leerkrachten, ${result.slots} roosteruren en vijf toetsen per klas staan klaar.`);
+			else if ("removed" in result) setMessage(result.removed > 0 ? "De voorbeeldschool is gewist. Echte klassen blijven staan." : "Er stond geen voorbeelddata.");
+			setConfirm(null);
+			setTyped("");
+			onChanged();
+		}).catch((caught) => setError(caught instanceof Error ? caught.message : "Dat lukte niet.")).finally(() => setBusy(null));
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-dashed border-ihh-blue/40 bg-ihh-blue-soft/40 p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap items-start justify-between gap-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+					className: "font-semibold",
+					children: "Voorbeeldschool"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "mt-1 max-w-xl text-sm text-muted",
+					children: "Tien klassen van het eerste tot het zesde jaar, vijftig leerlingen, twintig leerkrachten, een volledig weekrooster en vijf toetsen per klas. Alles draagt het kenmerk voorbeeld. Echte klassen blijven staan."
+				})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "outline",
+						disabled: confirm !== null,
+						onClick: () => {
+							setConfirm("load");
+							setTyped("");
+							setError(null);
+						},
+						children: loaded ? "Voorbeeld opnieuw zetten" : "Voorbeeld zetten"
+					}), loaded ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "outline",
+						disabled: confirm !== null,
+						onClick: () => {
+							setConfirm("wipe");
+							setTyped("");
+							setError(null);
+						},
+						children: "Voorbeeld wissen"
+					}) : null]
+				})]
+			}),
+			confirm ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "mt-3 flex flex-col gap-3 rounded-xl border border-ihh-orange/40 bg-surface p-3",
+				onSubmit: (event) => {
+					event.preventDefault();
+					run();
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "text-sm",
+						children: [
+							confirm === "wipe" ? "Alleen de voorbeeldschool verdwijnt. Klassen die je zelf maakte blijven staan." : "De voorbeeldschool wordt gezet of vervangen. Klassen die je zelf maakte blijven staan.",
+							" ",
+							"Typ WISSEN om te bevestigen."
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Bevestiging",
+						value: typed,
+						onChange: (event) => setTyped(event.target.value),
+						autoComplete: "off",
+						placeholder: "WISSEN"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "submit",
+							loading: busy !== null,
+							disabled: typed !== "WISSEN",
+							children: "Bevestigen"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "button",
+							variant: "outline",
+							onClick: () => {
+								setConfirm(null);
+								setTyped("");
+							},
+							children: "Annuleren"
+						})]
+					})
+				]
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-3 flex flex-wrap gap-2",
+				children: files.map((file) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+					href: file.href,
+					download: true,
+					className: "inline-flex flex-col rounded-xl border border-line bg-surface px-3 py-2 text-sm",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "font-medium text-ihh-blue",
+						children: file.label
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-xs text-muted",
+						children: file.note
+					})]
+				}) }, file.href))
+			}),
+			message ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-ok",
+				children: message
+			}) : null,
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-danger",
+				children: error
+			}) : null
+		]
+	});
+}
+function errorText$6(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function RapportAdmin() {
+	const [home, setHome] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [note, setNote] = (0, import_react.useState)(null);
+	function load() {
+		getReportHome().then(setHome).catch((caught) => setError(errorText$6(caught)));
+	}
+	(0, import_react.useEffect)(() => {
+		load();
+	}, []);
+	if (!home) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-40 animate-pulse rounded-2xl bg-chip" });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex flex-col gap-4",
+		children: [
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-danger",
+				children: error
+			}) : null,
+			note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-ok",
+				children: note
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LayoutForm, {
+				layout: home.layout,
+				onSaved: () => {
+					setNote("De lay-out is bewaard.");
+					load();
+				},
+				onError: setError
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClassPicker, {
+				home,
+				onDone: (message) => {
+					setNote(message);
+					load();
+				},
+				onError: setError
+			})
+		]
+	});
+}
+function TitularissenAdmin() {
+	const [home, setHome] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		getReportHome().then(setHome).catch((caught) => setError(errorText$6(caught)));
+	}, []);
+	if (!home) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-40 animate-pulse rounded-2xl bg-chip" });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Titularissen"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Elke klas heeft één of twee titularissen. Zij schrijven het klassenraadcommentaar. De graad gebruik je om in één keer een groep klassen aan te maken."
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-danger",
+				children: error
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-3 flex flex-col gap-2",
+				children: home.classes.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TutorRow, {
+					item,
+					teachers: home.teachers,
+					onError: setError
+				}, item.id))
+			})
+		]
+	});
+}
+function TutorRow({ item, teachers, onError }) {
+	const [grade, setGrade] = (0, import_react.useState)(item.grade);
+	const [tutorA, setTutorA] = (0, import_react.useState)(item.tutorIds[0]);
+	const [tutorB, setTutorB] = (0, import_react.useState)(item.tutorIds[1]);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "grid items-end gap-2 rounded-xl bg-page p-3 sm:grid-cols-[8rem_6rem_1fr_1fr_auto]",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "pb-2 text-sm font-semibold",
+				children: item.name
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+				label: "Graad",
+				value: grade,
+				onChange: (event) => setGrade(event.target.value)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeacherSelect, {
+				label: "Titularis 1",
+				value: tutorA,
+				teachers,
+				onChange: setTutorA
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeacherSelect, {
+				label: "Titularis 2",
+				value: tutorB,
+				teachers,
+				onChange: setTutorB
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				type: "button",
+				loading: busy,
+				onClick: () => {
+					setBusy(true);
+					saveClassDesk({ data: {
+						classId: item.id,
+						grade,
+						tutorA,
+						tutorB
+					} }).catch((caught) => onError(errorText$6(caught))).finally(() => setBusy(false));
+				},
+				children: "Bewaren"
+			})
+		]
+	});
+}
+function TeacherSelect({ label, value, teachers, onChange }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "flex flex-col gap-1.5 text-sm font-medium",
+		children: [label, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			value,
+			onChange: (event) => onChange(event.target.value),
+			className: "h-11 rounded-xl border border-line bg-surface px-2 font-normal",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: "",
+				children: "Geen"
+			}), teachers.map((teacher) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: teacher.id,
+				children: teacher.name
+			}, teacher.id))]
+		})]
+	});
+}
+function readLogo(file) {
+	if (file.size > 2e6) return Promise.reject(/* @__PURE__ */ new Error("Het logo is te groot."));
+	if (file.type === "image/svg+xml") return file.text().then((text) => {
+		if (text.length > 8e4) throw new Error("Het logo is te groot.");
+		return `data:image/svg+xml,${encodeURIComponent(text)}`;
+	});
+	return new Promise((resolve, reject) => {
+		const image = new Image();
+		const url = URL.createObjectURL(file);
+		image.onload = () => {
+			const scale = Math.min(1, 240 / Math.max(image.width, image.height));
+			const canvas = document.createElement("canvas");
+			canvas.width = Math.max(1, Math.round(image.width * scale));
+			canvas.height = Math.max(1, Math.round(image.height * scale));
+			const ctx = canvas.getContext("2d");
+			if (!ctx) {
+				URL.revokeObjectURL(url);
+				reject(/* @__PURE__ */ new Error("Het logo laden lukt niet."));
+				return;
+			}
+			ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+			URL.revokeObjectURL(url);
+			const png = canvas.toDataURL("image/png");
+			resolve(png.length > 4e5 ? canvas.toDataURL("image/jpeg", .85) : png);
+		};
+		image.onerror = () => {
+			URL.revokeObjectURL(url);
+			reject(/* @__PURE__ */ new Error("Dit bestand is geen afbeelding."));
+		};
+		image.src = url;
+	});
+}
+function LayoutForm({ layout, onSaved, onError }) {
+	const [form, setForm] = (0, import_react.useState)(layout);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	function set(key, value) {
+		setForm((current) => ({
+			...current,
+			[key]: value
+		}));
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+		className: "rounded-2xl border border-line bg-surface p-4",
+		onSubmit: (event) => {
+			event.preventDefault();
+			setBusy(true);
+			saveReportLayout({ data: form }).then(onSaved).catch((caught) => onError(errorText$6(caught))).finally(() => setBusy(false));
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Lay-out van het rapport"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Dit staat op elk rapport: schooljaar, titel, voettekst en vanaf welke score een vak grijs wordt."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-3 grid gap-3 sm:grid-cols-2",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Schooljaar",
+						value: form.schoolYear,
+						onChange: (event) => set("schoolYear", event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Titel",
+						value: form.title,
+						onChange: (event) => set("title", event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-1.5 text-sm font-medium sm:col-span-2",
+						children: [
+							"Logo op het rapport",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "flex flex-wrap items-center gap-3 font-normal",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+										src: form.logo || "/logo-ihh.png",
+										alt: "",
+										className: "h-14 w-auto rounded-xl border border-line bg-white object-contain p-1"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "file",
+										accept: "image/png,image/jpeg,image/webp,image/svg+xml",
+										className: "text-sm",
+										onChange: (event) => {
+											const file = event.target.files?.[0];
+											event.target.value = "";
+											if (!file) return;
+											readLogo(file).then((logo) => set("logo", logo)).catch((caught) => onError(errorText$6(caught)));
+										}
+									}),
+									form.logo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "text-sm font-semibold text-ihh-blue",
+										onClick: () => set("logo", ""),
+										children: "Logo weghalen"
+									}) : null
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-xs font-normal text-muted",
+								children: "Kies een afbeelding. Die verschijnt links bovenaan elk rapport. Bewaar daarna de lay-out."
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Voettekst links",
+						value: form.footerLeft,
+						onChange: (event) => set("footerLeft", event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Voettekst rechts",
+						value: form.footerRight,
+						onChange: (event) => set("footerRight", event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Grijs onder dit percentage",
+						type: "number",
+						value: String(form.failBelow),
+						onChange: (event) => set("failBelow", Number(event.target.value))
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-1.5 text-sm font-medium",
+						children: ["Punten", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: form.asPercent ? "percent" : "twenty",
+							onChange: (event) => set("asPercent", event.target.value === "percent"),
+							className: "h-11 rounded-xl border border-line bg-surface px-2 font-normal",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "percent",
+								children: "Percentage, zoals 70"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "twenty",
+								children: "Op 20"
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Tekst klassenraad",
+						value: form.councilLabel,
+						onChange: (event) => set("councilLabel", event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Handtekening titularis",
+						value: form.tutorLabel,
+						onChange: (event) => set("tutorLabel", event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Handtekening ouders",
+						value: form.parentLabel,
+						onChange: (event) => set("parentLabel", event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex items-center gap-2 text-sm",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: form.showHours,
+							onChange: (event) => set("showHours", event.target.checked)
+						}), " Aantal uren naast het vak"]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-1.5 text-sm font-medium",
+						children: ["Vorm", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: form.preset,
+							onChange: (event) => set("preset", event.target.value === "compact" ? "compact" : "classic"),
+							className: "h-11 rounded-xl border border-line bg-surface px-2 font-normal",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "classic",
+								children: "Klassiek, klassenraad op een tweede blad"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "compact",
+								children: "Compact, alles op één blad"
+							})]
+						})]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockOrder, {
+				blocks: form.blocks,
+				onChange: (blocks) => set("blocks", blocks)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Couplings, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mt-4 overflow-hidden rounded-2xl border border-line",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReportSheet, {
+					layout: form,
+					student: sampleStudent,
+					subjects: sampleSubjects,
+					tutors: "Peeters A. / Janssens L."
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				className: "mt-3",
+				type: "submit",
+				loading: busy,
+				children: "Lay-out bewaren"
+			})
+		]
+	});
+}
+var blockLabels = {
+	header: "Hoofding",
+	vakken: "Punten en vakcommentaar",
+	totaal: "Totaal",
+	noot: "Verwijzing naar Punten",
+	klassenraad: "Klassenraad",
+	handtekeningen: "Handtekeningen",
+	voet: "Voettekst"
+};
+var sampleSubjects = [{
+	id: "wis",
+	name: "Wiskunde",
+	hours: 6,
+	canEdit: false
+}, {
+	id: "fys",
+	name: "Fysica",
+	hours: 2,
+	canEdit: false
+}];
+var sampleStudent = {
+	id: "voorbeeld",
+	name: "Voorbeeld Leerling",
+	classId: "",
+	className: "4NW",
+	council: "Rustig en mee. Blijf oefenen op de vakken die grijs staan.",
+	scores: [{
+		subjectId: "wis",
+		value: 70,
+		comment: "Een degelijk resultaat."
+	}, {
+		subjectId: "fys",
+		value: 48,
+		comment: "Je zet stappen. Blijf oefenen."
+	}]
+};
+function BlockOrder({ blocks, onChange }) {
+	const list = blocks.split(",").filter(Boolean);
+	function move(index, direction) {
+		const next = [...list];
+		const target = index + direction;
+		if (target < 0 || target >= next.length) return;
+		const [item] = next.splice(index, 1);
+		next.splice(target, 0, item);
+		onChange(next.join(","));
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mt-3",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm font-medium",
+				children: "Volgorde van de blokken"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-xs text-muted",
+				children: "Punten en totaal blijven altijd gekoppeld. Je verplaatst alleen waar ze staan."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-2 flex flex-col gap-1",
+				children: list.map((id, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "flex items-center justify-between rounded-xl bg-page px-3 py-1.5 text-sm",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: blockLabels[id] ?? id }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "flex gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "text-ihh-blue",
+							onClick: () => move(index, -1),
+							children: "Omhoog"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "text-ihh-blue",
+							onClick: () => move(index, 1),
+							children: "Omlaag"
+						})]
+					})]
+				}, id))
+			})
+		]
+	});
+}
+function Couplings() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mt-3 rounded-xl bg-ihh-blue-soft px-3 py-2 text-sm",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "font-semibold",
+			children: "Waar de cijfers vandaan komen"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+			className: "mt-1 text-muted",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Behaald: het gewogen gemiddelde uit Punten, voor die periode." }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Uren: het aantal lesuren van dat vak op het rooster." }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Vakcommentaar: de leerkracht van dat vak." }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Klassenraad: de titularis. De naam onder de handtekening ook." })
+			]
+		})]
+	});
+}
+function ClassPicker({ home, onDone, onError }) {
+	const [picked, setPicked] = (0, import_react.useState)([]);
+	const [grade, setGrade] = (0, import_react.useState)("");
+	const [periodId, setPeriodId] = (0, import_react.useState)(home.periodId);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	function toggle(id) {
+		setPicked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Rapporten aanmaken"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Vink de klassen aan. Aanmaken zet voor elke leerling een rapport en een leeg vakcommentaar klaar. Afdrukken opent die rapporten, klaar om op te slaan als PDF."
+			}),
+			home.periods.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-3 text-sm text-ihh-orange",
+				children: "Maak eerst een evaluatieperiode bij Punten."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "mt-3 flex max-w-xs flex-col gap-1.5 text-sm font-medium",
+				children: ["Periode", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+					value: periodId,
+					onChange: (event) => setPeriodId(event.target.value),
+					className: "h-11 rounded-xl border border-line bg-surface px-2 font-normal",
+					children: home.periods.map((period) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: period.id,
+						children: period.name
+					}, period.id))
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-3 flex flex-wrap items-end gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+					label: "Graad",
+					value: grade,
+					onChange: (event) => setGrade(event.target.value),
+					placeholder: "4"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					type: "button",
+					variant: "outline",
+					onClick: () => setPicked(home.classes.filter((item) => item.grade && item.grade === grade.trim()).map((item) => item.id)),
+					children: "Vink deze graad aan"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-3 grid gap-2 sm:grid-cols-2",
+				children: home.classes.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "flex items-center gap-2 rounded-xl bg-page px-3 py-2 text-sm",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: picked.includes(item.id),
+							onChange: () => toggle(item.id)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "font-medium",
+							children: item.name
+						}),
+						item.grade ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "text-muted",
+							children: ["graad ", item.grade]
+						}) : null,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "text-muted",
+							children: item.tutorNames
+						})
+					]
+				}) }, item.id))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-3 flex flex-wrap gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					type: "button",
+					loading: busy,
+					onClick: () => {
+						setBusy(true);
+						prepareReports({ data: {
+							periodId,
+							classIds: picked
+						} }).then((result) => onDone(`${result.students} rapporten klaargezet, ${result.comments} vakcommentaren.`)).catch((caught) => onError(errorText$6(caught))).finally(() => setBusy(false));
+					},
+					children: "Maak de rapporten aan"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+					to: "/rapporten",
+					search: {
+						period: periodId,
+						classes: picked.join(","),
+						afdruk: "1"
+					},
+					className: "inline-flex h-11 items-center rounded-xl bg-ihh-orange px-4 text-sm font-semibold text-white hover:bg-ihh-orange-hover",
+					children: "Download of druk af"
+				})]
+			})
+		]
+	});
+}
+var getAuditLog = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(createSsrRpc("367bf5b23d053bfc2326b6481f2ad72fb5b5f53729926e7fb11a80a4dc583607"));
+function plain(value, max) {
+	if (typeof value !== "string") return "";
+	return value.replace(/[<>]/g, "").trim().slice(0, max);
+}
+function hostOf(value) {
+	const host = plain(value, 160).replace(/\/+$/, "");
+	if (!host) return "";
+	if (!/^https:\/\/[a-z0-9.-]+$/i.test(host)) throw new Error("Gebruik het https-adres van jullie Toolbox, zonder pad.");
+	return host;
+}
+function everyOf(value) {
+	if (value === "daily" || value === "off") return value;
+	return "weekly";
+}
+var getToolbox = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(createSsrRpc("efaf7cdd51ccda130f4476169eb57468185ddd27a2e44b5c8b69061c04c6ed43"));
+var saveToolbox = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => ({
+	host: hostOf(input.host),
+	username: plain(input.username, 80),
+	password: plain(input.password, 120),
+	every: everyOf(input.every)
+})).handler(createSsrRpc("c93bf6649818001ec793dd1156f5c2ec6b403ea874a564502f896523f41b0608"));
+var syncToolbox = createServerFn({ method: "POST" }).middleware([authMiddleware]).handler(createSsrRpc("624c7414f5b6ea69647f37f52921ea88a3f530b56252eaa7851d63da3992f2e8"));
+var syncToolboxFile = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((text) => {
+	if (typeof text !== "string" || text.length < 2 || text.length > 2e6) throw new Error("Het bestand is leeg of te groot.");
+	return text;
+}).handler(createSsrRpc("4a771238bf0e5c2ffcd6ee89021e1d90baadca8dc87760748574cd823f9b61aa"));
+var runDueToolboxSync = createServerFn({ method: "POST" }).middleware([authMiddleware]).handler(createSsrRpc("ea2ceb7c9e6440be158a0959aecd8000708a045cc093f4fb7d55a5a57dc70e0b"));
+function errorText$5(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function MicrosoftForm() {
+	const [tenant, setTenant] = (0, import_react.useState)("");
+	const [clientId, setClientId] = (0, import_react.useState)("");
+	const [secret, setSecret] = (0, import_react.useState)("");
+	const [enabled, setEnabled] = (0, import_react.useState)(false);
+	const [hasSecret, setHasSecret] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [saved, setSaved] = (0, import_react.useState)(false);
+	const redirect = typeof window === "undefined" ? "" : `${window.location.origin}/api/microsoft/callback`;
+	(0, import_react.useEffect)(() => {
+		getMicrosoftSettings().then((next) => {
+			setTenant(next.tenant);
+			setClientId(next.clientId);
+			setEnabled(next.enabled);
+			setHasSecret(next.hasSecret);
+		}).catch((caught) => setError(errorText$5(caught)));
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+		className: "mt-4 border-t border-line pt-4",
+		onSubmit: (event) => {
+			event.preventDefault();
+			setBusy(true);
+			setSaved(false);
+			setError(null);
+			saveMicrosoftSettings({ data: {
+				tenant,
+				clientId,
+				secret,
+				enabled
+			} }).then(() => getMicrosoftSettings()).then((next) => {
+				setHasSecret(next.hasSecret);
+				setSecret("");
+				setSaved(true);
+			}).catch((caught) => setError(errorText$5(caught))).finally(() => setBusy(false));
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "text-sm font-semibold",
+				children: "Microsoft 365"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Leerkrachten en leerlingen melden aan met hun schoolaccount. Het wachtwoord van Klopt blijft werken, ook voor de beheerder. Wie via Microsoft binnenkomt, slaat de mailcode en de extra authenticator over. Microsoft zelf kan die extra controle al vragen."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ol", {
+				className: "mt-2 list-decimal pl-5 text-sm text-muted",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Maak in Entra ID een app-registratie voor Klopt." }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: ["Zet deze omleidings-URL erbij: ", redirect || "/api/microsoft/callback"] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Vul hier de directory-id, de application-id en het clientgeheim in. Zet daarna de knop aan." })
+				]
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-danger",
+				children: error
+			}) : null,
+			saved ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-ok",
+				children: "Bewaard. De knop Aanmelden met Microsoft 365 staat op het aanmeldscherm als dit aan staat."
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-3 grid gap-3 sm:grid-cols-2",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Directory-id (tenant)",
+						value: tenant,
+						onChange: (event) => setTenant(event.target.value),
+						placeholder: "organizations of een id"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Application-id",
+						value: clientId,
+						onChange: (event) => setClientId(event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: hasSecret ? "Nieuw geheim (leeg laat het oude staan)" : "Clientgeheim",
+						type: "password",
+						value: secret,
+						onChange: (event) => setSecret(event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex items-center gap-2 self-end text-sm font-medium",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: enabled,
+							onChange: (event) => setEnabled(event.target.checked)
+						}), "Aanmelden met Microsoft 365"]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				type: "submit",
+				className: "mt-3",
+				loading: busy,
+				children: "Microsoft bewaren"
+			})
+		]
+	});
+}
+function errorText$4(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function ToolboxPanel() {
+	const [link, setLink] = (0, import_react.useState)(null);
+	const [host, setHost] = (0, import_react.useState)("");
+	const [username, setUsername] = (0, import_react.useState)("");
+	const [password, setPassword] = (0, import_react.useState)("");
+	const [every, setEvery] = (0, import_react.useState)("weekly");
+	const [report, setReport] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		getToolbox().then((next) => {
+			setLink(next);
+			setHost(next.host);
+			setUsername(next.username);
+			setEvery(next.every);
+			setReport(next.lastReport);
+		}).catch((caught) => setError(errorText$4(caught)));
+		runDueToolboxSync().then((text) => {
+			if (text) setReport(text);
+		}).catch(() => void 0);
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Toolbox"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(HelpNote, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Toolbox leest Informat of Wisa en is de bron voor klassen en leerlingen. Klopt haalt die lijst op via de leerlingenkaarten-API. Punten, foto's en commentaar blijven van deze site." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ol", {
+				className: "mt-2 list-decimal pl-5",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Vraag bij de Toolbox-helpdesk een API-gebruiker voor leerlingenkaarten." }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Zet hier het https-adres van jullie Toolbox, die gebruiker en het wachtwoord." }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Kies dagelijks of wekelijks. Bij het openen van dit scherm loopt een sync als de termijn voorbij is. Je kunt ook meteen synchroniseren." })
+				]
+			})] }),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-danger",
+				children: error
+			}) : null,
+			report ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-ok",
+				children: report
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "grid gap-3 sm:grid-cols-2",
+				onSubmit: (event) => {
+					event.preventDefault();
+					setBusy(true);
+					saveToolbox({ data: {
+						host,
+						username,
+						password,
+						every
+					} }).then(() => getToolbox()).then((next) => {
+						setLink(next);
+						setPassword("");
+					}).catch((caught) => setError(errorText$4(caught))).finally(() => setBusy(false));
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Adres",
+						value: host,
+						onChange: (event) => setHost(event.target.value),
+						placeholder: "https://school.tbvs.be"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "API-gebruiker",
+						value: username,
+						onChange: (event) => setUsername(event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: link?.hasPassword ? "Nieuw wachtwoord (leeg laat het oude staan)" : "Wachtwoord",
+						type: "password",
+						value: password,
+						onChange: (event) => setPassword(event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-1.5 text-sm font-medium",
+						children: ["Herhaling", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: every,
+							onChange: (event) => setEvery(event.target.value),
+							className: "h-11 rounded-xl border border-line bg-surface px-2 font-normal",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "daily",
+									children: "Elke dag"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "weekly",
+									children: "Elke week"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "off",
+									children: "Enkel als ik op de knop duw"
+								})
+							]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap gap-2 sm:col-span-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "submit",
+							loading: busy,
+							children: "Koppeling bewaren"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "button",
+							variant: "secondary",
+							onClick: () => {
+								setBusy(true);
+								syncToolbox().then(setReport).catch((caught) => setError(errorText$4(caught))).finally(() => setBusy(false));
+							},
+							children: "Nu synchroniseren"
+						})]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "text-sm font-medium",
+				children: ["Of een bestand uit Toolbox (JSON of CSV)", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "file",
+					accept: ".json,.csv,text/csv,application/json",
+					className: "mt-1 block text-sm font-normal",
+					onChange: (event) => {
+						const file = event.target.files?.[0];
+						if (!file) return;
+						file.text().then((text) => syncToolboxFile({ data: text })).then(setReport).catch((caught) => setError(errorText$4(caught)));
+					}
+				})]
+			}),
+			link?.lastSyncAt ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "text-xs text-muted",
+				children: ["Laatste sync: ", new Date(link.lastSyncAt).toLocaleString("nl-BE")]
+			}) : null
+		]
+	});
+}
+function SecurityPanel() {
+	const [mode, setMode] = (0, import_react.useState)("pilot");
+	const [staff, setStaff] = (0, import_react.useState)([]);
+	const [lines, setLines] = (0, import_react.useState)([]);
+	const [error, setError] = (0, import_react.useState)(null);
+	function reload() {
+		return Promise.all([
+			getMfaStatus(),
+			listMfaStaff(),
+			getAuditLog()
+		]).then(([state, people, audit]) => {
+			setMode(state.mode);
+			setStaff(people);
+			setLines(audit);
+		});
+	}
+	(0, import_react.useEffect)(() => {
+		reload().catch((caught) => setError(errorText$4(caught)));
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "font-semibold",
+				children: "Beveiliging"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(HelpNote, {
+				label: "Uitleg over accounts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Zorgdossiers van minderjarigen horen op een server die de directie of de DPO goedkeurt. Zet dat vast vóór er echte dossiers in staan." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+					className: "mt-2 flex flex-col gap-1",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Een nieuw account kiest zelf een wachtwoord en bevestigt daarna de code uit de schoolmail. Zonder die code komt niemand binnen, ook niet als iemand het adres raadt. Vertrok de mail niet, dan staat de code bij Wachtwoorden." }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Elke pagina vraagt een aangemeld account. Beheeracties kijken nog eens na of je beheerder bent." }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Een notitie of afspraak in het leerlingvolgsysteem ziet de leerling, tenzij je Intern houden aanvinkt. Dan zien enkel de auteur, het zorgteam en de directie die." }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Rapporten voor leerlingen en ouders verschijnen pas als de periode gepubliceerd is." }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Wachtwoorden van accounts, de mailserver en Toolbox worden versleuteld bewaard. Een wijziging meldt andere sessies af. Wissen van iemand anders stuurt een mail met een code; jij ziet het nieuwe wachtwoord niet." }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Beheerders en leerkrachten vullen een code in. Die blijft 4 uur geldig op dit toestel. Daarna, of op een ander toestel, volgt de code opnieuw. Leerlingen en ouders slaan die stap over." }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: "Bij het aanzetten krijg je 8 herstelcodes. Schrijf ze op papier. Elk werkt één keer als de telefoon weg is." })
+					]
+				})]
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-danger",
+				children: error
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "mt-3 flex max-w-md flex-col gap-1.5 text-sm font-medium",
+				children: ["Zelf uitzetten", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					value: mode,
+					onChange: (event) => {
+						const next = event.target.value === "required" ? "required" : "pilot";
+						setMfaMode({ data: next }).then(() => setMode(next)).catch((caught) => setError(errorText$4(caught)));
+					},
+					className: "h-11 rounded-xl border border-line bg-surface px-2 font-normal",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: "pilot",
+						children: "Iemand mag de code zelf uitzetten"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: "required",
+						children: "Niemand mag de code zelf uitzetten"
+					})]
+				})]
+			}),
+			staff.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+						className: "text-sm font-semibold",
+						children: "Authenticator uitzetten"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-sm text-muted",
+						children: "Voor iemand die telefoon en herstelcodes kwijt is. Jij zet je eigen code niet hier uit."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "mt-2 flex flex-col gap-2",
+						children: staff.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "flex flex-wrap items-center justify-between gap-2 text-sm",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [person.name, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "text-muted",
+								children: [" · ", person.email]
+							})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "outline",
+								onClick: () => {
+									clearStaffMfa({ data: person.userId }).then(reload).catch((caught) => setError(errorText$4(caught)));
+								},
+								children: "Uitzetten"
+							})]
+						}, person.userId))
+					})
+				]
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PasswordDesk, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MicrosoftForm, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-4 border-t border-line pt-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+						className: "text-sm font-semibold",
+						children: "Logboek"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-sm text-muted",
+						children: "Wie een punt, een afwezigheid, een zorgfiche of een wachtwoord wijzigde."
+					}),
+					lines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-2 text-sm text-muted",
+						children: "Nog niets genoteerd."
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "mt-2 flex flex-col gap-2",
+						children: lines.map((line) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "text-sm",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "font-medium",
+									children: line.actor
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-muted",
+									children: [
+										" · ",
+										line.area,
+										" · ",
+										new Date(line.at).toLocaleString("nl-BE")
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "block text-muted",
+									children: [
+										line.action,
+										line.target ? ` · ${line.target}` : "",
+										line.detail ? ` · ${line.detail}` : ""
+									]
+								})
+							]
+						}, line.id))
+					})
+				]
+			})
+		]
+	});
+}
+var duties = /* @__PURE__ */ new Set([
+	"beheerder",
+	"secretariaat",
+	"directie"
+]);
+function cleanEmail(value) {
+	if (typeof value !== "string") throw new Error("Geef een e-mailadres.");
+	const email = value.trim().toLowerCase();
+	if (!email.includes("@") || email.length > 120) throw new Error("Dat e-mailadres klopt niet.");
+	return email;
+}
+var listStaffAccess = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(createSsrRpc("a310647d3aa1e8ffe763176b0b1d380a60c69786d7db3eade1a44c84a4a2e81a"));
+var saveStaffAccess = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const duty = duties.has(input.duty) ? input.duty : null;
+	if (!duty) throw new Error("Kies beheerder, secretariaat of directie.");
+	return {
+		email: cleanEmail(input.email),
+		duty
+	};
+}).handler(createSsrRpc("c12afdb88846fc540e509c0592aae48a95b8c155549fa8652bf99df91f19bfb1"));
+var removeStaffAccess = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((userId) => {
+	if (typeof userId !== "string" || userId.length < 8) throw new Error("Persoon ontbreekt.");
+	return userId;
+}).handler(createSsrRpc("b69e80e44665407c66fb9a19993d5e196445172471c8589a36466ebf327f6b38"));
+var dutyLabel = {
+	beheerder: "Beheerder",
+	secretariaat: "Secretariaat",
+	directie: "Directie"
+};
+function errorText$3(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function StaffAccessPanel() {
+	const [people, setPeople] = (0, import_react.useState)([]);
+	const [email, setEmail] = (0, import_react.useState)("");
+	const [duty, setDuty] = (0, import_react.useState)("secretariaat");
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	function load() {
+		listStaffAccess().then(setPeople).catch((caught) => setError(errorText$3(caught)));
+	}
+	(0, import_react.useEffect)(() => {
+		load();
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "text-lg font-semibold",
+				children: "Rechten"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 max-w-2xl text-sm text-muted",
+				children: "Beheerder, secretariaat en directie hebben dezelfde rechten op de hele site. De persoon moet eerst één keer aangemeld zijn."
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-3 text-sm text-danger",
+				role: "alert",
+				children: error
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-4 flex flex-col gap-2",
+				children: people.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "font-medium",
+						children: person.name || person.email
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "text-xs text-muted",
+						children: [
+							person.email,
+							" · ",
+							dutyLabel[person.duty]
+						]
+					})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "outline",
+						onClick: () => {
+							setBusy(true);
+							removeStaffAccess({ data: person.userId }).then(load).catch((caught) => setError(errorText$3(caught))).finally(() => setBusy(false));
+						},
+						children: "Toegang wegnemen"
+					})]
+				}, person.userId))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "mt-4 grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end",
+				onSubmit: (event) => {
+					event.preventDefault();
+					setBusy(true);
+					setError(null);
+					saveStaffAccess({ data: {
+						email,
+						duty
+					} }).then(() => {
+						setEmail("");
+						load();
+					}).catch((caught) => setError(errorText$3(caught))).finally(() => setBusy(false));
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "E-mailadres",
+						type: "email",
+						value: email,
+						onChange: (event) => setEmail(event.target.value),
+						required: true
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-1.5 text-sm font-medium",
+						children: ["Functie", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: duty,
+							onChange: (event) => setDuty(event.target.value),
+							className: "h-11 rounded-xl border border-line bg-surface px-3 font-normal",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "beheerder",
+									children: "Beheerder"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "secretariaat",
+									children: "Secretariaat"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "directie",
+									children: "Directie"
+								})
+							]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "submit",
+						loading: busy,
+						children: "Toegang geven"
+					})
+				]
+			})
+		]
+	});
+}
+function errorText$2(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function MailGroupsAdmin() {
+	const [groups, setGroups] = (0, import_react.useState)([]);
+	const [subjects, setSubjects] = (0, import_react.useState)([]);
+	const [classes, setClasses] = (0, import_react.useState)([]);
+	const [classId, setClassId] = (0, import_react.useState)("");
+	const [directory, setDirectory] = (0, import_react.useState)([]);
+	const [editing, setEditing] = (0, import_react.useState)(null);
+	const [name, setName] = (0, import_react.useState)("");
+	const [members, setMembers] = (0, import_react.useState)([]);
+	const [query, setQuery] = (0, import_react.useState)("");
+	const [subject, setSubject] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	function load() {
+		Promise.all([getMailGroupDesk(), getDirectory()]).then(([desk, people]) => {
+			setGroups(desk.groups);
+			setSubjects(desk.subjects);
+			setClasses(desk.classes);
+			setDirectory(people);
+		}).catch((caught) => setError(errorText$2(caught)));
+	}
+	(0, import_react.useEffect)(() => {
+		load();
+	}, []);
+	const matches = (0, import_react.useMemo)(() => {
+		const needle = query.trim().toLowerCase();
+		if (needle.length < 2) return [];
+		const chosen = new Set(members.map((member) => `${member.kind}:${member.personId}`));
+		return directory.filter((person) => !chosen.has(`${person.kind}:${person.id}`)).filter((person) => `${person.name} ${person.detail}`.toLowerCase().includes(needle)).slice(0, 8);
+	}, [
+		directory,
+		members,
+		query
+	]);
+	function openGroup(group) {
+		setEditing(group?.id ?? "");
+		setName(group?.name ?? "");
+		setMembers(group?.members ?? []);
+		setQuery("");
+		setSubject("");
+		setError(null);
+	}
+	function addMember(kind, personId, memberName) {
+		setMembers((current) => current.some((member) => member.kind === kind && member.personId === personId) ? current : [...current, {
+			kind,
+			personId,
+			name: memberName
+		}]);
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap items-start justify-between gap-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+					className: "text-lg font-semibold",
+					children: "Mailgroepen"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "mt-1 max-w-2xl text-sm text-muted",
+					children: "Groepen voor een klas, een vak, een jaar en een graad ontstaan vanzelf. Hieronder kun je ze bekijken of zelf een extra groep maken."
+				})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					type: "button",
+					onClick: () => openGroup(null),
+					children: "Nieuwe groep"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SchoolFiles, { onDone: load }),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-3 text-sm text-danger",
+				role: "alert",
+				children: error
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClassLists, {
+				classes,
+				classId,
+				onClass: setClassId,
+				onRefresh: (id) => {
+					setBusy(true);
+					refreshClassGroups({ data: id }).then(() => load()).catch((caught) => setError(errorText$2(caught))).finally(() => setBusy(false));
+				}
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+				className: "mt-4 flex flex-col gap-2",
+				children: [groups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					className: "text-sm text-muted",
+					children: "Nog geen groepen."
+				}) : null, groups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "font-medium",
+						children: group.name
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "text-xs text-muted",
+						children: [
+							group.members.length,
+							" ",
+							group.members.length === 1 ? "persoon" : "personen"
+						]
+					})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "outline",
+						onClick: () => openGroup(group),
+						children: "Aanpassen"
+					})]
+				}, group.id))]
+			}),
+			editing !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "mt-4 flex flex-col gap-3 rounded-2xl border border-dashed border-ihh-blue/40 p-3",
+				onSubmit: (event) => {
+					event.preventDefault();
+					setBusy(true);
+					setError(null);
+					saveMailGroup({ data: {
+						id: editing || void 0,
+						name,
+						members: members.map((member) => ({
+							kind: member.kind,
+							personId: member.personId
+						}))
+					} }).then(() => {
+						setEditing(null);
+						load();
+					}).catch((caught) => setError(errorText$2(caught))).finally(() => setBusy(false));
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Naam",
+						value: name,
+						onChange: (event) => setName(event.target.value),
+						placeholder: "Bijvoorbeeld Secretariaat of Wiskunde"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "text-sm text-muted",
+						children: ["Leerkrachten van een vak", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "mt-1 flex flex-wrap gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								className: "h-10 rounded-xl border border-line bg-surface px-2 text-sm text-ink",
+								value: subject,
+								onChange: (event) => setSubject(event.target.value),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "",
+									children: "Kies een vak"
+								}), subjects.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: item.name,
+									children: item.name
+								}, item.name))]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "button",
+								variant: "outline",
+								onClick: () => {
+									const chosen = subjects.find((item) => item.name === subject);
+									if (!chosen) return;
+									for (const teacher of chosen.teachers) addMember("teacher", teacher.id, teacher.name);
+								},
+								children: "Zet ze in de groep"
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "text-sm text-muted",
+						children: ["Iemand zoeken", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							value: query,
+							onChange: (event) => setQuery(event.target.value),
+							placeholder: "Naam",
+							className: "mt-1 h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink"
+						})]
+					}),
+					matches.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "rounded-xl border border-line",
+						children: matches.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-ihh-blue-soft",
+							onClick: () => {
+								addMember(person.kind, person.id, person.name);
+								setQuery("");
+							},
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: person.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-xs text-muted",
+								children: person.detail
+							})]
+						}) }, `${person.kind}-${person.id}`))
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "flex flex-wrap gap-2",
+						children: members.map((member) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "rounded-full bg-ihh-blue-soft px-3 py-1 text-xs font-medium text-ihh-blue",
+							onClick: () => setMembers((current) => current.filter((item) => !(item.kind === member.kind && item.personId === member.personId))),
+							children: [member.name, " ×"]
+						}) }, `${member.kind}-${member.personId}`))
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "submit",
+								loading: busy,
+								children: "Bewaren"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "button",
+								variant: "outline",
+								onClick: () => setEditing(null),
+								children: "Sluiten"
+							}),
+							editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "button",
+								variant: "outline",
+								onClick: () => {
+									setBusy(true);
+									removeMailGroup({ data: editing }).then(() => {
+										setEditing(null);
+										load();
+									}).catch((caught) => setError(errorText$2(caught))).finally(() => setBusy(false));
+								},
+								children: "Groep wissen"
+							}) : null
+						]
+					})
+				]
+			}) : null
+		]
+	});
+}
+function ClassLists({ classes, classId, onClass, onRefresh }) {
+	const chosen = classes.find((item) => item.id === classId) ?? classes[0] ?? null;
+	if (!chosen) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mt-4 rounded-2xl border border-line bg-page p-3",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap items-end justify-between gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "text-sm font-medium",
+					children: ["Klas", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+						className: "mt-1 block h-10 rounded-xl border border-line bg-surface px-2 font-normal",
+						value: chosen.id,
+						onChange: (event) => onClass(event.target.value),
+						children: classes.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: item.id,
+							children: item.name
+						}, item.id))
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "outline",
+						onClick: () => onRefresh(chosen.id),
+						children: "Mailgroepen van deze klas"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "outline",
+						onClick: () => onRefresh("all"),
+						children: "Alle klassen"
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-3 grid gap-3 sm:grid-cols-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "text-sm font-semibold",
+					children: ["Leerkrachten · ", chosen.teachers.length]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "mt-1 text-sm",
+					children: chosen.teachers.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "text-muted",
+						children: "Nog niemand gekoppeld aan deze klas."
+					}) : chosen.teachers.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: person.name }, person.id))
+				})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "text-sm font-semibold",
+					children: ["Leerlingen · ", chosen.students.length]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "mt-1 max-h-48 overflow-auto text-sm",
+					children: chosen.students.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "text-muted",
+						children: "Geen leerlingen in deze klas."
+					}) : chosen.students.map((person) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: person.name }, person.id))
+				})] })]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-xs text-muted",
+				children: "De knop ververst alle automatische groepen: klas, vak, jaar en graad. Eigen groepen blijven staan. Bestaande mails ook."
+			})
+		]
+	});
+}
+function errorText$1(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function YearPanel() {
+	const [desk, setDesk] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	const [note, setNote] = (0, import_react.useState)("");
+	const [className, setClassName] = (0, import_react.useState)("");
+	const [grade, setGrade] = (0, import_react.useState)("");
+	const [first, setFirst] = (0, import_react.useState)("");
+	const [last, setLast] = (0, import_react.useState)("");
+	const [number, setNumber] = (0, import_react.useState)("");
+	const [email, setEmail] = (0, import_react.useState)("");
+	const [classId, setClassId] = (0, import_react.useState)("");
+	const [confirm, setConfirm] = (0, import_react.useState)(false);
+	function load() {
+		getYearDesk().then(setDesk).catch((caught) => setError(errorText$1(caught)));
+	}
+	(0, import_react.useEffect)(() => {
+		load();
+	}, []);
+	if (!desk) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-40 animate-pulse rounded-2xl bg-chip" });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex flex-col gap-4",
+		children: [
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-danger",
+				children: error
+			}) : null,
+			note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-ok",
+				children: note
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-line bg-surface p-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "font-semibold",
+						children: "Twee schooljaren naast elkaar"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-sm text-muted",
+						children: "Leerlingen en ouders blijven het lopende jaar zien: punten, agenda, rapporten en afwezigheden. Hier zet je het volgende jaar klaar. Pas als je het start, schuift het oude jaar naar het archief. Het wordt niet gewist."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+						className: "mt-3 grid gap-3 sm:grid-cols-3",
+						onSubmit: (event) => {
+							event.preventDefault();
+							const form = new FormData(event.currentTarget);
+							saveYearLabels({ data: {
+								openLabel: String(form.get("openLabel") ?? ""),
+								openStart: String(form.get("openStart") ?? ""),
+								openEnd: String(form.get("openEnd") ?? ""),
+								nextLabel: String(form.get("nextLabel") ?? ""),
+								nextStart: String(form.get("nextStart") ?? ""),
+								nextEnd: String(form.get("nextEnd") ?? "")
+							} }).then(load).catch((caught) => setError(errorText$1(caught)));
+						},
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								name: "openLabel",
+								label: "Lopend jaar",
+								defaultValue: desk.open.label
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								name: "openStart",
+								label: "Begint",
+								type: "date",
+								defaultValue: desk.open.startsOn
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								name: "openEnd",
+								label: "Eindigt",
+								type: "date",
+								defaultValue: desk.open.endsOn
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								name: "nextLabel",
+								label: "Volgend jaar",
+								defaultValue: desk.next.label
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								name: "nextStart",
+								label: "Begint",
+								type: "date",
+								defaultValue: desk.next.startsOn
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								name: "nextEnd",
+								label: "Eindigt",
+								type: "date",
+								defaultValue: desk.next.endsOn
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "sm:col-span-3",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									type: "submit",
+									variant: "outline",
+									children: "Datums bewaren"
+								})
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "mt-3 text-sm text-muted",
+						children: [
+							"Nu live: ",
+							desk.open.classes,
+							" klassen, ",
+							desk.open.students,
+							" leerlingen."
+						]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-line bg-surface p-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
+						className: "font-semibold",
+						children: ["Klassen voor ", desk.next.label]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+						className: "mt-3 flex flex-wrap items-end gap-2",
+						onSubmit: (event) => {
+							event.preventDefault();
+							saveNextClass({ data: {
+								name: className,
+								grade
+							} }).then(() => {
+								setClassName("");
+								setGrade("");
+								load();
+							}).catch((caught) => setError(errorText$1(caught)));
+						},
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "Klas",
+								value: className,
+								onChange: (event) => setClassName(event.target.value)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "Graad",
+								value: grade,
+								onChange: (event) => setGrade(event.target.value)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "submit",
+								children: "Klas toevoegen"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "mt-3 flex flex-col gap-1",
+						children: desk.classes.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "flex items-center justify-between rounded-xl bg-page px-3 py-2 text-sm",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+								item.name,
+								item.grade ? ` · graad ${item.grade}` : "",
+								" · ",
+								item.count,
+								" leerlingen"
+							] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "text-ihh-orange",
+								onClick: () => deleteNextClass({ data: item.id }).then(load).catch((caught) => setError(errorText$1(caught))),
+								children: "Wis"
+							})]
+						}, item.id))
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-line bg-surface p-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
+						className: "font-semibold",
+						children: ["Leerlingen voor ", desk.next.label]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-sm text-muted",
+						children: "Een leerling die al bestaat (zelfde nummer of naam) houdt later zijn punten en dossiers. Nieuwe namen worden pas een account als het jaar start."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+						className: "mt-3 grid gap-2 sm:grid-cols-2",
+						onSubmit: (event) => {
+							event.preventDefault();
+							saveNextStudent({ data: {
+								firstName: first,
+								lastName: last,
+								number,
+								email,
+								classId
+							} }).then(() => {
+								setFirst("");
+								setLast("");
+								setNumber("");
+								setEmail("");
+								load();
+							}).catch((caught) => setError(errorText$1(caught)));
+						},
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "Voornaam",
+								value: first,
+								onChange: (event) => setFirst(event.target.value)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "Achternaam",
+								value: last,
+								onChange: (event) => setLast(event.target.value)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "Leerlingnummer",
+								value: number,
+								onChange: (event) => setNumber(event.target.value)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "E-mail",
+								value: email,
+								onChange: (event) => setEmail(event.target.value)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "flex flex-col gap-1.5 text-sm font-medium sm:col-span-2",
+								children: ["Klas", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									value: classId,
+									onChange: (event) => setClassId(event.target.value),
+									className: "h-11 rounded-xl border border-line bg-surface px-2 font-normal",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "",
+										children: "Kies een klas"
+									}), desk.classes.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: item.id,
+										children: item.name
+									}, item.id))]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "submit",
+								children: "Leerling toevoegen"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "mt-3 block text-sm font-medium",
+						children: ["CSV met voornaam, achternaam en klas", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "file",
+							accept: ".csv,text/csv",
+							className: "mt-1 block text-sm font-normal",
+							onChange: (event) => {
+								const file = event.target.files?.[0];
+								if (!file) return;
+								file.text().then((text) => importNextStudents({ data: text })).then((message) => {
+									setNote(message);
+									load();
+								}).catch((caught) => setError(errorText$1(caught)));
+							}
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "mt-3 flex max-h-64 flex-col gap-1 overflow-auto",
+						children: desk.students.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "flex items-center justify-between rounded-xl px-2 py-1 text-sm hover:bg-page",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+								item.lastName,
+								" ",
+								item.firstName,
+								" · ",
+								desk.classes.find((klas) => klas.id === item.classId)?.name ?? "zonder klas"
+							] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "text-ihh-orange",
+								onClick: () => deleteNextStudent({ data: item.id }).then(load).catch((caught) => setError(errorText$1(caught))),
+								children: "Wis"
+							})]
+						}, item.id))
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-ihh-orange/40 bg-ihh-orange-soft p-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "font-semibold",
+						children: "Schooljaar starten"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-sm",
+						children: "Het lopende jaar wordt een archief. Leerlingen en ouders openen het via Vorig schooljaar. Het rooster van het nieuwe jaar laad je daarna opnieuw via Untis. Punten van het oude jaar blijven bij de leerling."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "mt-3 flex items-center gap-2 text-sm",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: confirm,
+								onChange: (event) => setConfirm(event.target.checked)
+							}),
+							"Ik start ",
+							desk.next.label,
+							". ",
+							desk.open.label,
+							" blijft inkijkbaar."
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						className: "mt-3",
+						type: "button",
+						disabled: !confirm,
+						onClick: () => {
+							startNextYear().then((message) => {
+								setNote(message);
+								setConfirm(false);
+								load();
+							}).catch((caught) => setError(errorText$1(caught)));
+						},
+						children: ["Start ", desk.next.label]
+					})
+				]
+			})
+		]
+	});
+}
+function errorText(error) {
+	if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
+	return "Er ging iets mis. Probeer opnieuw.";
+}
+function ProfielPage() {
+	const { isPending } = useCurrentUserState();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlatformShell, { children: isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfielSkeleton, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInGate, {
+		fallback: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignedOut, {}),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MyProfile, {})
+	}) });
+}
+function SignedOut() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "mx-auto flex max-w-md flex-col gap-4 px-4 py-16",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "text-2xl font-semibold tracking-tight",
+				children: "Profiel"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-muted",
+				children: "Meld je aan. De administratie is alleen voor beheerders."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "flex flex-col gap-2",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OutlookSignIn, { callbackURL: "/profiel" })
+			})
+		]
+	});
+}
+function ProfielSkeleton() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mx-auto max-w-6xl px-4 py-6",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-8 w-48 animate-pulse rounded-xl bg-chip" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "mt-6 h-64 animate-pulse rounded-2xl bg-chip" })]
+	});
+}
+var adminTabs = [
+	{
+		id: "schooljaar",
+		label: "Schooljaar",
+		group: "School en mensen"
+	},
+	{
+		id: "titularissen",
+		label: "Klassen en titularissen",
+		group: "School en mensen"
+	},
+	{
+		id: "leerlingen",
+		label: "Leerlingen",
+		group: "School en mensen"
+	},
+	{
+		id: "leerkrachten",
+		label: "Leerkrachten",
+		group: "School en mensen"
+	},
+	{
+		id: "ouders",
+		label: "Ouders",
+		group: "School en mensen"
+	},
+	{
+		id: "start",
+		label: "Startpagina",
+		group: "Inhoud"
+	},
+	{
+		id: "links",
+		label: "Links",
+		group: "Inhoud"
+	},
+	{
+		id: "rapporten",
+		label: "Rapportopmaak",
+		group: "Inhoud"
+	},
+	{
+		id: "groepen",
+		label: "Mailgroepen",
+		group: "Inhoud"
+	},
+	{
+		id: "lokalen",
+		label: "Lokalen",
+		group: "Inhoud"
+	},
+	{
+		id: "rechten",
+		label: "Rechten",
+		group: "Techniek en veiligheid"
+	},
+	{
+		id: "beveiliging",
+		label: "Beveiliging en 2FA",
+		group: "Techniek en veiligheid"
+	},
+	{
+		id: "toolbox",
+		label: "Toolbox-koppeling",
+		group: "Techniek en veiligheid"
+	},
+	{
+		id: "audit",
+		label: "Auditlog",
+		group: "Techniek en veiligheid"
+	}
+];
+function isAdminTab(value) {
+	return adminTabs.some((item) => item.id === value);
+}
+function AdminRoutePage({ tab }) {
+	const { isPending } = useCurrentUserState();
+	const [allowed, setAllowed] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		getViewState().then((state) => setAllowed(state.admin)).catch(() => setAllowed(false));
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlatformShell, { children: isPending || allowed === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfielSkeleton, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInGate, {
+		fallback: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignedOut, {}),
+		children: allowed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdminDesk, { tab: isAdminTab(tab) ? tab : null }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "mx-auto max-w-lg px-4 py-16",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "text-2xl font-semibold tracking-tight",
+				children: "Administratie"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-muted",
+				children: "Enkel voor beheerders."
+			})]
+		})
+	}) });
+}
+function AdminDesk({ tab }) {
+	const [tick, setTick] = (0, import_react.useState)(0);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mx-auto grid w-full max-w-6xl gap-4 px-3 py-5 sm:px-4 lg:grid-cols-[16rem_minmax(0,1fr)]",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
+			className: "h-fit rounded-2xl border border-line bg-surface p-2 shadow-soft lg:sticky lg:top-20",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "px-2 pt-1 text-xs font-semibold tracking-wide text-muted uppercase",
+				children: "Administratie"
+			}), [
+				"School en mensen",
+				"Inhoud",
+				"Techniek en veiligheid"
+			].map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "px-2 py-1 text-xs font-semibold text-ihh-blue",
+					children: group
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
+					className: "flex flex-col",
+					"aria-label": group,
+					children: adminTabs.filter((item) => item.group === group).map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+						to: "/admin/$tab",
+						params: { tab: item.id },
+						"aria-current": tab === item.id ? "page" : void 0,
+						className: `rounded-xl px-2 py-2 text-sm ${tab === item.id ? "bg-ihh-blue font-semibold text-on-primary" : "hover:bg-ihh-blue-soft"}`,
+						children: item.label
+					}, item.id))
+				})]
+			}, group))]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex min-w-0 flex-col gap-4",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+					className: "text-2xl font-semibold tracking-tight",
+					children: adminTabs.find((item) => item.id === tab)?.label ?? "Administratie"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Badge, {
+					variant: "blue",
+					children: "Beheerder"
+				})] }),
+				tab === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-sm text-muted",
+					children: "Die bladzijde bestaat niet. Kies iets in het menu."
+				}) : null,
+				tab === "leerlingen" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoPanel, { onChanged: () => setTick((value) => value + 1) }) : null,
+				tab === "leerlingen" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LeerlingenAdmin, {}, tick) : null,
+				tab === "leerkrachten" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LeerkrachtenAdmin, {}, tick) : null,
+				tab === "titularissen" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TitularissenAdmin, {}, tick) : null,
+				tab === "rapporten" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RapportAdmin, {}, tick) : null,
+				tab === "schooljaar" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(YearPanel, {}) : null,
+				tab === "links" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LinksAdmin, {}, tick) : null,
+				tab === "groepen" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MailGroupsAdmin, {}, tick) : null,
+				tab === "rechten" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StaffAccessPanel, {}, tick) : null,
+				tab === "toolbox" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToolboxPanel, {}) : null,
+				tab === "beveiliging" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SecurityPanel, {}) : null,
+				tab === "ouders" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OudersAdmin, {}) : null,
+				tab === "start" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StartAdmin, {}) : null,
+				tab === "lokalen" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoomsAdmin, {}) : null,
+				tab === "audit" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AuditAdmin, {}) : null
+			]
+		})]
+	});
+}
+function StartAdmin() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "text-lg font-semibold",
+				children: "Startpagina"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 max-w-2xl text-sm text-muted",
+				children: "Mededelingen, de weekkalender en de kaarten pas je aan op de startpagina zelf, met het pennetje. Links beheer je hiernaast."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+				to: "/",
+				className: "mt-3 inline-flex h-10 items-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary",
+				children: "Naar de startpagina"
+			})
+		]
+	});
+}
+function OudersAdmin() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "text-lg font-semibold",
+				children: "Ouders"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Kies een leerling en vul de twee ouderadressen in. Die adressen gebruiken berichten en oudercontact."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuardianPicker, {})
+		]
+	});
+}
+function AuditAdmin() {
+	const [lines, setLines] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		getAuditLog().then(setLines).catch((caught) => setError(errorText(caught)));
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "text-lg font-semibold",
+				children: "Auditlog"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 text-sm text-muted",
+				children: "Wie een punt, een afwezigheid, een zorgfiche, een wachtwoord of een meekijk-sessie wijzigde."
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-danger",
+				children: error
+			}) : null,
+			!lines ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "mt-3 h-24 animate-pulse rounded-xl bg-chip" }) : lines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-2 text-sm text-muted",
+				children: "Nog niets genoteerd."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "mt-3 flex flex-col gap-2",
+				children: lines.map((line) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "text-sm",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "font-medium",
+							children: line.actor
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "text-muted",
+							children: [
+								" · ",
+								line.area,
+								" · ",
+								new Date(line.at).toLocaleString("nl-BE")
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "block text-muted",
+							children: [
+								line.action,
+								line.target ? ` · ${line.target}` : "",
+								line.detail ? ` · ${line.detail}` : ""
+							]
+						})
+					]
+				}, line.id))
+			})
+		]
+	});
+}
+function LinksAdmin() {
+	const [links, setLinks] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	function load() {
+		getStartDashboard().then((data) => setLinks(data.links)).catch((caught) => setError(errorText(caught)));
+	}
+	(0, import_react.useEffect)(() => {
+		load();
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-line bg-surface p-4 shadow-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "text-lg font-semibold",
+				children: "Links"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mt-1 mb-4 max-w-2xl text-sm text-muted",
+				children: "Voeg een naam en een adres toe, of schrap een link. Aangevinkt staat die in het menu en op de startpagina. Een link die bij een kader hoort, schrap je niet hier: maak het adres leeg via het pennetje van dat kader."
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mb-3 text-sm text-danger",
+				role: "alert",
+				children: error
+			}) : null,
+			links ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LinksEditor, {
+				links,
+				onSaved: load
+			}) : error ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-40 animate-pulse rounded-2xl bg-chip" })
+		]
+	});
+}
+function LeerlingenAdmin() {
+	const [roster, setRoster] = (0, import_react.useState)(null);
+	const [selected, setSelected] = (0, import_react.useState)("all");
+	const [error, setError] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [classOpen, setClassOpen] = (0, import_react.useState)(false);
+	const [className, setClassName] = (0, import_react.useState)("");
+	const [studentOpen, setStudentOpen] = (0, import_react.useState)(null);
+	const [importOpen, setImportOpen] = (0, import_react.useState)(null);
+	const [removeClass, setRemoveClass] = (0, import_react.useState)(null);
+	const [removeStudent, setRemoveStudent] = (0, import_react.useState)(null);
+	const [poolQuery, setPoolQuery] = (0, import_react.useState)("");
+	const [listQuery, setListQuery] = (0, import_react.useState)("");
+	async function reload() {
+		const next = await getRoster();
+		setRoster(next);
+		setSelected((current) => current !== "all" && !next.classes.some((item) => item.id === current) ? "all" : current);
+	}
+	(0, import_react.useEffect)(() => {
+		let active = true;
+		getRoster().then((next) => {
+			if (active) setRoster(next);
+		}).catch((caught) => {
+			if (active) setError(errorText(caught));
+		});
+		return () => {
+			active = false;
+		};
+	}, []);
+	async function run(action) {
+		setBusy(true);
+		setError(null);
+		try {
+			await action();
+			await reload();
+		} catch (caught) {
+			setError(errorText(caught));
+		} finally {
+			setBusy(false);
+		}
+	}
+	const listed = (0, import_react.useMemo)(() => {
+		if (!roster) return [];
+		const needle = listQuery.trim().toLowerCase();
+		if (!needle) return roster.students;
+		return roster.students.filter((student) => `${student.firstName} ${student.lastName} ${student.className ?? ""} ${student.studentNumber} ${student.parents.map((parent) => `${parent.name} ${parent.email}`).join(" ")}`.toLowerCase().includes(needle));
+	}, [roster, listQuery]);
+	const selectedClass = roster?.classes.find((item) => item.id === selected) ?? null;
+	const inClass = roster?.students.filter((student) => student.classId === selected) ?? [];
+	const pool = (0, import_react.useMemo)(() => {
+		if (!roster || selected === "all") return [];
+		const needle = poolQuery.trim().toLowerCase();
+		return roster.students.filter((student) => {
+			if (student.classId === selected) return false;
+			const blob = `${student.firstName} ${student.lastName} ${student.className ?? ""}`.toLowerCase();
+			return !needle || blob.includes(needle);
+		});
+	}, [
+		roster,
+		selected,
+		poolQuery
+	]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex flex-col gap-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SchoolFiles, { onDone: () => void reload() }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpNote, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Maak eerst de klasmappen. Daarna zet je leerlingen erin, met de hand of via een bestand. Bij een leerling zie je ook de ouderprofielen." }) }),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger",
+				role: "alert",
+				children: error
+			}) : null,
+			!roster ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfielSkeleton, {}) : null,
+			roster ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
+					className: "rounded-2xl border border-line bg-surface p-3 shadow-soft",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: () => setSelected("all"),
+							className: `flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold ${selected === "all" ? "bg-ihh-blue text-on-primary" : "hover:bg-ihh-blue-soft"}`,
+							children: ["Alle leerlingen", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: selected === "all" ? "text-on-primary" : "text-muted",
+								children: roster.students.length
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "mt-3 flex items-center justify-between gap-2 px-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								className: "text-sm font-semibold text-muted",
+								children: "Klassen"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "outline",
+								leftIcon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPlus, {
+									className: "size-4",
+									"aria-hidden": true
+								}),
+								onClick: () => setClassOpen(true),
+								children: "Nieuwe klas"
+							})]
+						}),
+						roster.classes.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "mt-3 px-1 text-sm text-muted",
+							children: "Nog geen klasmappen."
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "mt-3 flex flex-col gap-2",
+							children: roster.classes.map((schoolClass) => {
+								const active = selected === schoolClass.id;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => setSelected(schoolClass.id),
+									className: "w-full text-left",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: `inline-block rounded-t-lg border border-b-0 px-2.5 py-0.5 text-xs font-semibold ${active ? "border-ihh-blue bg-ihh-blue text-on-primary" : "border-line bg-ihh-blue-soft text-ihh-blue"}`,
+										children: "Klas"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: `flex items-center justify-between rounded-2xl rounded-tl-none border px-3 py-2 ${active ? "border-ihh-blue bg-ihh-blue-soft" : "border-line bg-page"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-base font-semibold",
+											children: schoolClass.name
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-sm text-muted",
+											children: schoolClass.studentCount
+										})]
+									})]
+								}) }, schoolClass.id);
+							})
+						})
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+					className: "min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-soft",
+					children: selected === "all" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center justify-between gap-3",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								className: "text-lg font-semibold",
+								children: "Alle leerlingen"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "outline",
+									leftIcon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, {
+										className: "size-4",
+										"aria-hidden": true
+									}),
+									onClick: () => document.getElementById("roster-file")?.click(),
+									children: "Importeer"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									leftIcon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, {
+										className: "size-4",
+										"aria-hidden": true
+									}),
+									onClick: () => setStudentOpen("new"),
+									children: "Leerling"
+								})]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "mt-4",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+								label: "Zoek",
+								value: listQuery,
+								onChange: (event) => setListQuery(event.target.value),
+								placeholder: "Naam, klas of nummer"
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StudentList, {
+							students: listed,
+							empty: listQuery.trim() ? "Geen leerlingen met die zoekterm." : "Nog geen leerlingen. Voeg er een toe of importeer een CSV-bestand.",
+							onEdit: setStudentOpen,
+							onRemove: setRemoveStudent
+						})
+					] }) : selectedClass ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-start justify-between gap-3",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								className: "text-lg font-semibold",
+								children: selectedClass.name
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "text-sm text-muted",
+								children: [inClass.length, " in deze klas"]
+							})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									leftIcon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, {
+										className: "size-4",
+										"aria-hidden": true
+									}),
+									onClick: () => setStudentOpen("new"),
+									children: "Nieuwe leerling"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "outline",
+									onClick: () => setRemoveClass(selectedClass.id),
+									children: "Klas verwijderen"
+								})]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+							className: "mt-5 text-sm font-semibold",
+							children: "In deze klas"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StudentList, {
+							students: inClass,
+							empty: "Deze klas is nog leeg. Ken hieronder leerlingen toe.",
+							onEdit: setStudentOpen,
+							onRemove: setRemoveStudent,
+							onUnassign: (student) => void run(() => assignStudent({ data: {
+								studentId: student.id,
+								classId: null
+							} }))
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+							className: "mt-6 text-sm font-semibold",
+							children: "Toekennen"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+							className: "mt-2",
+							label: "Zoek een leerling",
+							value: poolQuery,
+							onChange: (event) => setPoolQuery(event.target.value),
+							placeholder: "Naam"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+							className: "mt-3 flex max-h-80 flex-col gap-2 overflow-auto",
+							children: [pool.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+								className: "text-sm text-muted",
+								children: "Geen leerlingen buiten deze klas."
+							}) : null, pool.map((student) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+								className: "flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "block text-sm font-semibold",
+									children: [
+										student.lastName,
+										" ",
+										student.firstName
+									]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-xs text-muted",
+									children: student.className ? `Zit in ${student.className}` : "Nog geen klas"
+								})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "outline",
+									loading: busy,
+									onClick: () => void run(() => assignStudent({ data: {
+										studentId: student.id,
+										classId: selectedClass.id
+									} })),
+									children: student.className ? "Verplaats" : "Zet in klas"
+								})]
+							}, student.id))]
+						})
+					] }) : null
+				})]
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				id: "roster-file",
+				type: "file",
+				accept: ".csv,text/csv",
+				className: "sr-only",
+				onChange: (event) => {
+					const file = event.target.files?.[0];
+					event.target.value = "";
+					if (!file) return;
+					parseRosterFile(file).then((parsed) => setImportOpen(parsed)).catch(() => setError("Het bestand kon niet gelezen worden."));
+				}
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+				open: classOpen,
+				onOpenChange: setClassOpen,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogPortal, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogOverlay, { className: "fixed inset-0 z-40 bg-ink/30" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogContent, {
+					className: "fixed top-24 left-1/2 z-50 w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-3xl border border-line bg-surface p-5 shadow-card",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitle, {
+						className: "text-base font-semibold",
+						children: "Nieuwe klasmap"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+						className: "mt-4 flex flex-col gap-4",
+						onSubmit: (event) => {
+							event.preventDefault();
+							run(async () => {
+								const created = await createClass({ data: className });
+								setClassName("");
+								setClassOpen(false);
+								setSelected(created.id);
+							});
+						},
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+							label: "Klas",
+							value: className,
+							onChange: (event) => setClassName(event.target.value),
+							placeholder: "4HWA",
+							required: true
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "submit",
+							loading: busy,
+							children: "Map maken"
+						})]
+					})]
+				})] })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StudentDialog, {
+				open: studentOpen,
+				classes: roster?.classes ?? [],
+				presetClassId: selected === "all" ? null : selected,
+				busy,
+				onClose: () => setStudentOpen(null),
+				onSave: (input) => void run(async () => {
+					await saveStudent({ data: input });
+					setStudentOpen(null);
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+				open: importOpen !== null,
+				onOpenChange: (open) => !open && setImportOpen(null),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogPortal, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogOverlay, { className: "fixed inset-0 z-40 bg-ink/30" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogContent, {
+					className: "fixed top-16 left-1/2 z-50 max-h-[80vh] w-[min(40rem,calc(100%-1.5rem))] -translate-x-1/2 overflow-auto rounded-3xl border border-line bg-surface p-5 shadow-card",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitle, {
+							className: "text-base font-semibold",
+							children: "Importeren"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogDescription, {
+							className: "mt-1 text-sm text-muted",
+							children: "Kolommen: voornaam, achternaam, klas, leerlingnummer. Een nieuwe klas wordt een map."
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "mt-2 text-sm font-medium text-ihh-blue underline decoration-ihh-blue/30 underline-offset-2",
+							onClick: () => {
+								const blob = new Blob([rosterTemplate()], { type: "text/csv;charset=utf-8" });
+								const url = URL.createObjectURL(blob);
+								const link = document.createElement("a");
+								link.href = url;
+								link.download = "leerlingen.csv";
+								link.click();
+								URL.revokeObjectURL(url);
+							},
+							children: "Download een voorbeeldbestand"
+						}),
+						importOpen && importOpen.errors.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "mt-3 list-disc pl-5 text-sm text-danger",
+							children: importOpen.errors.slice(0, 8).map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: item }, item))
+						}) : null,
+						importOpen && importOpen.rows.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "mt-3 text-sm",
+								children: [importOpen.rows.length, " leerlingen klaar."]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "mt-2 overflow-x-auto",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+									className: "w-full min-w-[28rem] text-left text-sm",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+										className: "text-muted",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+												className: "py-1 pr-3 font-medium",
+												children: "Naam"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+												className: "py-1 pr-3 font-medium",
+												children: "Klas"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+												className: "py-1 font-medium",
+												children: "Nummer"
+											})
+										]
+									}) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: importOpen.rows.slice(0, 8).map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+										className: "border-t border-line",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
+												className: "py-1 pr-3",
+												children: [
+													row.lastName,
+													" ",
+													row.firstName
+												]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+												className: "py-1 pr-3",
+												children: row.className || "—"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+												className: "py-1",
+												children: row.studentNumber || "—"
+											})
+										]
+									}, `${row.lastName}-${row.firstName}-${row.studentNumber}`)) })]
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								className: "mt-4",
+								loading: busy,
+								onClick: () => void run(async () => {
+									await importStudents({ data: importOpen.rows });
+									setImportOpen(null);
+								}),
+								children: "Importeer"
+							})
+						] }) : null
+					]
+				})] })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				open: removeClass !== null,
+				title: "Klas verwijderen?",
+				body: "De map verdwijnt. Leerlingen blijven bestaan, maar zitten daarna in geen klas.",
+				busy,
+				onCancel: () => setRemoveClass(null),
+				onConfirm: () => void run(async () => {
+					if (removeClass) await deleteClass({ data: removeClass });
+					setRemoveClass(null);
+					setSelected("all");
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				open: removeStudent !== null,
+				title: "Leerling verwijderen?",
+				body: removeStudent ? `${removeStudent.firstName} ${removeStudent.lastName} verdwijnt uit de administratie.` : "",
+				busy,
+				onCancel: () => setRemoveStudent(null),
+				onConfirm: () => void run(async () => {
+					if (removeStudent) await deleteStudent({ data: removeStudent.id });
+					setRemoveStudent(null);
+				})
+			})
+		]
+	});
+}
+function StudentList({ students, empty, onEdit, onRemove, onUnassign }) {
+	if (students.length === 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "mt-4 flex items-center gap-2 text-sm text-muted",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, {
+			className: "size-4",
+			"aria-hidden": true
+		}), empty]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "mt-3 flex flex-col gap-2",
+		children: students.map((student) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "min-w-0 flex-1 text-left",
+				onClick: () => onEdit(student),
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "block truncate text-sm font-semibold",
+						children: [
+							student.lastName,
+							" ",
+							student.firstName
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "block truncate text-xs text-muted",
+						children: [
+							student.className ?? "Geen klas",
+							student.studentNumber ? ` · ${student.studentNumber}` : "",
+							` · ${student.absentDays} ${student.absentDays === 1 ? "dag" : "dagen"} afwezig dit schooljaar`
+						]
+					}),
+					student.parents.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "block truncate text-xs text-muted",
+						children: "Nog geen ouderprofiel"
+					}) : student.parents.map((parent) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "block truncate text-xs text-muted",
+						children: [
+							"Ouder: ",
+							parent.name,
+							" · ",
+							parent.email
+						]
+					}, parent.slot))
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "flex shrink-0 gap-1",
+				children: [
+					onUnassign ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: () => onUnassign(student),
+						children: "Uit klas"
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "flex size-10 items-center justify-center rounded-xl hover:bg-ihh-blue-soft",
+						"aria-label": "Wijzigen",
+						onClick: () => onEdit(student),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
+							className: "size-4",
+							"aria-hidden": true
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "flex size-10 items-center justify-center rounded-xl text-danger hover:bg-danger-soft",
+						"aria-label": "Verwijderen",
+						onClick: () => onRemove(student),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+							className: "size-4",
+							"aria-hidden": true
+						})
+					})
+				]
+			})]
+		}, student.id))
+	});
+}
+function StudentDialog({ open, classes, presetClassId, busy, onClose, onSave }) {
+	const editing = open && open !== "new" ? open : null;
+	const [firstName, setFirstName] = (0, import_react.useState)("");
+	const [lastName, setLastName] = (0, import_react.useState)("");
+	const [studentNumber, setStudentNumber] = (0, import_react.useState)("");
+	const [classId, setClassId] = (0, import_react.useState)("");
+	const [email, setEmail] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		setFirstName(editing?.firstName ?? "");
+		setLastName(editing?.lastName ?? "");
+		setStudentNumber(editing?.studentNumber ?? "");
+		setClassId(editing?.classId ?? presetClassId ?? "");
+		setEmail(editing?.email ?? "");
+	}, [
+		open,
+		editing,
+		presetClassId
+	]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		open: open !== null,
+		onOpenChange: (next) => !next && onClose(),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogPortal, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogOverlay, { className: "fixed inset-0 z-40 bg-ink/30" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogContent, {
+			className: "fixed top-20 left-1/2 z-50 w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-3xl border border-line bg-surface p-5 shadow-card",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitle, {
+				className: "text-base font-semibold",
+				children: editing ? "Leerling wijzigen" : "Leerling toevoegen"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "mt-4 flex flex-col gap-3",
+				onSubmit: (event) => {
+					event.preventDefault();
+					onSave({
+						id: editing?.id,
+						firstName,
+						lastName,
+						studentNumber,
+						classId: classId || null,
+						email
+					});
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Voornaam",
+						value: firstName,
+						onChange: (event) => setFirstName(event.target.value),
+						required: true
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Achternaam",
+						value: lastName,
+						onChange: (event) => setLastName(event.target.value),
+						required: true
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "Leerlingnummer",
+						value: studentNumber,
+						onChange: (event) => setStudentNumber(event.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+						label: "E-mail van de leerling",
+						type: "email",
+						value: email,
+						onChange: (event) => setEmail(event.target.value),
+						hint: "Hiermee meldt de leerling zich aan en vult zelf de ouderaccounts in."
+					}),
+					editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl bg-page px-3 py-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-sm font-semibold",
+							children: "Ouderprofielen"
+						}), editing.parents.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "mt-1 text-sm text-muted",
+							children: "Nog geen ouder. De leerling vult die in via het eigen profiel."
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "mt-1 flex flex-col gap-1",
+							children: editing.parents.map((parent) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+								className: "text-sm",
+								children: [parent.name, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-muted",
+									children: [" · ", parent.email]
+								})]
+							}, parent.slot))
+						})]
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex flex-col gap-1.5 text-sm font-medium",
+						children: ["Klas", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: classId,
+							onChange: (event) => setClassId(event.target.value),
+							className: "h-11 rounded-xl border border-line bg-surface px-3 text-sm font-normal focus:border-ihh-blue focus:ring-2 focus:ring-ihh-blue focus:outline-none",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "",
+								children: "Nog geen klas"
+							}), classes.map((schoolClass) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: schoolClass.id,
+								children: schoolClass.name
+							}, schoolClass.id))]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "submit",
+						loading: busy,
+						children: "Bewaren"
+					})
+				]
+			})]
+		})] })
+	});
+}
+function Confirm({ open, title, body, busy, onCancel, onConfirm }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		open,
+		onOpenChange: (next) => !next && onCancel(),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogPortal, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogOverlay, { className: "fixed inset-0 z-40 bg-ink/30" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DialogContent, {
+			className: "fixed top-28 left-1/2 z-50 w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-3xl border border-line bg-surface p-5 shadow-card",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitle, {
+					className: "text-base font-semibold",
+					children: title
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "mt-2 text-sm text-muted",
+					children: body
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mt-4 flex gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "outline",
+						onClick: onCancel,
+						children: "Annuleren"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "secondary",
+						loading: busy,
+						onClick: onConfirm,
+						children: "Verwijderen"
+					})]
+				})
+			]
+		})] })
+	});
+}
+//#endregion
+export { ProfielPage as n, AdminRoutePage as t };

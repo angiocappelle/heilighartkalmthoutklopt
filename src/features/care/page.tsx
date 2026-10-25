@@ -3,7 +3,10 @@ import { PlatformShell } from "@/features/platform/shell";
 import { addCareMember, deleteCareNote, getCareDesk, markStudentLeft, removeCareMember, saveCareMeasure, saveCareNote, saveIncident, setMeasureFlags } from "@/features/care/api";
 import type { CareAudience, CareCategory, CareDesk, MeasureKind } from "@/features/care/types";
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/ui/date-field";
+import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
+import { GuardianEditor } from "@/features/profile/guardians";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { SignInGate } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -107,14 +110,16 @@ function Desk() {
         <div>
           <p className="text-sm font-medium text-ihh-blue">Opvolging</p>
           <h1 className="text-2xl font-semibold tracking-tight">Leerlingvolgsysteem</h1>
-          <p className="mt-1 text-sm text-muted">
-            {desk?.role === "family"
-              ? "Hier staan de notities en afspraken die de school met jou deelt."
-              : "Wat je hier toevoegt, ziet de leerling meteen. Vink enkel aan als iets intern moet blijven."}
-          </p>
-          {desk && desk.role !== "family" && desk.role !== "none" ? (
-            <p className="mt-1 text-xs text-muted">Zorgdossiers van minderjarigen horen op een server die de directie of de DPO goedkeurt. Zet dat vast vóór er echte dossiers in staan.</p>
-          ) : null}
+          <HelpNote>
+            <p>
+              {desk?.role === "family"
+                ? "Hier staan de notities en afspraken die de school met jou deelt."
+                : "Wat je hier toevoegt, ziet de leerling meteen. Vink enkel aan als iets intern moet blijven."}
+            </p>
+            {desk && desk.role !== "family" && desk.role !== "none" ? (
+              <p className="mt-1 text-xs">Zorgdossiers van minderjarigen horen op een server die de directie of de DPO goedkeurt. Zet dat vast vóór er echte dossiers in staan.</p>
+            ) : null}
+          </HelpNote>
         </div>
         {desk && desk.role !== "family" && desk.role !== "none" ? (
           <form onSubmit={(event) => { event.preventDefault(); void load({ query }).catch((caught) => setError(errorText(caught))); }}>
@@ -244,7 +249,9 @@ function File({
       {pane === "contact" ? (
         <section className="rounded-2xl border border-line bg-surface p-4">
           <h3 className="font-semibold">Ouders</h3>
-          {file.contacts.length === 0 ? <p className="mt-2 text-sm text-muted">Nog geen ouderadressen. De leerling vult die in via het profiel.</p> : (
+          {desk.role === "admin" ? (
+            <GuardianEditor studentId={file.student.id} onSaved={onChanged} />
+          ) : file.contacts.length === 0 ? <p className="mt-2 text-sm text-muted">Nog geen ouderadressen. Het secretariaat vult die in.</p> : (
             <ul className="mt-2 flex flex-col gap-2">
               {file.contacts.map((contact) => (
                 <li key={`${contact.name}-${contact.email}`} className="text-sm">
@@ -303,8 +310,8 @@ function File({
         {!family ? (
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="h-9 rounded-full bg-ihh-blue px-3 text-sm font-semibold text-on-primary" onClick={() => setWriting((value) => !value)}>{writing ? "Sluiten" : "Notitie toevoegen"}</button>
-            <input type="date" value={from} onChange={(event) => onFilter({ from: event.target.value })} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm" aria-label="Van" />
-            <input type="date" value={to} onChange={(event) => onFilter({ to: event.target.value })} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm" aria-label="Tot" />
+            <DateField ariaLabel="Van" value={from} onChange={(iso) => onFilter({ from: iso })} className="h-9 w-28 rounded-xl border border-line bg-surface px-2 text-sm" />
+            <DateField ariaLabel="Tot" value={to} onChange={(iso) => onFilter({ to: iso })} className="h-9 w-28 rounded-xl border border-line bg-surface px-2 text-sm" />
           </div>
         ) : null}
       </div>

@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { ImagePlus, Link2, Megaphone } from "lucide-react";
 import { PlatformShell } from "@/features/platform/shell";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { NoticeBlock } from "@/features/start/blocks";
 import { canEditHome } from "@/features/start/edit-api";
 import { CalendarEditor, CardEditor, CellEditor, DutyEditor, EditButton, FrameEditor, LinksEditor } from "@/features/start/editor";
 import { MonthCalendar } from "@/features/start/month-calendar";
+import { TodayBoard } from "@/features/start/today-board";
 import type { DutyColumn, Notice, StartDashboard, WeekCell } from "@/features/start/types";
 import { WeekBoard } from "@/features/start/week-board";
 
@@ -13,6 +15,7 @@ type Draft = { kind: "frame"; notice: Notice } | { kind: "duty"; duty: DutyColum
 
 export function StartPage({ data }: { data: StartDashboard }) {
   const router = useRouter();
+  const { user } = useCurrentUserState();
   const [selectedIso, setSelectedIso] = useState(data.today);
   const [canEdit, setCanEdit] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -37,7 +40,9 @@ export function StartPage({ data }: { data: StartDashboard }) {
 
   return (
     <PlatformShell data={data}>
-      <div className="grid items-start gap-4 px-3 py-4 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)_minmax(240px,300px)]">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4">
+        {user ? <TodayBoard /> : null}
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)_minmax(240px,300px)]">
         <aside id="mededelingen" className="order-2 flex scroll-mt-20 flex-col gap-3 lg:order-1">
           <div className="flex items-center justify-between gap-2 px-1">
             <h1 className="flex items-center gap-2 text-lg font-semibold text-ihh-blue">
@@ -98,6 +103,7 @@ export function StartPage({ data }: { data: StartDashboard }) {
             </ul>
           </section>
         </aside>
+        </div>
       </div>
       {draft ? (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Aanpassen">

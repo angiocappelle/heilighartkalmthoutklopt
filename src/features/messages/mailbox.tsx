@@ -6,8 +6,9 @@ import { ComposeLetter, type LetterFields } from "@/features/messages/compose";
 import { safeHtml } from "@/features/messages/safe-html";
 import { acknowledgeMessage, getDirectory, getFolderCounts, getMailGroups, getMailRules, getMailbox, getMessage, getMessageFile, moveMessage, saveDraft, sendMessage, setFlag } from "@/features/messages/api";
 import type { DirectoryPerson, MailFlag, MailFolder, MailGroup, MailListItem, MailMessage } from "@/features/messages/types";
-import { SignInGate } from "@/lib/auth/gates";
+import { getViewState } from "@/features/preview/api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { SignInGate } from "@/lib/auth/gates";
 
 type View = MailFolder | Exclude<MailFlag, "">;
 
@@ -60,6 +61,7 @@ function Mailbox() {
   const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
   const [groups, setGroups] = useState<MailGroup[]>([]);
   const [parentOnly, setParentOnly] = useState(false);
+  const [shield, setShield] = useState<string | null>(null);
   const [selected, setSelected] = useState<MailMessage | null>(null);
   const [compose, setCompose] = useState<LetterFields | null>(null);
   const [query, setQuery] = useState("");
@@ -69,18 +71,20 @@ function Mailbox() {
   const load = useCallback(async () => {
     const folder = folders.some((item) => item.id === view) ? (view as MailFolder) : undefined;
     const flag = folder ? undefined : (view as MailFlag);
-    const [list, nextCounts, people, rules, nextGroups] = await Promise.all([
+    const [list, nextCounts, people, rules, nextGroups, lens] = await Promise.all([
       getMailbox({ data: { folder, flag } }),
       getFolderCounts(),
       getDirectory(),
       getMailRules(),
       getMailGroups(),
+      getViewState().catch(() => null),
     ]);
     setItems(list);
     setCounts(nextCounts);
     setDirectory(people);
     setParentOnly(rules.parentOnly);
     setGroups(nextGroups);
+    setShield(lens?.viewing ? lens.viewing.name : null);
     window.dispatchEvent(new Event("klopt-mail"));
   }, [view]);
 
@@ -202,6 +206,11 @@ function Mailbox() {
       </aside>
 
       <section className={`flex min-h-0 flex-col border-line lg:border-r ${selected || compose ? "hidden lg:flex" : "flex"}`}>
+        {shield ? (
+          <p className="border-b border-line bg-ihh-orange-soft px-3 py-2 text-sm text-ink">
+            Je bekijkt de site als {shield}. Dit postvak is het jouwe. Berichten van {shield} blijven dicht.
+          </p>
+        ) : null}
         <div className="flex items-center gap-2 border-b border-line p-3">
           <h1 className="text-sm font-semibold">{title}</h1>
           <label className="relative ml-auto block min-w-0 flex-1">

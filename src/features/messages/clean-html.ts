@@ -8,12 +8,12 @@ export function cleanHtml(value: string): string {
   let last = 0;
   for (const match of source.matchAll(tag)) {
     const index = match.index ?? 0;
-    html += source.slice(last, index).replace(/</g, "<");
+    html += source.slice(last, index).replace(/</g, "&lt;");
     const name = match[1].toLowerCase();
     const closing = match[0].startsWith("</");
     html += closing ? `</${name}>` : name === "br" ? "<br>" : `<${name}>`;
     last = index + match[0].length;
   }
-  html += source.slice(last).replace(/</g, "<");
+  html += source.slice(last).replace(/</g, "&lt;");
   return html;
 }

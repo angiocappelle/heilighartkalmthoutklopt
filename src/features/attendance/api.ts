@@ -76,6 +76,13 @@ async function readAccess(sql: Sql, userId: string): Promise<Access> {
   const lens = await readLens(sql, userId);
   if (lens?.kind === "student") return { role: "student", userId, isAdmin: false, teacherId: null, studentId: lens.personId, children: [] };
   if (lens?.kind === "teacher") return { role: "teacher", userId, isAdmin: false, teacherId: lens.personId, studentId: null, children: [] };
+  if (lens?.kind === "parent") {
+    const rows = await sql<{ id: string; first_name: string; last_name: string }>`
+      select id, first_name, last_name from students where id = ${lens.studentId} limit 1
+    `;
+    const person = rows[0];
+    return { role: "parent", userId, isAdmin: false, teacherId: null, studentId: null, children: person ? [{ id: person.id, name: `${person.first_name} ${person.last_name}` }] : [] };
+  }
   return { role, userId, isAdmin, teacherId, studentId, children: kids };
 }
 

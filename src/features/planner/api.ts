@@ -28,7 +28,15 @@ function mondayOf(isoDate: string): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   const weekday = date.getUTCDay();
-  const diff = weekday === 0 ? -6 : 1 - weekday;
+  if (weekday === 6) {
+    date.setUTCDate(date.getUTCDate() + 2);
+    return date.toISOString().slice(0, 10);
+  }
+  if (weekday === 0) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    return date.toISOString().slice(0, 10);
+  }
+  const diff = 1 - weekday;
   date.setUTCDate(date.getUTCDate() + diff);
   return date.toISOString().slice(0, 10);
 }
@@ -106,6 +114,24 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
   if (lens?.kind === "teacher") {
     return { role: "teacher", teacherId: lens.personId, isAdmin: false, classId: null, className: null, children: [] };
   }
+  if (lens?.kind === "parent") {
+    const rows = await sql<{ id: string; first_name: string; last_name: string; class_id: string | null; class_name: string | null }>`
+      select s.id, s.first_name, s.last_name, s.class_id, c.name as class_name
+      from students s
+      left join school_classes c on c.id = s.class_id
+      where s.id = ${lens.studentId}
+      limit 1
+    `;
+    const person = rows[0];
+    return {
+      role: "parent",
+      teacherId: null,
+      isAdmin: false,
+      classId: null,
+      className: null,
+      children: person ? [{ id: person.id, name: `${person.first_name} ${person.last_name}`, classId: person.class_id, className: person.class_name }] : [],
+    };
+  }
   return {
     role,
     teacherId,
@@ -178,14 +204,14 @@ export const getPlannerWeek = createServerFn({ method: "GET" })
 
     const slots = classId
       ? await sql<SlotRow>`
-          select s.id, s.class_id, c.name as class_name, s.subject_label, s.teacher_label, s.teacher_id, s.room, s.day_of_week, s.period
+          select s.id, s.class_id, c.name as class_name, s.subject_id, s.subject_label, s.teacher_label, s.teacher_id, s.room, s.day_of_week, s.period
           from schedule_slots s join school_classes c on c.id = s.class_id
           where s.class_id = ${classId}
           order by s.day_of_week, s.period
         `
       : slotTeacher
         ? await sql<SlotRow>`
-            select s.id, s.class_id, c.name as class_name, s.subject_label, s.teacher_label, s.teacher_id, s.room, s.day_of_week, s.period
+            select s.id, s.class_id, c.name as class_name, s.subject_id, s.subject_label, s.teacher_label, s.teacher_id, s.room, s.day_of_week, s.period
             from schedule_slots s join school_classes c on c.id = s.class_id
             where s.teacher_id = ${slotTeacher}
             order by s.day_of_week, s.period
@@ -230,12 +256,13 @@ export const getPlannerWeek = createServerFn({ method: "GET" })
         slotId: slot.id,
         classId: slot.class_id,
         className: slot.class_name,
+        subjectId: slot.subject_id ?? "",
         subject: slot.subject_label,
         teacher: slot.teacher_label,
         room: slot.room,
         day: slot.day_of_week,
         period: slot.period,
-        canEdit: viewer.isAdmin || (viewer.teacherId !== null && slot.teacher_id === viewer.teacherId),
+        canEdit: (viewer.role === "admin" || viewer.role === "teacher") && (viewer.role === "admin" || slot.teacher_id === viewer.teacherId),
         topic: lesson?.topic || lesson?.title || "",
         homework: lesson?.homework || "",
         linkUrl: lesson?.link_url || "",
@@ -292,7 +319,7 @@ export const getPlannerWeek = createServerFn({ method: "GET" })
       cells,
       dayItems,
       colors,
-      canPlan: !browseTeacher && (viewer.role === "student" || viewer.role === "teacher" || viewer.role === "admin"),
+      canPlan: !browseTeacher && (viewer.role === "teacher" || viewer.role === "admin"),
       hours: hourRows.map((row) => ({ className: row.class_name, subject: row.subject_label, hours: num(row.hours) })),
       classes,
       teachers: teachers.map((item) => ({ id: item.id, name: `${item.first_name} ${item.last_name}` })),
@@ -426,6 +453,7 @@ type SlotRow = {
   id: string;
   class_id: string;
   class_name: string;
+  subject_id: string | null;
   subject_label: string;
   teacher_label: string;
   teacher_id: string | null;

@@ -14,10 +14,23 @@ function errorText(error: unknown): string {
   return "Er ging iets mis. Probeer opnieuw.";
 }
 
+type GatePass = { userId: string; pass: boolean };
+let gatePass: GatePass | null = null;
+let mfaWord: "beheren" | "instellen" | null = null;
+
+function mayPass(state: MfaState, mailNeeded: boolean): boolean {
+  if (mailNeeded) return false;
+  if (hasGateSessionMarker() && !hasSchoolLogin()) return false;
+  if (state.owner && state.rescue && !state.microsoft) return false;
+  if (state.microsoft || state.owner || !state.staff) return true;
+  return state.enrolled && state.verified;
+}
+
 function MailCode({ email, mailed, onDone }: { email: string; mailed: boolean; onDone: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(mailed);
   return (
     <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
@@ -43,18 +56,19 @@ function MailCode({ email, mailed, onDone }: { email: string; mailed: boolean; o
       >
         <Input label="Code uit de mail" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} required />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={busy}>Code bevestigen</Button>
+        <Button type="submit" loading={busy} disabled={sending}>{busy ? "Bezig met controleren…" : "Code bevestigen"}</Button>
       </form>
       <button
         type="button"
-        className="text-left text-sm font-medium text-ihh-blue"
+        disabled={busy || sending}
+        className="text-left text-sm font-medium text-ihh-blue disabled:opacity-50"
         onClick={() => {
-          setBusy(true);
+          setSending(true);
           setError(null);
           resendMailCode()
             .then((next) => setSent(next.mailed))
             .catch((caught) => setError(errorText(caught)))
-            .finally(() => setBusy(false));
+            .finally(() => setSending(false));
         }}
       >
         Stuur de code opnieuw
@@ -105,7 +119,7 @@ function SchoolSignIn() {
       <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
       <p className="text-sm font-medium text-ihh-blue">Eerst aanmelden</p>
       <h1 className="text-2xl font-semibold tracking-tight">Aanmelden</h1>
-      <p className="text-sm text-muted">Vul je schoolmail en wachtwoord in. Leerkrachten en beheerders vullen daarna pas de code uit hun authenticator in.</p>
+      <p className="text-sm text-muted">Meld aan met Microsoft 365 als de school dat aanzet, of met je Klopt-wachtwoord. Wie het wachtwoord gebruikt, vult daarna de authenticator in.</p>
       <OutlookSignIn callbackURL="/" initialEmail="angiocappelle@gmail.com" />
     </section>
   );
@@ -143,8 +157,19 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
     reload();
   }, [signedIn.user?.id, mail?.needed]);
 
+  useEffect(() => {
+    if (!signedIn.user || !mail || !state) return;
+    const pass = mayPass(state, mail.needed);
+    gatePass = { userId: signedIn.user.id, pass };
+    if (!state.microsoft) mfaWord = state.enrolled ? "beheren" : "instellen";
+  }, [signedIn.user?.id, mail, state]);
+
   if (!signedIn.user) return <>{chrome}{children}</>;
-  if ((!mail && !error) || (mail && !mail.needed && !state && !error)) return <div className="mx-auto h-16 max-w-3xl animate-pulse bg-chip" />;
+  const cachedPass = gatePass?.userId === signedIn.user.id && gatePass.pass;
+  const waiting = (!mail && !error) || (mail && !mail.needed && !state && !error);
+  if (waiting) {
+    return cachedPass ? <>{chrome}{children}</> : <>{chrome}<div className="mx-auto h-16 max-w-3xl animate-pulse bg-chip" /></>;
+  }
   if (!mail) {
     return (
       <section className="mx-auto flex max-w-md flex-col gap-3 px-4 py-10">
@@ -172,8 +197,8 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
       </section>
     );
   }
-  if (state.owner && state.rescue) return <OwnerPassword />;
-  if (state.owner) return <>{chrome}{children}</>;
+  if (state.owner && state.rescue && !state.microsoft) return <OwnerPassword />;
+  if (state.microsoft || state.owner) return <>{chrome}{children}</>;
   if (!state.staff) {
     if (hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
     return <>{chrome}{children}</>;
@@ -203,7 +228,6 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
   return (
     <>
       {chrome}
-      <MfaSetup />
       {children}
     </>
   );
@@ -255,27 +279,36 @@ function RecoverySheet({ codes, onDone }: { codes: string[]; onDone: () => void 
     </div>
   );
 }
-function MfaSetup() {
+export function MfaSetup() {
   const [open, setOpen] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<MfaState | null>(null);
+  const [word, setWord] = useState<"beheren" | "instellen" | null>(mfaWord);
 
   useEffect(() => {
-    getMfaStatus().then(setState).catch(() => setState(null));
+    getMfaStatus().then((next) => {
+      const label = next.enrolled ? "beheren" : "instellen";
+      if (!next.microsoft) mfaWord = label;
+      setState(next);
+      setWord(next.microsoft ? mfaWord : label);
+    }).catch(() => setWord(mfaWord));
   }, [open]);
 
   if (!open) {
+    if (!word) return null;
     return (
-      <div className="px-3 pt-3">
-        <button type="button" className="text-sm font-medium text-ihh-blue" onClick={() => setOpen(true)}>Tweestapsverificatie {state?.enrolled ? "beheren" : "instellen"}</button>
-      </div>
+      <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+        <h2 className="font-semibold">Tweestapsverificatie</h2>
+        <p className="mt-1 text-sm text-muted">De code voor beheerders en leerkrachten. Leerlingen en ouders slaan deze stap over.</p>
+        <button type="button" className="mt-3 text-sm font-semibold text-ihh-blue" onClick={() => setOpen(true)}>Tweestapsverificatie {word}</button>
+      </section>
     );
   }
   return (
-    <section className="mx-3 mt-3 max-w-lg rounded-2xl border border-line bg-surface p-4">
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
       <h2 className="font-semibold">Authenticator</h2>
       <p className="mt-1 text-sm text-muted">De code blijft 4 uur geldig op dit toestel. Na 4 uur zonder gebruik, of op een ander toestel, vul je ze opnieuw in. Een andere telefoon koppel je door de code hier uit te zetten en daarna opnieuw te scannen.</p>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
@@ -332,13 +365,15 @@ function Enroll({ initial, onDone, onError }: { initial: Setup | null; onDone: (
 
 function Verify({ onDone, onError }: { onDone: () => void; onError: (value: string) => void }) {
   const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
     <form className="flex flex-col gap-2" onSubmit={(event) => {
       event.preventDefault();
-      verifyMfa({ data: code }).then(onDone).catch((caught) => onError(errorText(caught)));
+      setBusy(true);
+      verifyMfa({ data: code }).then(onDone).catch((caught) => onError(errorText(caught))).finally(() => setBusy(false));
     }}>
       <Input label="Code uit de app, of een herstelcode" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" required />
-      <Button type="submit">Verder</Button>
+      <Button type="submit" loading={busy}>{busy ? "Bezig met controleren…" : "Verder"}</Button>
     </form>
   );
 }

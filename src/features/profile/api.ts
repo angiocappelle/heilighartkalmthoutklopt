@@ -96,6 +96,7 @@ async function sinkFor(sql: Sql, actorId: string): Promise<Sink> {
     const rows = await sql<{ user_id: string | null }>`select user_id from teachers where id = ${lens.personId} limit 1`;
     return { userId: rows[0]?.user_id ?? null, studentId: null, teacherId: lens.personId };
   }
+  if (lens?.kind === "parent") return { userId: null, studentId: null, teacherId: null };
   const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${actorId} and role = 'admin' limit 1`;
   if (admin[0]) return { userId: actorId, studentId: null, teacherId: null };
   const students = await sql<{ id: string }>`select id from students where user_id = ${actorId} limit 1`;
@@ -301,6 +302,34 @@ async function readAccount(sql: Sql, userId: string): Promise<MyAccount> {
       };
     }
   }
+  if (lens?.kind === "parent" && lens.studentId) {
+    const rows = await sql<{ id: string; first_name: string; last_name: string; class_name: string | null }>`
+      select s.id, s.first_name, s.last_name, c.name as class_name
+      from students s left join school_classes c on c.id = s.class_id
+      where s.id = ${lens.studentId} limit 1
+    `;
+    const child = rows[0];
+    const childName = child ? `${child.first_name} ${child.last_name}` : lens.name;
+    return {
+      ...account,
+      role: "parent",
+      name: lens.name,
+      firstName: lens.name,
+      lastName: "",
+      email: "ouder",
+      phone: "",
+      photo: "",
+      className: child?.class_name ?? null,
+      studentNumber: "",
+      code: "",
+      assignments: [],
+      personId: lens.personId,
+      personKind: null,
+      student: null,
+      children: child ? [{ id: child.id, name: childName, className: child.class_name, planner: [], grades: [] }] : [],
+      viewing: { kind: "parent", name: lens.name },
+    };
+  }
   return account;
 }
 
@@ -375,6 +404,7 @@ export const saveStudentPhoto = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const lens = await readLens(sql, context.userId);
+    if (lens?.kind === "parent") throw new Error("Je bekijkt een ouder. Vanuit dit account wijzig je die gegevens niet.");
     const { recordAudit } = await import("@/features/audit/log");
     if (lens?.kind === "student") {
       const who = await sql<{ first_name: string; last_name: string }>`select first_name, last_name from students where id = ${lens.personId} limit 1`;
@@ -415,6 +445,8 @@ export const saveSettings = createServerFn({ method: "POST" })
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+    const lens = await readLens(sql, context.userId);
+    if (lens?.kind === "parent") throw new Error("Je bekijkt een ouder. Vanuit dit account wijzig je die gegevens niet.");
     const sink = await sinkFor(sql, context.userId);
     if (sink.userId) {
       await sql`
@@ -459,6 +491,8 @@ export const saveProfile = createServerFn({ method: "POST" })
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+    const lens = await readLens(sql, context.userId);
+    if (lens?.kind === "parent") throw new Error("Je bekijkt een ouder. Vanuit dit account wijzig je die gegevens niet.");
     const sink = await sinkFor(sql, context.userId);
     if ((sink.studentId || sink.teacherId) && data.lastName.length < 2) throw new Error("Vul ook de achternaam in.");
     const full = `${data.firstName} ${data.lastName}`.trim();
@@ -478,9 +512,81 @@ export const saveProfile = createServerFn({ method: "POST" })
     }
   });
 
+export type SchoolCard = { name: string; address: string; phone: string; website: string };
+
+export const getSchoolCard = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<SchoolCard> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const rows = await sql<{ school_name: string; school_address: string; school_phone: string; school_website: string }>`
+      select school_name, school_address, school_phone, school_website from school_flags where id = 'school'
+    `;
+    const row = rows[0];
+    return {
+      name: row?.school_name || "Instituut Heilig Hart",
+      address: row?.school_address || "Kapellensteenweg 190, 2920 Kalmthout",
+      phone: row?.school_phone ?? "",
+      website: row?.school_website || "hhartkalmthout.be",
+    };
+  });
+
+export const saveSchoolCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: SchoolCard) => {
+    const name = text(input.name, 80);
+    const phone = text(input.phone, 30);
+    if (name.length < 2) throw new Error("De schoolnaam is te kort.");
+    if (phone && !/^[0-9+().\s-]{6,30}$/.test(phone)) throw new Error("Telefoonnummer is ongeldig.");
+    return {
+      name,
+      address: text(input.address, 160),
+      phone,
+      website: text(input.website, 120).replace(/^https?:\/\//, ""),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    if (await readLens(sql, context.userId)) throw new Error("Je bekijkt een voorbeeld. Sluit dat eerst.");
+    await sql`
+      update school_flags set
+        school_name = ${data.name},
+        school_address = ${data.address},
+        school_phone = ${data.phone},
+        school_website = ${data.website}
+      where id = 'school'
+    `;
+  });
+
+export const getStudentGuardians = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((studentId: string) => {
+    const id = typeof studentId === "string" ? studentId.trim() : "";
+    if (id.length < 8) throw new Error("Kies een leerling.");
+    return id;
+  })
+  .handler(async ({ context, data }): Promise<GuardianSlot[]> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const rows = await sql<{ slot: number; name: string; email: string }>`
+      select slot, name, email from guardians where student_id = ${data} order by slot
+    `;
+    const slots: GuardianSlot[] = [
+      { slot: 1, name: "", email: "" },
+      { slot: 2, name: "", email: "" },
+    ];
+    for (const row of rows) {
+      if (row.slot === 1 || row.slot === 2) slots[row.slot - 1] = { slot: row.slot, name: row.name, email: row.email };
+    }
+    return slots;
+  });
+
 export const saveGuardians = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { guardians: { slot: number; name: string; email: string }[] }) => {
+  .validator((input: { studentId?: string; guardians: { slot: number; name: string; email: string }[] }) => {
+    const studentId = typeof input.studentId === "string" ? input.studentId.trim() : "";
+    if (studentId.length < 8) throw new Error("Kies een leerling.");
     const rows = [1, 2].map((slot) => {
       const row = input.guardians?.find((item) => item.slot === slot);
       const name = text(row?.name, 80);
@@ -489,27 +595,24 @@ export const saveGuardians = createServerFn({ method: "POST" })
       return { slot: slot as 1 | 2, name, email };
     });
     if (rows[0].email === rows[1].email) throw new Error("De twee ouderadressen moeten verschillen.");
-    return rows;
+    return { studentId, rows };
   })
   .handler(async ({ context, data }) => {
     await ensureSchoolSchema();
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    if (await readLens(sql, context.userId)) throw new Error("Je bekijkt een voorbeeld. De ouderaccounts van deze leerling wijzig je niet van hier.");
-    const users = await sql<{ email: string }>`select email from "user" where id = ${context.userId} limit 1`;
-    const mine = users[0]?.email?.toLowerCase() ?? "";
-    await linkIdentity(sql, context.userId, mine);
-    const students = await sql<{ id: string; email: string }>`select id, email from students where user_id = ${context.userId} limit 1`;
-    const student = students[0];
-    if (!student) throw new Error("Alleen de leerling zelf vult de ouderaccounts in.");
-    if (data.some((row) => row.email === mine || row.email === student.email.toLowerCase())) {
-      throw new Error("Een ouderadres mag niet het adres van de leerling zijn.");
+    const sql = await requireAdmin(context.userId);
+    if (await readLens(sql, context.userId)) throw new Error("Je bekijkt een voorbeeld. Sluit dat eerst.");
+    const pupil = await sql<{ id: string; email: string }>`select id, email from students where id = ${data.studentId} limit 1`;
+    if (!pupil[0]) throw new Error("Die leerling staat niet in de school.");
+    for (const row of data.rows) {
+      if (row.email === pupil[0].email.toLowerCase()) throw new Error("Een ouderadres mag niet het adres van de leerling zijn.");
+      const other = await sql<{ id: string }>`select id from students where lower(email) = ${row.email} limit 1`;
+      if (other[0]) throw new Error("Een ouderadres mag geen leerlingadres zijn.");
     }
-    for (const row of data) {
+    for (const row of data.rows) {
       const id = crypto.randomUUID();
       await sql`
         insert into guardians (id, student_id, slot, name, email)
-        values (${id}, ${student.id}, ${row.slot}, ${row.name}, ${row.email})
+        values (${id}, ${data.studentId}, ${row.slot}, ${row.name}, ${row.email})
         on conflict (student_id, slot) do update set
           name = excluded.name,
           email = excluded.email,
@@ -519,7 +622,7 @@ export const saveGuardians = createServerFn({ method: "POST" })
     await sql`
       update guardians g set user_id = u.id
       from "user" u
-      where g.student_id = ${student.id} and lower(u.email) = lower(g.email)
+      where g.student_id = ${data.studentId} and lower(u.email) = lower(g.email)
     `;
   });
 

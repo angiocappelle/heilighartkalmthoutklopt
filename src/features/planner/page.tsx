@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
 import { deleteLessonNote, getLessonNotes, getPlannerFile, getPlannerTodos, getPlannerWeek, importUntis, refreshFeed, removeOwnPlan, saveAssessment, saveExtraLesson, saveLesson, saveLessonNote, saveMeeting, saveOwnPlan, saveSubjectColor, searchPlanner } from "@/features/planner/api";
-import type { ImportReport, PlanCell, PlanDayItem, PlanFilter, PlanScale, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
+import type { ImportReport, PlanCell, PlanDayItem, PlanFilter, PlanMark, PlanScale, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,11 @@ import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
   return "Er ging iets mis. Probeer opnieuw.";
+}
+
+function overlay(node: ReactNode) {
+  if (typeof document === "undefined") return null;
+  return createPortal(node, document.body);
 }
 
 function shiftWeek(iso: string, weeks: number): string {
@@ -223,6 +229,7 @@ function Board() {
       {selected && week ? (
         <Editor
           cell={selected}
+          staff={week.role === "admin" || week.role === "teacher"}
           date={week.days.find((day) => day.day === selected.day)?.date ?? week.weekStart}
           onClose={() => setSelected(null)}
           onSaved={() => load({ keep: selected.slotId }).catch((caught) => setError(errorText(caught)))}
@@ -280,45 +287,48 @@ function WeekGrid({
     <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
       <table className="w-full min-w-[46rem] border-collapse text-sm">
         <thead>
-          <tr className="border-b border-line text-left text-muted">
-            <th className="w-16 px-2 py-2 font-medium">Uur</th>
-            {week.days.map((day) => <th key={day.date} className="px-2 py-2 font-medium">{day.label} {day.date.slice(8)}</th>)}
+          <tr className="border-b border-line text-left text-xs text-muted">
+            <th className="w-12 px-1.5 py-1 font-medium">Uur</th>
+            {week.days.map((day) => <th key={day.date} className="px-1.5 py-1 font-medium">{day.label} {day.date.slice(8)}</th>)}
           </tr>
         </thead>
         <tbody>
-          {rows.map((period) => (
-            <tr key={period} className="border-t border-line align-top">
-              <td className="px-2 py-2 text-muted">{period === 0 ? "Dag" : period}</td>
+          {rows.map((period) => {
+            const pause = period === 3 || period === 5;
+            return (
+            <tr key={period} className={`align-top ${pause ? "border-t-2 border-ihh-blue/30" : "border-t border-line"}`}>
+              <td className="px-1.5 py-1 text-xs text-muted">{period === 0 ? "Dag" : period}</td>
               {week.days.map((day) => {
                 const cell = period === 0 ? undefined : visible.find((item) => item.day === day.day && item.period === period);
                 const hidden = period > 0 && week.cells.some((item) => item.day === day.day && item.period === period) && !cell;
                 const chips = week.dayItems.filter((item) => item.date === day.date && item.period === period);
                 const color = cell ? edgeColor(cell.subject, week.colors) : "";
                 return (
-                  <td key={day.date} className="px-1 py-1">
-                    <div className="flex flex-col gap-1">
+                  <td key={day.date} className="px-0.5 py-0.5">
+                    <div className="flex flex-col gap-0.5">
                       {cell && !hidden ? (
-                        <button type="button" onClick={() => onOpen(cell)} style={color ? { borderLeftColor: color } : undefined} className={`flex w-full flex-col gap-1 rounded-xl border border-line border-l-4 ${color ? "" : "border-l-ihh-blue"} bg-page px-2 py-2 text-left hover:bg-ihh-blue-soft`}>
-                          <span className="font-semibold">{cell.subject}</span>
-                          <span className="text-xs text-muted">{cell.className}{cell.room ? ` · ${cell.room}` : ""}{cell.teacher ? ` · ${cell.teacher}` : ""}</span>
-                          {cell.topic ? <span className="text-xs">{cell.topic}</span> : null}
-                          <span className="flex flex-wrap gap-1">
-                            {cell.marks.map((mark) => <span key={mark.id} className={`rounded-full px-2 py-0.5 text-xs font-medium ${markTone(mark.scale, mark.kind)}`}>{markLabel(mark.scale, mark.kind)} · {mark.title}</span>)}
-                          </span>
+                        <button type="button" onClick={() => onOpen(cell)} style={color ? { borderLeftColor: color } : undefined} className={`flex w-full flex-col gap-0.5 rounded-lg border border-line border-l-4 ${color ? "" : "border-l-ihh-blue"} bg-page px-1.5 py-1 text-left hover:bg-ihh-blue-soft`}>
+                          <span className="text-sm font-semibold leading-tight">{cell.subject}</span>
+                          <span className="text-[11px] leading-tight text-muted">{cell.className}{cell.room ? ` · ${cell.room}` : ""}{cell.teacher ? ` · ${cell.teacher}` : ""}</span>
+                          {cell.topic ? <span className="text-[11px] leading-tight">{cell.topic}</span> : null}
+                          {cell.marks.map((mark) => (
+                            <span key={mark.id} className={`block rounded px-1 py-0.5 text-[11px] font-semibold leading-tight ${markBar(mark)}`}>{markLabel(mark.scale, mark.kind)} · {mark.title}</span>
+                          ))}
                         </button>
                       ) : null}
                       {chips.map((item) => <DayChip key={item.id} item={item} />)}
                       {week.canPlan ? (
-                        <button type="button" aria-label={period === 0 ? `Iets inplannen op ${day.label}, hele dag` : `Iets inplannen op ${day.label} uur ${period}`} onClick={() => onPlan(day.date, period)} className={`rounded-xl px-2 text-left text-xs text-muted hover:bg-ihh-blue-soft ${cell ? "py-0.5" : "flex min-h-10 items-center justify-center border border-dashed border-line"}`}>
+                        <button type="button" aria-label={period === 0 ? `Iets inplannen op ${day.label}, hele dag` : `Iets inplannen op ${day.label} uur ${period}`} onClick={() => onPlan(day.date, period)} className={`rounded-lg px-1 text-left text-[11px] text-muted hover:bg-ihh-blue-soft ${cell ? "py-0" : "flex min-h-7 items-center justify-center border border-dashed border-line"}`}>
                           +
                         </button>
-                      ) : !cell && chips.length === 0 ? <span className="block h-8" /> : null}
+                      ) : !cell && chips.length === 0 ? <span className="block h-6" /> : null}
                     </div>
                   </td>
                 );
               })}
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -430,8 +440,8 @@ function PlanDialog({
     }).finally(() => setBusy(false));
   }
 
-  return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Inplannen">
+  return overlay(
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Inplannen">
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface p-4 shadow-soft">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -603,6 +613,13 @@ const sorts: { id: string; kind: "task" | "test"; scale: PlanScale; label: strin
   { id: "material", kind: "task", scale: "material", label: "Niet vergeten" },
 ];
 
+function markBar(mark: PlanMark): string {
+  if (mark.kind === "task" && mark.scale !== "material") return "bg-ihh-orange text-white";
+  if (mark.scale === "large" || mark.scale === "exam") return "bg-danger text-white";
+  if (mark.kind === "test") return "bg-ihh-blue text-on-primary";
+  return "bg-chip text-ink";
+}
+
 function markLabel(scale: PlanScale, kind: "task" | "test"): string {
   return sorts.find((item) => item.scale === scale && item.kind === kind)?.label ?? (kind === "test" ? "Toets" : "Taak");
 }
@@ -615,7 +632,7 @@ function markTone(scale: PlanScale, kind: "task" | "test"): string {
   return "bg-ihh-blue-soft text-ihh-blue";
 }
 
-function Editor({ cell, date, onClose, onSaved }: { cell: PlanCell; date: string; onClose: () => void; onSaved: () => void }) {
+function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff: boolean; date: string; onClose: () => void; onSaved: () => void }) {
   const [topic, setTopic] = useState(cell.topic);
   const [homework, setHomework] = useState(cell.homework);
   const [linkUrl, setLinkUrl] = useState(cell.linkUrl);
@@ -637,8 +654,11 @@ function Editor({ cell, date, onClose, onSaved }: { cell: PlanCell; date: string
     setFile({ fileName: picked.name, fileMime: picked.type || "application/octet-stream", fileBase64: btoa(binary) });
   }
 
-  return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Lesuur">
+  const courseId = cell.subjectId ? `${cell.classId}~${cell.subjectId}` : "";
+  const jump = "inline-flex h-9 items-center rounded-full border border-line bg-page px-3 text-sm font-semibold text-ihh-blue";
+
+  return overlay(
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Lesuur">
       <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-surface p-4 shadow-soft">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -647,6 +667,11 @@ function Editor({ cell, date, onClose, onSaved }: { cell: PlanCell; date: string
             {cell.teacher ? <p className="text-sm text-muted">{cell.teacher}</p> : null}
           </div>
           <button type="button" className="text-sm font-medium text-ihh-blue" onClick={onClose}>Sluiten</button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {courseId ? <Link to="/vak/$courseId" params={{ courseId }} className={jump}>Naar het vak</Link> : null}
+          {staff && cell.subjectId ? <Link to="/punten" search={{ klas: cell.classId, vak: cell.subjectId }} className={jump}>Puntenboek</Link> : null}
+          {staff ? <Link to="/afwezigheden" search={{ slot: cell.slotId, date }} className={jump}>Aanwezigheden van dit uur</Link> : null}
         </div>
         {error ? <p className="mt-2 text-sm text-ihh-orange">{error}</p> : null}
         {!cell.canEdit ? (
@@ -711,7 +736,6 @@ function Editor({ cell, date, onClose, onSaved }: { cell: PlanCell; date: string
         )}
         <LessonNotes slotId={cell.slotId} date={date} />
         <FileLinks cell={cell} />
-        {cell.canEdit ? <Link to="/afwezigheden" search={{ slot: cell.slotId, date }} className="mt-3 inline-block text-sm font-semibold text-ihh-blue">Klaslijst van dit uur</Link> : null}
       </div>
     </div>
   );
@@ -850,8 +874,8 @@ function TodoCard({
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="font-semibold">Nog te doen en vergaderingen</h2>
-      <p className="mt-1 text-sm text-muted">Toetsen, taken, to do's en vergaderingen. Wat je plant komt ook in de agenda.</p>
+      <h2 className="font-semibold">{role === "student" ? "Mijn to do's" : "Nog te doen en vergaderingen"}</h2>
+      <p className="mt-1 text-sm text-muted">{role === "student" ? "Alleen voor jou. Taken en toetsen voor de klas zet de leerkracht." : "Toetsen, taken, to do's en vergaderingen. Wat je plant komt ook in de agenda."}</p>
       {items.length === 0 ? <p className="mt-3 text-sm text-muted">Niets open tot de komende weken.</p> : (
         <ul className="mt-3 flex max-h-72 flex-col gap-2 overflow-y-auto">
           {items.map((item) => (

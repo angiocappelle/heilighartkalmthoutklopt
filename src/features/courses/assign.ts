@@ -48,7 +48,7 @@ async function openSql(): Promise<Sql> {
 
 async function teacherOf(sql: Sql, userId: string): Promise<{ teacherId: string; name: string; forSomeoneElse: boolean } | null> {
   const lens = await readLens(sql, userId);
-  if (lens?.kind === "student") return null;
+  if (lens?.kind === "student" || lens?.kind === "parent") return null;
   const teacherId = lens?.kind === "teacher"
     ? lens.personId
     : (await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`)[0]?.id;

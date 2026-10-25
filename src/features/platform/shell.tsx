@@ -1,9 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, BookOpen, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Menu, Search, Users } from "lucide-react";
+import { Bell, BookOpen, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Menu, Monitor, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { jumpTargets, pinChoices, primaryModules, staffChrome } from "@/features/platform/modules";
+import { jumpTargets, pinChoices, primaryModules } from "@/features/platform/modules";
 import { getNavBar, saveNavPins } from "@/features/platform/nav-api";
 import type { StartDashboard } from "@/features/start/types";
 import { getMyCourses } from "@/features/courses/api";
@@ -13,7 +13,6 @@ import { guide } from "@/features/guide/chapters";
 import { getNotices, type NoticeItem } from "@/features/platform/notices";
 import { clearView, getViewState } from "@/features/preview/api";
 import { UserButton } from "@/lib/auth/gates";
-import { authEnabled } from "@/lib/auth/client";
 import { MfaGate } from "@/features/mfa/gate";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
@@ -27,6 +26,7 @@ const navIcon: Record<string, typeof House> = {
   oudercontact: Users,
   punten: GraduationCap,
   rapporten: FileText,
+  reservaties: Monitor,
   zorg: HeartHandshake,
 };
 
@@ -56,6 +56,7 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
     { id: "oudercontact", title: "Oudercontact", detail: "Zelf een uur kiezen", href: "/oudercontact" },
     { id: "punten", title: "Punten", detail: "Resultaten", href: "/punten" },
     { id: "rapporten", title: "Rapporten", detail: "Commentaar en afdrukken", href: "/rapporten" },
+    { id: "reservaties", title: "Reservaties", detail: "Lokalen, karren en ICT", href: "/reservaties" },
     { id: "afwezigheden", title: "Afwezigheden", detail: "Aanwezig, te laat of afwezig", href: "/afwezigheden" },
     { id: "zorg", title: "Zorg", detail: "Leerlingvolgsysteem", href: "/zorg" },
     { id: "vakken", title: "Vakken", detail: "Lesmateriaal en opdrachten", href: "/vakken" },
@@ -92,39 +93,37 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
 
 export function PlatformShell({ data, children }: { data?: StartDashboard; children: ReactNode }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const [viewing, setViewing] = useState<{ kind: "student" | "teacher"; name: string; detail: string } | null>(null);
+  const [viewing, setViewing] = useState<{ kind: "student" | "teacher" | "parent"; name: string; detail: string } | null>(null);
   const signedIn = useCurrentUserState();
   useEffect(() => {
     if (!signedIn.user) return;
     getViewState().then((state) => setViewing(state.viewing)).catch(() => setViewing(null));
   }, [signedIn.user?.id]);
   return (
-    <div className="min-h-screen bg-page">
+    <div className="min-h-screen bg-page pb-16 lg:pb-0">
       <MfaGate
         chrome={
           <>
             {viewing ? (
               <div className="flex flex-wrap items-center justify-between gap-2 bg-ihh-orange px-3 py-2 text-sm text-white">
-                <p>Je bekijkt de site als {viewing.kind === "student" ? "leerling" : "leerkracht"} <span className="font-semibold">{viewing.name}</span>{viewing.detail ? ` · ${viewing.detail}` : ""}.</p>
+                <p>Je bekijkt de site als {viewing.kind === "student" ? "leerling" : viewing.kind === "parent" ? "ouder" : "leerkracht"} <span className="font-semibold">{viewing.name}</span>{viewing.detail ? ` · ${viewing.detail}` : ""}. Berichten blijven van jouw account.</p>
                 <button type="button" className="rounded-full bg-white/15 px-3 py-1 font-semibold" onClick={() => { clearView().then(() => window.location.assign("/profiel")); }}>Terug naar mijn account</button>
               </div>
             ) : null}
             <header className="sticky top-0 z-30 bg-ihh-blue text-on-primary">
-              <div className="flex h-14 items-center gap-2 px-3">
+              <div className="flex h-14 items-center gap-1 px-2 sm:gap-2 sm:px-3">
                 <Link to="/" aria-label="Instituut Heilig Hart" className="flex h-10 shrink-0 items-center rounded-lg bg-white px-1.5">
                   <img src="/logo-ihh-mark.png" alt="" className="h-8 w-auto" />
                 </Link>
-                <div className="flex min-w-0 items-center gap-2 pr-1">
-                  <Identity path={path} />
-                </div>
                 <nav className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" aria-label="Hoofdmenu">
                   <Bar data={data} path={path} />
                 </nav>
-                <div className="ml-auto flex items-center gap-0.5">
-                  <ToolButtons data={data} path={path} />
+                <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                  <ToolButtons data={data} path={path} viewing={viewing} />
                 </div>
               </div>
             </header>
+            <BottomBar path={path} />
           </>
         }
       >
@@ -134,25 +133,31 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
   );
 }
 
-function Identity({ path }: { path: string }) {
+function ProfileBubble({ path, viewing }: { path: string; viewing: { name: string } | null }) {
   const { user, isPending } = useCurrentUserState();
-  const name = isPending ? "" : user?.displayName || user?.primaryEmail || (authEnabled ? "Aanmelden" : staffChrome.name);
-  const initials = name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || staffChrome.initials;
+  if (!isPending && !user) {
+    return <Link to="/login" className={`${navButton} px-3`}>Aanmelden</Link>;
+  }
+  const name = viewing?.name || user?.displayName || user?.primaryEmail || "";
+  const initials = name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "·";
   return (
-    <Link
-      to="/profiel"
-      className={`flex min-w-0 items-center gap-2 rounded-xl py-1 pr-1 ${path.startsWith("/profiel") ? "bg-on-primary/15" : ""}`}
-    >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ihh-orange text-sm font-semibold text-ink">
-        {isPending ? "" : initials}
-      </span>
-      <span className="truncate text-sm font-semibold">{isPending ? "…" : name}</span>
+    <Link to="/profiel" aria-label={viewing ? `Je bekijkt ${name}` : "Profiel"} title={name} className={`flex size-10 items-center justify-center rounded-full ${path.startsWith("/profiel") ? "bg-on-primary/15" : ""}`}>
+      <span className={`flex size-8 items-center justify-center rounded-full text-sm font-semibold text-ink ${viewing ? "bg-white" : "bg-ihh-orange"}`}>{isPending ? "" : initials}</span>
     </Link>
+  );
+}
+
+function BottomBar({ path }: { path: string }) {
+  const items = [
+    { id: "start" as const, label: "Start" },
+    { id: "planner" as const, label: "Agenda" },
+    { id: "punten" as const, label: "Punten" },
+    { id: "berichten" as const, label: "Berichten" },
+  ];
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-stretch justify-around border-t border-white/10 bg-ihh-blue pb-[env(safe-area-inset-bottom)] text-on-primary lg:hidden" aria-label="Snelmenu">
+      {items.map((item) => <ModuleLink key={item.id} id={item.id} path={path} compact={false} bottom />)}
+    </nav>
   );
 }
 
@@ -160,43 +165,84 @@ function moduleLabel(id: string): string {
   return primaryModules.find((item) => item.id === id)?.label ?? id;
 }
 
+type NavSnap = { pins: string[]; canPin: boolean; contact: boolean; desk: boolean };
+let navSnap: NavSnap | null = null;
+const navKey = "klopt-nav";
+
+function readNavSnap(): NavSnap | null {
+  if (navSnap) return navSnap;
+  if (typeof sessionStorage === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(navKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as NavSnap;
+    if (!parsed || !Array.isArray(parsed.pins)) return null;
+    navSnap = { pins: parsed.pins.filter((id) => typeof id === "string"), canPin: Boolean(parsed.canPin), contact: Boolean(parsed.contact), desk: Boolean(parsed.desk) };
+    return navSnap;
+  } catch {
+    return null;
+  }
+}
+
+function writeNavSnap(next: NavSnap) {
+  navSnap = next;
+  try {
+    sessionStorage.setItem(navKey, JSON.stringify(next));
+  } catch {
+    /* de balk mag ook zonder geheugen blijven staan */
+  }
+}
+
 function Bar({ data, path }: { data?: StartDashboard; path: string }) {
   const { user, isPending } = useCurrentUserState();
-  const [pins, setPins] = useState<string[]>([]);
-  const [canPin, setCanPin] = useState(false);
-  const [contact, setContact] = useState(false);
+  const cached = readNavSnap();
+  const [pins, setPins] = useState<string[]>(cached?.pins ?? []);
+  const [canPin, setCanPin] = useState(cached?.canPin ?? false);
+  const [contact, setContact] = useState(cached?.contact ?? true);
+  const [desk, setDesk] = useState(cached?.desk ?? false);
   useEffect(() => {
     if (isPending) return;
     if (!user) {
       setPins([]);
       setCanPin(false);
       setContact(true);
+      setDesk(false);
       return;
     }
     getNavBar().then((bar) => {
-      setPins(bar.pins);
-      setCanPin(bar.canPin);
-      setContact(bar.contact);
+      const next = { pins: bar.pins, canPin: bar.canPin, contact: bar.contact, desk: bar.desk };
+      writeNavSnap(next);
+      setPins(next.pins);
+      setCanPin(next.canPin);
+      setContact(next.contact);
+      setDesk(next.desk);
     }).catch(() => {
-      setPins([]);
-      setCanPin(false);
-      setContact(false);
+      if (!readNavSnap()) {
+        setPins([]);
+        setCanPin(false);
+        setContact(false);
+        setDesk(false);
+      }
     });
   }, [user?.id, isPending]);
   return (
     <>
       <ModuleLink id="start" path={path} />
       <CoursesMenu path={path} canPin={canPin} />
-      {pins.filter((id) => id !== "oudercontact" || contact).filter((id) => id !== "vakken").map((id) => <ModuleLink key={id} id={id} path={path} compact />)}
-      <MainMenu data={data} path={path} pins={pins} canPin={canPin} contact={contact} onPins={setPins} />
+      <ModuleLink id="berichten" path={path} />
+      {user && !canPin && pins.includes("punten") ? <ModuleLink id="punten" path={path} /> : null}
+      <ModuleLink id="planner" path={path} />
+      <MainMenu data={data} path={path} pins={pins} canPin={canPin} contact={contact} desk={desk} onPins={setPins} />
     </>
   );
 }
 
-function ModuleLink({ id, path, compact = false, inMenu = false }: { id: string; path: string; compact?: boolean; inMenu?: boolean }) {
-  const label = moduleLabel(id);
+function ModuleLink({ id, path, compact = false, inMenu = false, bottom = false }: { id: string; path: string; compact?: boolean; inMenu?: boolean; bottom?: boolean }) {
+  const label = id === "planner" && !inMenu ? "Agenda" : moduleLabel(id);
   const active = id === "start" ? path === "/" : path.startsWith(`/${id}`);
-  const className = inMenu ? `${menuItem} ${active ? "bg-ihh-blue-soft" : ""}` : `${navButton} ${active ? "bg-on-primary/15" : ""}`;
+  const className = bottom
+    ? `flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${active ? "text-white" : "text-on-primary/75"}`
+    : inMenu ? `${menuItem} ${active ? "bg-ihh-blue-soft" : ""}` : `${navButton} ${active ? "bg-on-primary/15" : ""}`;
   const inner = (
     <>
       <NavGlyph id={id} />
@@ -208,8 +254,9 @@ function ModuleLink({ id, path, compact = false, inMenu = false }: { id: string;
   if (id === "berichten") return <Link to="/berichten" className={className}>{inner}</Link>;
   if (id === "planner") return <Link to="/planner" className={className}>{inner}</Link>;
   if (id === "oudercontact") return <Link to="/oudercontact" className={className}>{inner}</Link>;
-  if (id === "punten") return <Link to="/punten" className={className}>{inner}</Link>;
+  if (id === "punten") return <Link to="/punten" search={{ klas: "", vak: "" }} className={className}>{inner}</Link>;
   if (id === "rapporten") return <Link to="/rapporten" search={{ period: "", classes: "", afdruk: "" }} className={className}>{inner}</Link>;
+  if (id === "reservaties") return <Link to="/reservaties" className={className}>{inner}</Link>;
   if (id === "zorg") return <Link to="/zorg" className={className}>{inner}</Link>;
   if (id === "afwezigheden") return <Link to="/afwezigheden" search={{ slot: "", date: "" }} className={className}>{inner}</Link>;
   if (id === "vakken") return <Link to="/vakken" className={className}>{inner}</Link>;
@@ -222,6 +269,7 @@ function MainMenu({
   pins,
   canPin,
   contact,
+  desk,
   onPins,
 }: {
   data?: StartDashboard;
@@ -229,11 +277,12 @@ function MainMenu({
   pins: string[];
   canPin: boolean;
   contact: boolean;
+  desk: boolean;
   onPins: (pins: string[]) => void;
 }) {
   const [note, setNote] = useState<string | null>(null);
   const links = (data?.links ?? []).filter((link): link is typeof link & { url: string } => Boolean(link.showInMenu && link.url));
-  const daily = ["berichten", "planner", "afwezigheden", "punten"];
+  const daily = ["berichten", "planner", "afwezigheden", "punten", "reservaties"];
 
   function toggle(id: string) {
     const next = pins.includes(id) ? pins.filter((item) => item !== id) : [...pins, id];
@@ -256,6 +305,13 @@ function MainMenu({
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={`${menuContent} max-h-[min(32rem,70vh)] w-80 overflow-y-auto`} sideOffset={8} align="start">
           <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Dagelijks</p>
+          {desk ? (
+            <DropdownMenu.Item asChild>
+              <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`${menuItem} ${path.startsWith("/admin") ? "bg-ihh-blue-soft" : ""}`}>
+                Administratie
+              </Link>
+            </DropdownMenu.Item>
+          ) : null}
           <div className="grid grid-cols-2 gap-0.5 px-1">
             <DropdownMenu.Item asChild><ModuleLink id="start" path={path} inMenu /></DropdownMenu.Item>
             {daily.map((id) => <DropdownMenu.Item key={id} asChild><ModuleLink id={id} path={path} inMenu /></DropdownMenu.Item>)}
@@ -357,17 +413,30 @@ function CoursesMenu({ path, canPin }: { path: string; canPin: boolean }) {
   );
 }
 
-function ToolButtons({ data, path }: { data?: StartDashboard; path: string }) {
+function ToolButtons({ data, path, viewing }: { data?: StartDashboard; path: string; viewing: { name: string } | null }) {
   return (
     <>
+      <AdminMark />
       <Notices />
       <SearchDialog data={data} path={path} />
-      <Link to="/handleiding" className={`${navButton} px-2`} aria-label="Handleiding">
+      <Link to="/handleiding" className={`${navButton} hidden px-2 sm:inline-flex`} aria-label="Handleiding">
         <CircleHelp className="size-4" aria-hidden />
       </Link>
       <AccountMenu />
+      <ProfileBubble path={path} viewing={viewing} />
     </>
   );
+}
+
+function AdminMark() {
+  const { user, isPending } = useCurrentUserState();
+  const [desk, setDesk] = useState(false);
+  useEffect(() => {
+    if (isPending || !user) return;
+    getNavBar().then((bar) => setDesk(bar.desk)).catch(() => setDesk(false));
+  }, [user?.id, isPending]);
+  if (!desk) return null;
+  return <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`${navButton} hidden sm:inline-flex`}>Admin</Link>;
 }
 
 function Notices() {

@@ -19,6 +19,7 @@ export const primaryModules: PlatformModule[] = [
   { id: "oudercontact", label: "Oudercontact", status: "live" },
   { id: "punten", label: "Punten", status: "live" },
   { id: "rapporten", label: "Rapporten", status: "live" },
+  { id: "reservaties", label: "Reservaties", status: "live" },
   { id: "zorg", label: "Zorg", status: "live" },
 ];
 
@@ -32,7 +33,7 @@ export const jumpTargets = [
 ] as const;
 
 /** Onderdelen die een leerkracht in de balk mag vastzetten. Start blijft altijd staan. */
-export const pinChoices = ["berichten", "planner", "afwezigheden", "punten", "rapporten", "zorg", "oudercontact", "vakken"] as const;
+export const pinChoices = ["berichten", "planner", "afwezigheden", "punten", "rapporten", "reservaties", "zorg", "oudercontact", "vakken"] as const;
 
 export const teacherPins = ["berichten", "planner", "afwezigheden"] as const;
 export const studentPins = ["berichten", "planner", "punten"] as const;

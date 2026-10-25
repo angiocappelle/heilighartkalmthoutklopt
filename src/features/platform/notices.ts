@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { mailOwners } from "@/features/messages/api";
+import { mailOwners, ownerSets } from "@/features/messages/api";
 import { authMiddleware } from "@/lib/auth/middleware";
 
 export type NoticeItem = {
@@ -30,7 +30,7 @@ export const getNotices = createServerFn({ method: "GET" })
         from mailbox b
         join messages m on m.id = b.message_id
         where b.folder = 'inbox' and b.read_at is null
-          and (b.owner_kind, b.owner_id) in (select * from unnest(${owners.map((owner) => owner.kind)}::text[], ${owners.map((owner) => owner.id)}::text[]))
+          and owner_in(b.owner_kind, b.owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
         order by m.created_at desc
         limit 8
       `;

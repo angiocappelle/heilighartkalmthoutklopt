@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/rapporten",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Rapporten — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 353,
+      "bodyTextHash": "f313a3897c543cf0e2d1910e0d8c9f03189d9ae8edb913634eac84e52a665f2c",
+      "bodyTextPrefix": "A Aanmelden Start Vakken Menu Rapporten Meld je aan om een rappo",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/rapporten.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Rapporten — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 346,
+      "bodyTextHash": "17f0286d57d0da36fe83d6f4cec12b909c55c540fc99c6d960dbe22e616846e1",
+      "bodyTextPrefix": "A Aanmelden Start Menu Rapporten Meld je aan om een rapport te z",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/rapporten-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/rapporten.json"
+}

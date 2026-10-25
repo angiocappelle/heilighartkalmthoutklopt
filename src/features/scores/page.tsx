@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { PlatformShell } from "@/features/platform/shell";
-import { countedPoints, median, parseMarkInput, spreadBuckets, subjectResult, type MarkItem, type RoundMode, type RoundTo } from "@/features/scores/calc";
+import { countedPoints, median, parseMarkInput, spreadBuckets, subjectResult, type RoundMode, type RoundTo, type ScoreKind } from "@/features/scores/calc";
 import { deleteAssessment, getScoreBook, publishPeriod, saveAssessment, saveConduct, savePeriod, savePeriodMeta, saveScoreRule, saveScores, setScoreBlackout, setScoreRelease } from "@/features/scores/api";
-import type { ScoreBook, ScoreCell, ScoreKind } from "@/features/scores/types";
+import type { ScoreBook, ScoreCell } from "@/features/scores/types";
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/ui/date-field";
+import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
 import { SignInGate } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -33,21 +35,21 @@ function cellText(cell: ScoreCell): string {
   return String(cell.score).replace(".", ",");
 }
 
-function markTone(score: number | null, max: number): "pass" | "fail" | "empty" {
+function markTone(score: number | null, max: number): "empty" | "pass" | "fail" {
   if (score === null || max <= 0) return "empty";
   return score / max >= 0.5 ? "pass" : "fail";
 }
 
-function toneClass(tone: "pass" | "fail" | "empty"): string {
+function toneClass(tone: "empty" | "pass" | "fail"): string {
   if (tone === "pass") return "bg-ok-soft font-semibold text-ok";
   if (tone === "fail") return "bg-danger-soft font-semibold text-danger";
   return "bg-page text-muted";
 }
 
-function toneFor(raw: string, max: number): "pass" | "fail" | "empty" {
+function toneFor(raw: string, max: number): string {
   const parsed = parseMarkInput(raw);
   if (parsed.error || parsed.status) return "empty";
-  return markTone(countedPoints(parsed, max), max);
+  return toneClass(markTone(countedPoints(parsed, max), max));
 }
 
 function nice(iso: string): string {
@@ -56,7 +58,7 @@ function nice(iso: string): string {
   return `${day}-${month}-${year}`;
 }
 
-function shownItem(item: ScoreBook["subjects"][number]["items"][number]): string {
+function shownItem(item: { hidden: boolean; status: string; letter: string; score: number | null; maxScore: number }): string {
   if (item.hidden) return "verborgen";
   if (item.status) return item.status;
   if (item.letter) return item.letter;
@@ -64,13 +66,13 @@ function shownItem(item: ScoreBook["subjects"][number]["items"][number]): string
   return `${item.score}/${item.maxScore}`;
 }
 
-export function ScoresPage() {
+export function ScoresPage({ klas = "", vak = "" }: { klas?: string; vak?: string }) {
   const { isPending } = useCurrentUserState();
   return (
     <PlatformShell>
       {isPending ? <div className="h-64 animate-pulse bg-chip" /> : (
         <SignInGate fallback={<SignedOut />}>
-          <Book />
+          <Book klas={klas} vak={vak} />
         </SignInGate>
       )}
     </PlatformShell>
@@ -87,23 +89,21 @@ function SignedOut() {
   );
 }
 
-function Book() {
+function Book({ klas, vak }: { klas: string; vak: string }) {
   const [book, setBook] = useState<ScoreBook | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [periodId, setPeriodId] = useState("");
-  const [courseKey, setCourseKey] = useState("");
+  const [courseKey, setCourseKey] = useState(klas && vak ? `${klas}|${vak}` : "");
   const [childId, setChildId] = useState("");
 
   async function load(next?: { periodId?: string; courseKey?: string; childId?: string }) {
     const course = (next?.courseKey ?? courseKey).split("|");
-    const data = await getScoreBook({
-      data: {
-        periodId: next?.periodId ?? periodId,
-        classId: course[0] ?? "",
-        subjectId: course[1] ?? "",
-        childId: next?.childId ?? childId,
-      },
-    });
+    const data = await getScoreBook({ data: {
+      periodId: next?.periodId ?? periodId,
+      classId: course[0] ?? "",
+      subjectId: course[1] ?? "",
+      childId: next?.childId ?? childId,
+    } });
     setBook(data);
     setPeriodId(data.periodId);
     setCourseKey(data.classId ? `${data.classId}|${data.subjectId}` : "");
@@ -121,13 +121,22 @@ function Book() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-ihh-blue">Punten</p>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {book?.role === "student" || book?.role === "parent" ? "Resultaten" : "Puntenboek"}
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{book?.role === "student" || book?.role === "parent" ? "Resultaten" : "Puntenboek"}</h1>
         </div>
         {book && book.periods.length > 0 ? (
-          <select value={periodId} onChange={(event) => { setPeriodId(event.target.value); void load({ periodId: event.target.value }); }} className="h-10 rounded-xl border border-line bg-surface px-3 text-sm">
-            {book.periods.map((period) => <option key={period.id} value={period.id}>{period.name}{period.published ? " · rapport" : ""}{period.frozen ? " · bevroren" : ""}{period.weight !== 1 ? ` · gewicht ${period.weight}` : ""}</option>)}
+          <select
+            value={periodId}
+            onChange={(event) => {
+              setPeriodId(event.target.value);
+              load({ periodId: event.target.value });
+            }}
+            className="h-10 rounded-xl border border-line bg-surface px-3 text-sm"
+          >
+            {book.periods.map((period) => (
+              <option key={period.id} value={period.id}>
+                {period.name}{period.published ? " · rapport" : ""}{period.frozen ? " · bevroren" : ""}{period.weight !== 1 ? ` · gewicht ${period.weight}` : ""}
+              </option>
+            ))}
           </select>
         ) : null}
       </header>
@@ -137,7 +146,7 @@ function Book() {
       ) : book.role === "admin" && book.periods.length === 0 ? (
         <PeriodForm onDone={() => load().catch((caught) => setError(errorText(caught)))} />
       ) : book.role === "student" || book.role === "parent" ? (
-        <Results book={book} onChild={(id) => { setChildId(id); void load({ childId: id }); }} />
+        <Results book={book} onChild={(id) => { setChildId(id); load({ childId: id }); }} />
       ) : (
         <>
           {book.role === "admin" ? (
@@ -161,7 +170,7 @@ function Book() {
             <Matrix
               book={book}
               courseKey={courseKey}
-              onCourse={(key) => { setCourseKey(key); void load({ courseKey: key }); }}
+              onCourse={(key) => { setCourseKey(key); load({ courseKey: key }); }}
               onChanged={() => load().catch((caught) => setError(errorText(caught)))}
             />
           )}
@@ -171,9 +180,7 @@ function Book() {
   );
 }
 
-function PeriodForm({
-  compact, published, periodId, blackout, frozen, periodWeight, startsOn, endsOn, onDone,
-}: {
+function PeriodForm({ compact, published, periodId, blackout, frozen, periodWeight, startsOn, endsOn, onDone }: {
   compact?: boolean;
   published?: boolean;
   periodId?: string;
@@ -191,7 +198,6 @@ function PeriodForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setWeight(String(periodWeight ?? 1).replace(".", ",")); }, [periodWeight]);
-
   function saveMeta(nextFrozen: boolean) {
     if (!periodId) return;
     setBusy(true);
@@ -200,25 +206,24 @@ function PeriodForm({
       .catch((caught) => setError(errorText(caught)))
       .finally(() => setBusy(false));
   }
-
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">{compact ? "Evaluatieperiode" : "Eerste periode"}</h2>
         {compact && periodId ? (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" onClick={() => { setBusy(true); publishPeriod({ data: { periodId, published: !published } }).then(onDone).catch((caught) => setError(errorText(caught))).finally(() => setBusy(false)); }}>
-              {published ? "Rapport intrekken" : "Rapport publiceren"}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => { setBusy(true); setScoreBlackout({ data: !blackout }).then(onDone).catch((caught) => setError(errorText(caught))).finally(() => setBusy(false)); }}>
-              {blackout ? "Punten weer tonen" : "Tijdens examens geen punten tonen"}
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => {
+              setBusy(true);
+              publishPeriod({ data: { periodId, published: !published } }).then(onDone).catch((caught) => setError(errorText(caught))).finally(() => setBusy(false));
+            }}>{published ? "Rapport intrekken" : "Rapport publiceren"}</Button>
+            <Button type="button" variant="outline" onClick={() => {
+              setBusy(true);
+              setScoreBlackout({ data: !blackout }).then(onDone).catch((caught) => setError(errorText(caught))).finally(() => setBusy(false));
+            }}>{blackout ? "Punten weer tonen" : "Tijdens examens geen punten tonen"}</Button>
           </div>
         ) : null}
       </div>
-      {compact && startsOn && endsOn ? (
-        <p className="mt-2 text-sm text-muted">Deze periode loopt van {nice(startsOn)} tot {nice(endsOn)}. Bevriezen sluit het boek voor leerkrachten.</p>
-      ) : null}
+      {compact && startsOn && endsOn ? <p className="mt-2 text-sm text-muted">Deze periode loopt van {nice(startsOn)} tot {nice(endsOn)}. Bevriezen sluit het boek voor leerkrachten.</p> : null}
       <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]" onSubmit={(event) => {
         event.preventDefault();
         setBusy(true);
@@ -233,9 +238,7 @@ function PeriodForm({
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <Input label="Gewicht in het jaar" value={weight} onChange={(event) => setWeight(event.target.value)} hint="30, 30 en 40 telt zo mee in het jaartotaal." />
           <Button type="button" variant="secondary" loading={busy} onClick={() => saveMeta(Boolean(frozen))}>Gewicht bewaren</Button>
-          <Button type="button" variant={frozen ? "secondary" : "outline"} loading={busy} onClick={() => saveMeta(!frozen)}>
-            {frozen ? "Puntenboek openen" : "Puntenboek bevriezen"}
-          </Button>
+          <Button type="button" variant={frozen ? "secondary" : "outline"} loading={busy} onClick={() => saveMeta(!frozen)}>{frozen ? "Puntenboek openen" : "Puntenboek bevriezen"}</Button>
         </div>
       ) : null}
       {error ? <p className="mt-2 text-sm text-ihh-orange">{error}</p> : null}
@@ -260,9 +263,7 @@ function Results({ book, onChild }: { book: ScoreBook; onChild: (id: string) => 
           <p className="mt-1 text-sm">Dit is het officiële rapport van deze periode, goedgekeurd door de klassenraad.</p>
           {book.conduct ? <p className="mt-2 text-sm">Gedrag: {book.conduct}</p> : null}
         </section>
-      ) : (
-        <p className="text-sm text-muted">De punten worden nog ingevuld. Het officiële rapport volgt wanneer de school het publiceert.</p>
-      )}
+      ) : <p className="text-sm text-muted">De punten worden nog ingevuld. Het officiële rapport volgt wanneer de school het publiceert.</p>}
       {book.subjects.length === 0 ? <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">Nog geen toetsen in deze periode.</p> : (
         <div className="grid gap-3 sm:grid-cols-2">
           {book.subjects.map((subject) => {
@@ -272,8 +273,7 @@ function Results({ book, onChild }: { book: ScoreBook; onChild: (id: string) => 
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="font-semibold">{subject.subject}</h2>
                   <p className={`rounded-2xl px-3 py-2 text-lg leading-none ${toneClass(tone)}`}>
-                    {subject.average === null ? "—" : subject.average}
-                    <span className="text-xs font-medium">/{subject.base}</span>
+                    {subject.average === null ? "—" : subject.average}<span className="text-xs font-medium">/{subject.base}</span>
                   </p>
                 </div>
                 <p className="mt-1 text-xs text-muted">
@@ -289,9 +289,7 @@ function Results({ book, onChild }: { book: ScoreBook; onChild: (id: string) => 
                         <span className="text-xs text-muted">{kindLabel[item.kind]} · weging {item.weight}{item.hidden ? " · nog niet zichtbaar" : ""}</span>
                         {item.comment ? <span className="block text-xs text-ink">{item.comment}</span> : null}
                       </span>
-                      <span className={`shrink-0 rounded-full px-2 py-1 text-xs ${toneClass(item.status ? "empty" : markTone(item.letter ? countedPoints({ score: null, letter: item.letter }, item.maxScore) : item.score, item.maxScore))}`}>
-                        {shownItem(item)}
-                      </span>
+                      <span className={`shrink-0 rounded-full px-2 py-1 text-xs ${toneClass(item.status ? "empty" : markTone(item.letter ? countedPoints({ score: null, letter: item.letter }, item.maxScore) : item.score, item.maxScore))}`}>{shownItem(item)}</span>
                     </li>
                   ))}
                 </ul>
@@ -331,7 +329,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
     setComments(notes);
   }, [book]);
 
-  function marksFor(studentId: string): MarkItem[] {
+  function marksFor(studentId: string) {
     return book.columns.map((column) => {
       const parsed = parseMarkInput(draft[cellKey(column.id, studentId)] ?? "");
       return {
@@ -351,7 +349,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
       if (parsed.error) return null;
       return countedPoints(parsed, column.maxScore);
     }).filter((score): score is number => score !== null);
-    const average = points.length ? Math.round((points.reduce((sum, score) => sum + score, 0) / points.length) * 10) / 10 : null;
+    const average = points.length ? Math.round(points.reduce((sum, score) => sum + score, 0) / points.length * 10) / 10 : null;
     const percents = column.maxScore > 0 ? points.map((score) => score / column.maxScore) : [];
     return {
       average,
@@ -375,17 +373,12 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
       return;
     }
     setError(null);
-    saveScores({
-      data: {
-        assessmentId,
-        marks: [{ studentId, score: parsed.score, comment: comments[key] ?? "", status: parsed.status, letter: parsed.letter }],
-      },
-    }).catch((caught) => setError(errorText(caught)));
+    saveScores({ data: { assessmentId, marks: [{ studentId, score: parsed.score, comment: comments[key] ?? "", status: parsed.status, letter: parsed.letter }] } }).catch((caught) => setError(errorText(caught)));
   }
 
   function focusCell(col: number, row: number) {
-    const next = document.querySelector<HTMLInputElement>(`[data-col="${col}"][data-row="${row}"]`);
-    if (next) next.focus();
+    const next = document.querySelector(`[data-col="${col}"][data-row="${row}"]`);
+    if (next instanceof HTMLElement) next.focus();
     else if (row !== 0) focusCell(col + 1, 0);
   }
 
@@ -407,7 +400,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
           continue;
         }
         const key = cellKey(column.id, student.id);
-        next[key] = raw.toUpperCase() === raw ? raw : raw;
+        next[key] = raw;
         const list = byColumn.get(column.id) ?? [];
         list.push({ studentId: student.id, score: parsed.score, comment: comments[key] ?? "", status: parsed.status, letter: parsed.letter });
         byColumn.set(column.id, list);
@@ -434,22 +427,24 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
         <div className="flex gap-2 overflow-x-auto pb-1">
           {book.courses.map((course) => {
             const key = `${course.classId}|${course.subjectId}`;
-            const on = key === courseKey;
             return (
-              <button key={key} type="button" onClick={() => onCourse(key)} className={`h-10 shrink-0 rounded-full px-4 text-sm font-medium ${on ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
+              <button key={key} type="button" onClick={() => onCourse(key)} className={`h-10 shrink-0 rounded-full px-4 text-sm font-medium ${key === courseKey ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
                 {course.className} · {course.subjectName}
               </button>
             );
           })}
         </div>
-        <p className="text-sm text-muted">
-          {book.rule.noExam
-            ? `Dit vak heeft geen examen. Alles is dagelijks werk, op ${book.rule.reportBase}.`
-            : `Dagelijks werk telt voor ${book.rule.dwShare}%, het examen voor ${100 - book.rule.dwShare}%. Het rapport staat op ${book.rule.reportBase}.`}
-          {" "}G is 80%, V is 60%, ONV is 40%. WA, OA, VRIJ en NA tellen niet als een nul.
-        </p>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-muted">Groen is minstens de helft. Enter of pijltje omlaag gaat naar de volgende leerling. Plakken vanuit Excel mag.</p>
+          <HelpNote>
+            <p>
+              {book.rule.noExam
+                ? `Dit vak heeft geen examen. Alles is dagelijks werk, op ${book.rule.reportBase}.`
+                : `Dagelijks werk telt voor ${book.rule.dwShare}%, het examen voor ${100 - book.rule.dwShare}%. Het rapport staat op ${book.rule.reportBase}.`}
+              {" "}G is 80%, V is 60%, ONV is 40%. WA, OA, VRIJ en NA tellen niet als een nul.
+            </p>
+            <p className="mt-1">Groen is minstens de helft. Enter of pijltje omlaag gaat naar de volgende leerling. Plakken vanuit Excel mag.</p>
+            <p className="mt-1">Onder elke taak: klasgemiddelde, mediaan, laagste en hoogste. De staafjes zijn 0–50, 50–70, 70–85 en 85–100 procent.</p>
+          </HelpNote>
           {book.canEdit ? (
             <button type="button" className="ml-auto h-10 rounded-full bg-ihh-blue px-4 text-sm font-semibold text-on-primary" onClick={() => setAdding((open) => !open)}>{adding ? "Sluiten" : "Nieuwe evaluatie"}</button>
           ) : null}
@@ -457,9 +452,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
       </div>
       {book.frozen ? (
         <p className="rounded-2xl bg-ihh-orange-soft px-4 py-3 text-sm">
-          {book.role === "admin"
-            ? "Dit puntenboek is bevroren. Jij kan nog wijzigen, leerkrachten niet."
-            : "Dit puntenboek is bevroren na de deliberatie. Vraag de directie om het te openen."}
+          {book.role === "admin" ? "Dit puntenboek is bevroren. Jij kan nog wijzigen, leerkrachten niet." : "Dit puntenboek is bevroren na de deliberatie. Vraag de directie om het te openen."}
         </p>
       ) : null}
       {book.role === "admin" ? (
@@ -498,7 +491,6 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
           <div className="flex items-end"><Button type="submit">Toevoegen</Button></div>
         </form>
       ) : null}
-      <p className="text-xs text-muted">Onder elke taak: klasgemiddelde, mediaan, laagste en hoogste. De staafjes zijn 0–50, 50–70, 70–85 en 85–100 procent.</p>
       <div className="max-h-[70vh] overflow-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[40rem] border-collapse text-sm">
           <thead className="sticky top-0 z-20 bg-ihh-blue text-on-primary">
@@ -509,12 +501,11 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
                   <span className="block">{column.title}</span>
                   <span className="block text-xs font-normal text-on-primary/80">{column.kind === "exam" ? "Examen" : "Dagelijks werk"} · {kindLabel[column.kind]} · /{column.maxScore} · ×{column.weight}</span>
                   {book.canEdit ? (
-                    <input
-                      type="date"
-                      aria-label={`Zichtbaar vanaf ${column.title}`}
-                      defaultValue={column.visibleOn}
-                      className="mt-1 h-7 rounded bg-white/95 px-1 text-xs text-ink"
-                      onChange={(event) => setScoreRelease({ data: { id: column.id, visibleOn: event.target.value } }).catch((caught) => setError(errorText(caught)))}
+                    <DateField
+                      ariaLabel={`Zichtbaar vanaf ${column.title}`}
+                      value={column.visibleOn}
+                      className="mt-1 h-7 w-full rounded bg-white/95 px-1 text-xs text-ink"
+                      onChange={(iso) => setScoreRelease({ data: { id: column.id, visibleOn: iso } }).catch((caught) => setError(errorText(caught)))}
                     />
                   ) : null}
                   {book.canEdit ? <button type="button" className="text-xs underline" onClick={() => deleteAssessment({ data: column.id }).then(onChanged).catch((caught) => setError(errorText(caught)))}>schrappen</button> : null}
@@ -528,7 +519,9 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
               const result = outcomes[row];
               return (
                 <tr key={student.id} className={`border-t border-line ${row % 2 === 1 ? "bg-page/70" : "bg-surface"}`}>
-                  <th className={`sticky left-0 z-10 px-3 py-2 text-left font-medium ${row % 2 === 1 ? "bg-page" : "bg-surface"}`}>{student.alert ? <span title={student.alert} className="mr-1 text-ihh-orange">●</span> : null}{student.name}</th>
+                  <th className={`sticky left-0 z-10 px-3 py-2 text-left font-medium ${row % 2 === 1 ? "bg-page" : "bg-surface"}`}>
+                    {student.alert ? <span title={student.alert} className="mr-1 text-ihh-orange">●</span> : null}{student.name}
+                  </th>
                   {book.columns.map((column, col) => {
                     const key = cellKey(column.id, student.id);
                     return (
@@ -544,9 +537,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
                           onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
                           onFocus={() => setFocus({ assessmentId: column.id, studentId: student.id })}
                           onBlur={() => saveCell(column.id, student.id)}
-                          onPaste={(event) => {
-                            if (pasteGrid(col, row, event.clipboardData.getData("text"))) event.preventDefault();
-                          }}
+                          onPaste={(event) => { if (pasteGrid(col, row, event.clipboardData.getData("text"))) event.preventDefault(); }}
                           onKeyDown={(event) => {
                             if (event.key === "Enter" || event.key === "ArrowDown") {
                               event.preventDefault();
@@ -564,9 +555,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
                   <td className="px-2">
                     <span className={`inline-flex min-w-12 justify-center rounded-full px-2 py-1 ${toneClass(markTone(result?.total ?? null, book.rule.reportBase))}`}>{result?.total ?? "—"}</span>
                     <span className="mt-1 block text-[10px] leading-tight text-muted">
-                      DW {result?.dw ?? "—"}{book.rule.noExam ? "" : ` · EX ${result?.exam ?? "—"}`}
-                      {result?.provisional ? " · voorlopig" : ""}
-                      {student.year !== null ? ` · jaar ${student.year}` : ""}
+                      DW {result?.dw ?? "—"}{book.rule.noExam ? "" : ` · EX ${result?.exam ?? "—"}`}{result?.provisional ? " · voorlopig" : ""}{student.year !== null ? ` · jaar ${student.year}` : ""}
                     </span>
                   </td>
                 </tr>
@@ -595,8 +584,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
         <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="text-sm font-semibold">{focusedStudent.name}</p>
           <p className="text-sm text-muted">{focusedColumn.title} · maximum {focusedColumn.maxScore}. Ouders zien deze zin bij het cijfer.</p>
-          <label className="mt-3 flex flex-col gap-1 text-sm">
-            Korte opmerking of reden
+          <label className="mt-3 flex flex-col gap-1 text-sm">Korte opmerking of reden
             <input
               value={comments[cellKey(focus.assessmentId, focus.studentId)] ?? ""}
               onChange={(event) => setComments((current) => ({ ...current, [cellKey(focus.assessmentId, focus.studentId)]: event.target.value }))}
@@ -614,11 +602,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
               {book.students.map((student) => (
                 <label key={student.id} className="grid gap-1 text-sm sm:grid-cols-[12rem_1fr] sm:items-center">
                   <span>{student.name}</span>
-                  <input
-                    defaultValue={student.conduct}
-                    onBlur={(event) => saveConduct({ data: { periodId: book.periodId, studentId: student.id, conduct: event.target.value } }).catch((caught) => setError(errorText(caught)))}
-                    className="h-10 rounded-xl border border-line px-3"
-                  />
+                  <input defaultValue={student.conduct} onBlur={(event) => saveConduct({ data: { periodId: book.periodId, studentId: student.id, conduct: event.target.value } }).catch((caught) => setError(errorText(caught)))} className="h-10 rounded-xl border border-line px-3" />
                 </label>
               ))}
             </div>
@@ -644,7 +628,6 @@ function RuleForm({ book, onDone }: { book: ScoreBook; onDone: () => void }) {
     setRoundMode(book.rule.roundMode);
     setRoundTo(book.rule.roundTo);
   }, [book.subjectId, book.rule.dwShare, book.rule.noExam, book.rule.reportBase, book.rule.roundMode, book.rule.roundTo]);
-
   return (
     <form className="mt-2 grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={(event) => {
       event.preventDefault();

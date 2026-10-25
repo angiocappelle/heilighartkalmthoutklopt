@@ -3,8 +3,10 @@ import { getAuditLog, type AuditLine } from "@/features/audit/api";
 import { clearStaffMfa, getMfaStatus, listMfaStaff, setMfaMode, type MfaPerson } from "@/features/mfa/api";
 import { getToolbox, runDueToolboxSync, saveToolbox, syncToolbox, syncToolboxFile, type ToolboxState } from "@/features/toolbox/api";
 import { Button } from "@/components/ui/button";
+import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
 import { PasswordDesk } from "@/features/profile/passwords";
+import { MicrosoftForm } from "@/features/microsoft/form";
 
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
@@ -35,12 +37,14 @@ export function ToolboxPanel() {
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
       <h2 className="font-semibold">Toolbox</h2>
-      <p className="text-sm text-muted">Toolbox leest Informat of Wisa en is de bron voor klassen en leerlingen. Klopt haalt die lijst op via de leerlingenkaarten-API. Punten, foto's en commentaar blijven van deze site.</p>
-      <ol className="list-decimal pl-5 text-sm text-muted">
-        <li>Vraag bij de Toolbox-helpdesk een API-gebruiker voor leerlingenkaarten.</li>
-        <li>Zet hier het https-adres van jullie Toolbox, die gebruiker en het wachtwoord.</li>
-        <li>Kies dagelijks of wekelijks. Bij het openen van dit scherm loopt een sync als de termijn voorbij is. Je kunt ook meteen synchroniseren.</li>
-      </ol>
+      <HelpNote>
+        <p>Toolbox leest Informat of Wisa en is de bron voor klassen en leerlingen. Klopt haalt die lijst op via de leerlingenkaarten-API. Punten, foto's en commentaar blijven van deze site.</p>
+        <ol className="mt-2 list-decimal pl-5">
+          <li>Vraag bij de Toolbox-helpdesk een API-gebruiker voor leerlingenkaarten.</li>
+          <li>Zet hier het https-adres van jullie Toolbox, die gebruiker en het wachtwoord.</li>
+          <li>Kies dagelijks of wekelijks. Bij het openen van dit scherm loopt een sync als de termijn voorbij is. Je kunt ook meteen synchroniseren.</li>
+        </ol>
+      </HelpNote>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {report ? <p className="text-sm text-ok">{report}</p> : null}
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => {
@@ -100,16 +104,18 @@ export function SecurityPanel() {
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
       <h2 className="font-semibold">Beveiliging</h2>
-      <p className="mt-1 text-sm text-muted">Zorgdossiers van minderjarigen horen op een server die de directie of de DPO goedkeurt. Zet dat vast vóór er echte dossiers in staan.</p>
-      <ul className="mt-2 flex flex-col gap-1 text-sm text-muted">
-        <li>Een nieuw account kiest zelf een wachtwoord en bevestigt daarna de code uit de schoolmail. Zonder die code komt niemand binnen, ook niet als iemand het adres raadt. Vertrok de mail niet, dan staat de code bij Wachtwoorden.</li>
-        <li>Elke pagina vraagt een aangemeld account. Beheeracties kijken nog eens na of je beheerder bent.</li>
-        <li>Een notitie of afspraak in het leerlingvolgsysteem ziet de leerling, tenzij je Intern houden aanvinkt. Dan zien enkel de auteur, het zorgteam en de directie die.</li>
-        <li>Rapporten voor leerlingen en ouders verschijnen pas als de periode gepubliceerd is.</li>
-        <li>Wachtwoorden van accounts, de mailserver en Toolbox worden versleuteld bewaard. Een wijziging meldt andere sessies af. Wissen van iemand anders stuurt een mail met een code; jij ziet het nieuwe wachtwoord niet.</li>
-        <li>Beheerders en leerkrachten vullen een code in. Die blijft 4 uur geldig op dit toestel. Daarna, of op een ander toestel, volgt de code opnieuw. Leerlingen en ouders slaan die stap over.</li>
-        <li>Bij het aanzetten krijg je 8 herstelcodes. Schrijf ze op papier. Elk werkt één keer als de telefoon weg is.</li>
-      </ul>
+      <HelpNote label="Uitleg over accounts">
+        <p>Zorgdossiers van minderjarigen horen op een server die de directie of de DPO goedkeurt. Zet dat vast vóór er echte dossiers in staan.</p>
+        <ul className="mt-2 flex flex-col gap-1">
+          <li>Een nieuw account kiest zelf een wachtwoord en bevestigt daarna de code uit de schoolmail. Zonder die code komt niemand binnen, ook niet als iemand het adres raadt. Vertrok de mail niet, dan staat de code bij Wachtwoorden.</li>
+          <li>Elke pagina vraagt een aangemeld account. Beheeracties kijken nog eens na of je beheerder bent.</li>
+          <li>Een notitie of afspraak in het leerlingvolgsysteem ziet de leerling, tenzij je Intern houden aanvinkt. Dan zien enkel de auteur, het zorgteam en de directie die.</li>
+          <li>Rapporten voor leerlingen en ouders verschijnen pas als de periode gepubliceerd is.</li>
+          <li>Wachtwoorden van accounts, de mailserver en Toolbox worden versleuteld bewaard. Een wijziging meldt andere sessies af. Wissen van iemand anders stuurt een mail met een code; jij ziet het nieuwe wachtwoord niet.</li>
+          <li>Beheerders en leerkrachten vullen een code in. Die blijft 4 uur geldig op dit toestel. Daarna, of op een ander toestel, volgt de code opnieuw. Leerlingen en ouders slaan die stap over.</li>
+          <li>Bij het aanzetten krijg je 8 herstelcodes. Schrijf ze op papier. Elk werkt één keer als de telefoon weg is.</li>
+        </ul>
+      </HelpNote>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
       <label className="mt-3 flex max-w-md flex-col gap-1.5 text-sm font-medium">Zelf uitzetten
         <select value={mode} onChange={(event) => {
@@ -137,6 +143,7 @@ export function SecurityPanel() {
         </div>
       ) : null}
       <PasswordDesk />
+      <MicrosoftForm />
       <div className="mt-4 border-t border-line pt-4">
         <h3 className="text-sm font-semibold">Logboek</h3>
         <p className="mt-1 text-sm text-muted">Wie een punt, een afwezigheid, een zorgfiche of een wachtwoord wijzigde.</p>

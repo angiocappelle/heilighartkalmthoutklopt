@@ -1,0 +1,450 @@
+import { n as createServerFn } from "./ssr.mjs";
+import { t as authMiddleware } from "./middleware-iRBCdEIk.mjs";
+import { requireAdmin } from "./access-DjDdDOpF.mjs";
+import { t as ensureSchoolSchema } from "./schema-IamwLCj6.mjs";
+import { t as createServerRpc } from "./createServerRpc-CN-evIEF.mjs";
+import { c as ruleFrom, s as reportFigure, u as subjectResult } from "./calc-BZNqgwMK.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/api-BJnGLOk9.js
+function plain(value, max) {
+	if (typeof value !== "string") return "";
+	return value.replace(/[<>]/g, "").trim().slice(0, max);
+}
+function day(value) {
+	return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+}
+function stamp(value) {
+	if (!value) return "";
+	if (value instanceof Date) return value.toISOString().slice(0, 10);
+	return String(value).slice(0, 10);
+}
+async function ensureYears(sql) {
+	const rows = await sql`select id, phase from school_years`;
+	if (!rows.some((row) => row.phase === "open")) await sql`
+      insert into school_years (id, label, phase, starts_on, ends_on)
+      values ('year-open', '2026-2027', 'open', '2026-09-01', '2027-06-30')
+      on conflict (id) do nothing
+    `;
+	if (!rows.some((row) => row.phase === "next")) await sql`
+      insert into school_years (id, label, phase, starts_on, ends_on)
+      values ('year-next', '2027-2028', 'next', '2027-09-01', '2028-06-30')
+      on conflict (id) do nothing
+    `;
+}
+var getYearDesk_createServerFn_handler = createServerRpc({
+	id: "ba69cc99fbfcebd04642bf083941523d83dcebdd8b0f5ddd402d1fcde213614d",
+	name: "getYearDesk",
+	filename: "src/features/years/api.ts"
+}, (opts) => getYearDesk.__executeServer(opts));
+var getYearDesk = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(getYearDesk_createServerFn_handler, async ({ context }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	await ensureYears(sql);
+	const years = await sql`
+      select id, label, phase, starts_on, ends_on from school_years where phase in ('open', 'next')
+    `;
+	const open = years.find((row) => row.phase === "open");
+	const next = years.find((row) => row.phase === "next");
+	const live = await sql`
+      select
+        (select count(*) from school_classes where closed_on = '') as classes,
+        (select count(*) from students s join school_classes c on c.id = s.class_id where c.closed_on = '') as students
+    `;
+	const classes = await sql`
+      select c.id, c.name, c.grade, count(s.id) as count
+      from year_classes c
+      left join year_students s on s.class_id = c.id
+      where c.year_id = ${next.id}
+      group by c.id, c.name, c.grade
+      order by c.name
+    `;
+	const students = await sql`
+      select id, first_name, last_name, student_number, email, class_id
+      from year_students where year_id = ${next.id}
+      order by last_name, first_name
+    `;
+	return {
+		open: {
+			id: open.id,
+			label: open.label,
+			startsOn: stamp(open.starts_on),
+			endsOn: stamp(open.ends_on),
+			classes: Number(live[0]?.classes ?? 0),
+			students: Number(live[0]?.students ?? 0)
+		},
+		next: {
+			id: next.id,
+			label: next.label,
+			startsOn: stamp(next.starts_on),
+			endsOn: stamp(next.ends_on)
+		},
+		classes: classes.map((row) => ({
+			id: row.id,
+			name: row.name,
+			grade: row.grade,
+			count: Number(row.count)
+		})),
+		students: students.map((row) => ({
+			id: row.id,
+			firstName: row.first_name,
+			lastName: row.last_name,
+			number: row.student_number,
+			email: row.email,
+			classId: row.class_id ?? ""
+		}))
+	};
+});
+var saveYearLabels_createServerFn_handler = createServerRpc({
+	id: "9719205c8efc99c7a2c10b50aaed20618563a9898bbb5b844aa8a09817b148e3",
+	name: "saveYearLabels",
+	filename: "src/features/years/api.ts"
+}, (opts) => saveYearLabels.__executeServer(opts));
+var saveYearLabels = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const openStart = day(input.openStart);
+	const openEnd = day(input.openEnd);
+	const nextStart = day(input.nextStart);
+	const nextEnd = day(input.nextEnd);
+	if (!openStart || !openEnd || !nextStart || !nextEnd) throw new Error("Vul begin- en einddatum in.");
+	if (openEnd < openStart || nextEnd < nextStart) throw new Error("De einddatum ligt voor de startdatum.");
+	return {
+		openLabel: plain(input.openLabel, 40) || "Schooljaar",
+		openStart,
+		openEnd,
+		nextLabel: plain(input.nextLabel, 40) || "Volgend schooljaar",
+		nextStart,
+		nextEnd
+	};
+}).handler(saveYearLabels_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	await ensureYears(sql);
+	await sql`update school_years set label = ${data.openLabel}, starts_on = ${data.openStart}, ends_on = ${data.openEnd} where phase = 'open'`;
+	await sql`update school_years set label = ${data.nextLabel}, starts_on = ${data.nextStart}, ends_on = ${data.nextEnd} where phase = 'next'`;
+});
+var saveNextClass_createServerFn_handler = createServerRpc({
+	id: "c87c524fa92225ade33910955f731e8300d64fc5cd372e2f4447477fa8325b14",
+	name: "saveNextClass",
+	filename: "src/features/years/api.ts"
+}, (opts) => saveNextClass.__executeServer(opts));
+var saveNextClass = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const name = plain(input.name, 20);
+	if (name.length < 1) throw new Error("Geef de klas een naam.");
+	return {
+		name,
+		grade: plain(input.grade, 8)
+	};
+}).handler(saveNextClass_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	await ensureYears(sql);
+	const yearId = (await sql`select id from school_years where phase = 'next' limit 1`)[0]?.id;
+	if (!yearId) throw new Error("Er is geen volgend schooljaar.");
+	if ((await sql`select id from year_classes where year_id = ${yearId} and lower(name) = lower(${data.name}) limit 1`)[0]) throw new Error("Die klas staat al in de voorbereiding.");
+	await sql`insert into year_classes (id, year_id, name, grade) values (${crypto.randomUUID()}, ${yearId}, ${data.name}, ${data.grade})`;
+});
+var deleteNextClass_createServerFn_handler = createServerRpc({
+	id: "1abb2c8455228c6e19830e764631e72445a5e99f80f5615d59923e75af3247ad",
+	name: "deleteNextClass",
+	filename: "src/features/years/api.ts"
+}, (opts) => deleteNextClass.__executeServer(opts));
+var deleteNextClass = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((id) => plain(id, 80)).handler(deleteNextClass_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	await (await requireAdmin(context.userId))`delete from year_classes where id = ${data}`;
+});
+var saveNextStudent_createServerFn_handler = createServerRpc({
+	id: "177b393e8714f03f4c7d17cb2959d2e9ed6a159970beeab9bf883e4d1a4a34b9",
+	name: "saveNextStudent",
+	filename: "src/features/years/api.ts"
+}, (opts) => saveNextStudent.__executeServer(opts));
+var saveNextStudent = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const firstName = plain(input.firstName, 60);
+	const lastName = plain(input.lastName, 60);
+	if (!firstName || !lastName) throw new Error("Voor- en achternaam zijn verplicht.");
+	return {
+		firstName,
+		lastName,
+		number: plain(input.number, 32),
+		email: plain(input.email, 120).toLowerCase(),
+		classId: plain(input.classId, 80)
+	};
+}).handler(saveNextStudent_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	await ensureYears(sql);
+	const yearId = (await sql`select id from school_years where phase = 'next' limit 1`)[0]?.id ?? "";
+	const source = data.number ? await sql`select id from students where student_number = ${data.number} limit 1` : await sql`select id from students where lower(first_name) = lower(${data.firstName}) and lower(last_name) = lower(${data.lastName}) limit 1`;
+	await sql`
+      insert into year_students (id, year_id, class_id, source_student_id, first_name, last_name, student_number, email)
+      values (${crypto.randomUUID()}, ${yearId}, ${data.classId || null}, ${source[0]?.id ?? null}, ${data.firstName}, ${data.lastName}, ${data.number}, ${data.email})
+    `;
+});
+var deleteNextStudent_createServerFn_handler = createServerRpc({
+	id: "7e6900a1cc7902c69b9cf92632c0c1667a45d7c6c6d1cfcc9c8adfa5ea09d43b",
+	name: "deleteNextStudent",
+	filename: "src/features/years/api.ts"
+}, (opts) => deleteNextStudent.__executeServer(opts));
+var deleteNextStudent = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((id) => plain(id, 80)).handler(deleteNextStudent_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	await (await requireAdmin(context.userId))`delete from year_students where id = ${data}`;
+});
+var importNextStudents_createServerFn_handler = createServerRpc({
+	id: "948830ca90b0bffdc51d8194ec5626aa07b7261621fe3255ad54d907657436ed",
+	name: "importNextStudents",
+	filename: "src/features/years/api.ts"
+}, (opts) => importNextStudents.__executeServer(opts));
+var importNextStudents = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((text) => {
+	if (typeof text !== "string" || text.length < 2 || text.length > 1e6) throw new Error("Het bestand is leeg of te groot.");
+	return text;
+}).handler(importNextStudents_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	await ensureYears(sql);
+	const yearId = (await sql`select id from school_years where phase = 'next' limit 1`)[0]?.id ?? "";
+	const lines = data.split(/\r?\n/).filter((line) => line.trim());
+	const head = (lines[0] ?? "").split(/[;,]/).map((cell) => cell.trim().toLowerCase());
+	const at = (names) => head.findIndex((cell) => names.includes(cell));
+	const first = at(["voornaam", "firstname"]);
+	const last = at([
+		"achternaam",
+		"naam",
+		"lastname"
+	]);
+	const klas = at(["klas", "class"]);
+	const number = at(["leerlingnummer", "nummer"]);
+	const email = at(["email", "e-mail"]);
+	if (first < 0 || last < 0 || klas < 0) throw new Error("De CSV heeft voornaam, achternaam en klas nodig.");
+	let created = 0;
+	for (const line of lines.slice(1)) {
+		const cells = line.split(/[;,]/).map((cell) => cell.trim());
+		const firstName = cells[first] ?? "";
+		const lastName = cells[last] ?? "";
+		const className = cells[klas] ?? "";
+		if (!firstName || !lastName || !className) continue;
+		let classRow = await sql`select id from year_classes where year_id = ${yearId} and lower(name) = lower(${className}) limit 1`;
+		if (!classRow[0]) {
+			const id = crypto.randomUUID();
+			await sql`insert into year_classes (id, year_id, name) values (${id}, ${yearId}, ${className.slice(0, 20)})`;
+			classRow = [{ id }];
+		}
+		const studentNumber = number >= 0 ? (cells[number] ?? "").slice(0, 32) : "";
+		const mail = email >= 0 ? (cells[email] ?? "").toLowerCase().slice(0, 120) : "";
+		const source = studentNumber ? await sql`select id from students where student_number = ${studentNumber} limit 1` : [];
+		await sql`
+        insert into year_students (id, year_id, class_id, source_student_id, first_name, last_name, student_number, email)
+        values (${crypto.randomUUID()}, ${yearId}, ${classRow[0].id}, ${source[0]?.id ?? null}, ${firstName.slice(0, 60)}, ${lastName.slice(0, 60)}, ${studentNumber}, ${mail})
+      `;
+		created += 1;
+	}
+	return `${created} leerlingen in de voorbereiding gezet.`;
+});
+var startNextYear_createServerFn_handler = createServerRpc({
+	id: "1269155f72b3afa3cf7ca05691af4a6afc4c96752b5401b38370d30742afc413",
+	name: "startNextYear",
+	filename: "src/features/years/api.ts"
+}, (opts) => startNextYear.__executeServer(opts));
+var startNextYear = createServerFn({ method: "POST" }).middleware([authMiddleware]).handler(startNextYear_createServerFn_handler, async ({ context }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	await ensureYears(sql);
+	const years = await sql`
+      select id, label, phase, starts_on, ends_on from school_years where phase in ('open', 'next')
+    `;
+	const open = years.find((row) => row.phase === "open");
+	const next = years.find((row) => row.phase === "next");
+	if (!open || !next) throw new Error("Schooljaren ontbreken.");
+	const draftClasses = await sql`select id, name, grade from year_classes where year_id = ${next.id}`;
+	if (draftClasses.length === 0) throw new Error("Zet eerst klassen in het volgend schooljaar.");
+	const live = await sql`
+      select s.id, s.class_id, c.name as class_name
+      from students s join school_classes c on c.id = s.class_id
+      where c.closed_on = ''
+    `;
+	for (const row of live) await sql`
+        insert into year_memberships (year_id, student_id, class_id, class_name)
+        values (${open.id}, ${row.id}, ${row.class_id}, ${row.class_name})
+        on conflict (year_id, student_id) do nothing
+      `;
+	await sql`update school_classes set closed_on = ${open.id} where closed_on = ''`;
+	await sql`
+      update evaluation_periods
+      set year_label = ${open.label}
+      where year_label = '' and starts_on <= ${stamp(open.ends_on)}
+    `;
+	const classMap = /* @__PURE__ */ new Map();
+	for (const item of draftClasses) {
+		const id = crypto.randomUUID();
+		classMap.set(item.id, id);
+		await sql`insert into school_classes (id, name, grade) values (${id}, ${item.name}, ${item.grade})`;
+	}
+	const drafts = await sql`
+      select id, class_id, source_student_id, first_name, last_name, student_number, email from year_students where year_id = ${next.id}
+    `;
+	for (const pupil of drafts) {
+		const classId = pupil.class_id ? classMap.get(pupil.class_id) ?? null : null;
+		if (!classId) continue;
+		const existing = pupil.source_student_id ? await sql`select id from students where id = ${pupil.source_student_id} limit 1` : pupil.student_number ? await sql`select id from students where student_number = ${pupil.student_number} limit 1` : [];
+		if (existing[0]) await sql`
+          update students
+          set class_id = ${classId}, first_name = ${pupil.first_name}, last_name = ${pupil.last_name},
+              email = case when ${pupil.email} = '' then email else ${pupil.email} end
+          where id = ${existing[0].id}
+        `;
+		else await sql`
+          insert into students (id, first_name, last_name, student_number, class_id, email)
+          values (${crypto.randomUUID()}, ${pupil.first_name}, ${pupil.last_name}, ${pupil.student_number}, ${classId}, ${pupil.email})
+        `;
+	}
+	await sql`update school_years set phase = 'archive' where id = ${open.id}`;
+	await sql`update school_years set phase = 'open' where id = ${next.id}`;
+	const startYear = Number(stamp(next.starts_on).slice(0, 4)) + 1;
+	await sql`
+      insert into school_years (id, label, phase, starts_on, ends_on)
+      values (${crypto.randomUUID()}, ${`${startYear}-${startYear + 1}`}, 'next', ${`${startYear}-09-01`}, ${`${startYear + 1}-06-30`})
+    `;
+	return `${next.label} is nu het lopende jaar. ${open.label} blijft beschikbaar voor leerlingen en ouders.`;
+});
+var getArchive_createServerFn_handler = createServerRpc({
+	id: "04a293beda65bcf3beb2fdc74ededc81aa72d36649510c6cd76b09d909766e42",
+	name: "getArchive",
+	filename: "src/features/years/api.ts"
+}, (opts) => getArchive.__executeServer(opts));
+var getArchive = createServerFn({ method: "GET" }).middleware([authMiddleware]).validator((input) => ({
+	yearId: plain(input?.yearId, 80),
+	studentId: plain(input?.studentId, 80)
+})).handler(getArchive_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const { getSql } = await import("./db-BqKj17J0.mjs").then((n) => n.t).then((n) => n.t);
+	const sql = await getSql();
+	const admin = await sql`select user_id from staff_roles where user_id = ${context.userId} and role = 'admin' limit 1`;
+	const own = await sql`
+      select id, first_name || ' ' || last_name as name from students where user_id = ${context.userId}
+    `;
+	const kids = await sql`
+      select s.id, s.first_name || ' ' || s.last_name as name
+      from guardians g join students s on s.id = g.student_id
+      where g.user_id = ${context.userId}
+    `;
+	const people = admin[0] ? await sql`select id, first_name || ' ' || last_name as name from students order by last_name limit 400` : [...own, ...kids];
+	const years = await sql`
+      select id, label, starts_on, ends_on from school_years where phase = 'archive' order by starts_on desc
+    `;
+	const year = years.find((item) => item.id === data.yearId) ?? years[0];
+	const studentId = people.some((item) => item.id === data.studentId) ? data.studentId : people[0]?.id ?? "";
+	if (!year || !studentId) return {
+		years: years.map((item) => ({
+			id: item.id,
+			label: item.label,
+			startsOn: stamp(item.starts_on),
+			endsOn: stamp(item.ends_on)
+		})),
+		yearId: year?.id ?? "",
+		children: people.map((item) => ({
+			id: item.id,
+			name: item.name,
+			className: ""
+		})),
+		studentId,
+		periods: [],
+		absences: {
+			absent: 0,
+			late: 0
+		},
+		tasks: []
+	};
+	const membership = await sql`
+      select class_id, class_name from year_memberships where year_id = ${year.id} and student_id = ${studentId} limit 1
+    `;
+	const periods = await sql`
+      select id, name from evaluation_periods
+      where year_label = ${year.label}
+         or (year_label = '' and starts_on >= ${stamp(year.starts_on)} and starts_on <= ${stamp(year.ends_on)})
+      order by starts_on
+    `;
+	const packed = [];
+	for (const period of periods) {
+		const marks = await sql`
+        select s.id as subject_id, s.name as subject, a.kind, e.score, a.max_score, a.weight, e.status, e.letter, m.body as comment,
+               r.dw_share, r.no_exam, r.report_base, r.round_mode, r.round_to
+        from assessments a
+        join subjects s on s.id = a.subject_id
+        left join score_entries e on e.assessment_id = a.id and e.student_id = ${studentId}
+        left join subject_comments m on m.period_id = a.period_id and m.student_id = ${studentId} and m.subject_id = a.subject_id
+        left join score_rules r on r.subject_id = a.subject_id
+        where a.period_id = ${period.id}
+      `;
+		const bySubject = /* @__PURE__ */ new Map();
+		for (const mark of marks) {
+			const current = bySubject.get(mark.subject_id) ?? {
+				name: mark.subject,
+				items: [],
+				rule: ruleFrom(mark.dw_share === null || mark.dw_share === void 0 ? null : mark),
+				comment: ""
+			};
+			current.items.push({
+				kind: mark.kind,
+				score: mark.score === null || mark.score === void 0 ? null : Number(mark.score),
+				max: Number(mark.max_score) || 1,
+				weight: Number(mark.weight) || 0,
+				status: mark.status ?? "",
+				letter: mark.letter ?? ""
+			});
+			if (mark.comment) current.comment = mark.comment;
+			bySubject.set(mark.subject_id, current);
+		}
+		const council = await sql`select conduct from report_cards where period_id = ${period.id} and student_id = ${studentId}`;
+		packed.push({
+			name: period.name,
+			lines: [...bySubject.values()].map((item) => {
+				const figure = reportFigure(subjectResult(item.items, item.rule), item.rule, true);
+				return {
+					subject: item.name,
+					score: figure === null ? "" : String(figure),
+					comment: item.comment
+				};
+			}),
+			council: council[0]?.conduct ?? ""
+		});
+	}
+	const absence = await sql`
+      select m.status, count(*) as n
+      from attendance_marks m
+      join attendance_rolls r on r.id = m.roll_id
+      where m.student_id = ${studentId} and r.occurs_on >= ${stamp(year.starts_on)} and r.occurs_on <= ${stamp(year.ends_on)}
+      group by m.status
+    `;
+	const tasks = membership[0] ? await sql`
+          select title, coalesce(occurs_on, due_on) as due_on, kind
+          from planner_items
+          where class_id = ${membership[0].class_id}
+            and coalesce(occurs_on, due_on) >= ${stamp(year.starts_on)}
+            and coalesce(occurs_on, due_on) <= ${stamp(year.ends_on)}
+          order by 2 desc
+          limit 30
+        ` : [];
+	return {
+		years: years.map((item) => ({
+			id: item.id,
+			label: item.label,
+			startsOn: stamp(item.starts_on),
+			endsOn: stamp(item.ends_on)
+		})),
+		yearId: year.id,
+		children: people.map((item) => ({
+			id: item.id,
+			name: item.name,
+			className: item.id === studentId ? membership[0]?.class_name ?? "" : ""
+		})),
+		studentId,
+		periods: packed,
+		absences: {
+			absent: Number(absence.find((row) => row.status === "absent")?.n ?? 0),
+			late: Number(absence.find((row) => row.status === "late")?.n ?? 0)
+		},
+		tasks: tasks.map((item) => ({
+			title: item.title,
+			on: stamp(item.due_on),
+			kind: item.kind || "taak"
+		}))
+	};
+});
+//#endregion
+export { deleteNextClass_createServerFn_handler, deleteNextStudent_createServerFn_handler, getArchive_createServerFn_handler, getYearDesk_createServerFn_handler, importNextStudents_createServerFn_handler, saveNextClass_createServerFn_handler, saveNextStudent_createServerFn_handler, saveYearLabels_createServerFn_handler, startNextYear_createServerFn_handler };

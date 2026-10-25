@@ -1,0 +1,1 @@
+import{t as e}from"./page-D_Mnks2w.js";var t=e;export{t as component};
