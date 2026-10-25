@@ -7,6 +7,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { rebuildMailGroups } from "@/features/messages/groups-build";
 import { cleanHtml } from "@/features/messages/clean-html";
 import { readLens } from "@/features/preview/lens";
+import { assertSafeUpload } from "@/lib/safe-file";
 
 type RecipientInput = { kind: PersonKind; personId: string };
 
@@ -575,16 +576,24 @@ async function writeMessage(
   }
 
   const delivered = new Set<string>();
+  const fresh: { kind: "student" | "teacher" | "parent"; id: string }[] = [];
   for (const person of all) {
     const key = `${person.kind}:${person.personId}`;
     if (delivered.has(key)) continue;
     if (person.kind === sender.kind && person.personId === sender.id) continue;
     delivered.add(key);
+    fresh.push({ kind: person.kind, id: person.personId });
     await sql`
       insert into mailbox (user_id, message_id, folder, owner_kind, owner_id)
       values (${person.personId}, ${id}, 'inbox', ${person.kind}, ${person.personId})
       on conflict (owner_kind, owner_id, message_id, folder) do nothing
     `;
+  }
+  try {
+    const { notifyInbox } = await import("@/features/profile/notify");
+    await notifyInbox(sql, userId, sender.name, input.subject, fresh);
+  } catch {
+    /* de mail mag het bericht niet tegenhouden */
   }
   return id;
 }
@@ -629,9 +638,8 @@ function parseFiles(value: unknown): { keep: string[]; fresh: { name: string; mi
     }
     if (typeof file.content !== "string" || !file.content) continue;
     const raw = file.content.includes(",") ? file.content.slice(file.content.indexOf(",") + 1) : file.content;
-    if (raw.length > 1_200_000) throw new Error("Een bijlage is te groot. Houd ze onder ongeveer 800 KB.");
-    const mime = safeMime(typeof file.mime === "string" && file.mime.trim() ? file.mime.trim().slice(0, 80) : "application/octet-stream");
-    fresh.push({ name, mime, content: raw });
+    const mime = typeof file.mime === "string" && file.mime.trim() ? file.mime.trim().slice(0, 120) : "";
+    fresh.push(assertSafeUpload(name, mime, raw));
   }
   if (keep.length + fresh.length > 3) throw new Error("Je kunt maximaal 3 bijlagen toevoegen.");
   return { keep, fresh };
@@ -664,14 +672,43 @@ export const moveMessage = createServerFn({ method: "POST" })
     return input;
   })
   .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     if (data.to === data.from) return;
     const owners = await mailOwners(sql, context.userId);
+    const sets = ownerSets(owners);
+    if (data.to === "trash") {
+      await sql`
+        delete from mailbox box
+        where box.message_id = ${data.id} and box.folder = 'trash'
+          and owner_in(box.owner_kind, box.owner_id, ${sets.accounts}::text[], ${sets.students}::text[], ${sets.teachers}::text[], ${sets.parents}::text[])
+          and exists (
+            select 1 from mailbox source
+            where source.owner_kind = box.owner_kind
+              and source.owner_id = box.owner_id
+              and source.message_id = box.message_id
+              and source.folder = ${data.from}
+          )
+      `;
+    } else {
+      await sql`
+        delete from mailbox box
+        where box.message_id = ${data.id} and box.folder = ${data.from}
+          and owner_in(box.owner_kind, box.owner_id, ${sets.accounts}::text[], ${sets.students}::text[], ${sets.teachers}::text[], ${sets.parents}::text[])
+          and exists (
+            select 1 from mailbox kept
+            where kept.owner_kind = box.owner_kind
+              and kept.owner_id = box.owner_id
+              and kept.message_id = box.message_id
+              and kept.folder = ${data.to}
+          )
+      `;
+    }
     await sql`
       update mailbox set folder = ${data.to}
       where message_id = ${data.id} and folder = ${data.from}
-        and owner_in(owner_kind, owner_id, ${ownerSets(owners).accounts}::text[], ${ownerSets(owners).students}::text[], ${ownerSets(owners).teachers}::text[], ${ownerSets(owners).parents}::text[])
+        and owner_in(owner_kind, owner_id, ${sets.accounts}::text[], ${sets.students}::text[], ${sets.teachers}::text[], ${sets.parents}::text[])
     `;
   });
 

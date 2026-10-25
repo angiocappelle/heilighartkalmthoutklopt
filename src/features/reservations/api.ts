@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { ensureSchoolSchema } from "@/features/profile/schema";
-import type { Bookable, Booking, IctTicket, ReservationDesk, TicketDesk } from "@/features/reservations/types";
+import type { Bookable, Booking, IctTicket, ReservationDesk, RoomLesson, TicketDesk } from "@/features/reservations/types";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
@@ -27,12 +27,54 @@ async function roleOf(sql: Sql, userId: string): Promise<{ admin: boolean; teach
   return { admin: Boolean(admin[0]), teacher: Boolean(teacher[0]), name: users[0]?.name ?? "" };
 }
 
+function roomKey(name: string): string {
+  const slug = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return `rooster-${(slug || "lokaal").slice(0, 40)}`;
+}
+
+export async function syncRosterRooms(sql: Sql): Promise<void> {
+  await sql`alter table bookable_items add column if not exists room_code text not null default ''`;
+  const rooms = await sql<{ room: string }>`select distinct trim(room) as room from schedule_slots where trim(room) <> ''`;
+  if (rooms.length === 0) return;
+  const existing = await sql<{ id: string; name: string; room_code: string }>`
+    select id, name, room_code from bookable_items where kind = 'lokaal'
+  `;
+  const byName = new Map<string, { id: string; room_code: string }>();
+  for (const item of existing) {
+    const code = item.room_code.trim().toLowerCase();
+    const name = item.name.trim().toLowerCase();
+    if (code) byName.set(code, item);
+    if (name) byName.set(name, item);
+  }
+  for (const row of rooms) {
+    const name = row.room.trim();
+    if (!name) continue;
+    const found = byName.get(name.toLowerCase());
+    if (found) {
+      if (!found.room_code.trim()) {
+        await sql`update bookable_items set room_code = ${name} where id = ${found.id} and trim(room_code) = ''`;
+        found.room_code = name;
+      }
+      continue;
+    }
+    const id = roomKey(name);
+    await sql`
+      insert into bookable_items (id, kind, name, detail, room_code)
+      values (${id}, 'lokaal', ${name}, 'Uit het rooster', ${name})
+      on conflict (id) do update set room_code = excluded.room_code
+      where bookable_items.room_code = ''
+    `;
+    byName.set(name.toLowerCase(), { id, room_code: name });
+  }
+}
+
 export const getReservations = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<ReservationDesk> => {
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+    await syncRosterRooms(sql);
     const role = await roleOf(sql, context.userId);
     const items = await sql<{ id: string; kind: string; name: string; detail: string }>`
       select id, kind, name, detail from bookable_items order by kind, name
@@ -44,6 +86,18 @@ export const getReservations = createServerFn({ method: "GET" })
       where b.starts_on >= current_date - 1
       order by b.starts_on, i.name
       limit 200
+    `;
+    const lessons = await sql<{ item_id: string; day_of_week: number | string; period: number | string; subject_label: string; class_name: string; teacher_label: string }>`
+      select b.id as item_id, s.day_of_week, s.period, s.subject_label, c.name as class_name, s.teacher_label
+      from schedule_slots s
+      join school_classes c on c.id = s.class_id
+      join bookable_items b on b.kind = 'lokaal'
+        and trim(s.room) <> ''
+        and (
+          lower(trim(b.room_code)) = lower(trim(s.room))
+          or lower(trim(b.name)) = lower(trim(s.room))
+        )
+      order by s.day_of_week, s.period, c.name
     `;
     const tickets = await sql<{ id: string; user_id: string; who_name: string; desk: string | null; device: string; place: string; problem: string; status: string; created_at: string | Date }>`
       select id, user_id, who_name, desk, device, place, problem, status, created_at
@@ -70,6 +124,14 @@ export const getReservations = createServerFn({ method: "GET" })
         slot: row.slot,
         note: row.note,
         mine: row.user_id === context.userId,
+      })),
+      lessons: lessons.map((row): RoomLesson => ({
+        itemId: row.item_id,
+        day: Number(row.day_of_week),
+        period: Number(row.period),
+        subject: row.subject_label,
+        className: row.class_name,
+        teacher: row.teacher_label,
       })),
       tickets: tickets.map((row) => ({
         id: row.id,

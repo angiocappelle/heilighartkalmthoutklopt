@@ -340,10 +340,15 @@ function Mailbox() {
                       className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-sm text-ihh-blue"
                       onClick={() => {
                         getMessageFile({ data: file.id }).then((loaded) => {
+                          const binary = atob(loaded.content);
+                          const bytes = new Uint8Array(binary.length);
+                          for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+                          const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
                           const link = document.createElement("a");
-                          link.href = `data:${loaded.mime};base64,${loaded.content}`;
+                          link.href = url;
                           link.download = loaded.name;
                           link.click();
+                          URL.revokeObjectURL(url);
                         }).catch((caught) => setError(errorText(caught)));
                       }}
                     >

@@ -69,9 +69,9 @@ async function rememberSession(sql: Sql, userId: string, sessionId: string) {
 }
 
 async function noteAttempt(sql: Sql, userId: string) {
-  await sql`delete from mfa_attempts where user_id = ${userId} and tried_at < now() - interval '10 minutes'`;
-  const rows = await sql<{ n: number | string }>`select count(*) as n from mfa_attempts where user_id = ${userId} and tried_at >= now() - interval '10 minutes'`;
-  if (Number(rows[0]?.n ?? 0) >= 5) throw new Error("Te veel pogingen. Wacht 10 minuten.");
+  await sql`delete from mfa_attempts where user_id = ${userId} and tried_at < now() - interval '15 minutes'`;
+  const rows = await sql<{ n: number | string }>`select count(*) as n from mfa_attempts where user_id = ${userId} and tried_at >= now() - interval '15 minutes'`;
+  if (Number(rows[0]?.n ?? 0) >= 5) throw new Error("Te veel pogingen. Wacht 15 minuten.");
   await sql`insert into mfa_attempts (id, user_id) values (${crypto.randomUUID()}, ${userId})`;
 }
 
@@ -86,12 +86,9 @@ async function microsoftSession(sql: Sql, sessionId: string): Promise<boolean> {
 }
 
 export async function assertStaffMfa(sql: Sql, userId: string): Promise<void> {
-  const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
-  const { ownerEmail } = await import("@/lib/owner.server");
-  if ((users[0]?.email ?? "").trim().toLowerCase() === ownerEmail()) return;
   if (!(await staffOf(sql, userId))) return;
   const rows = await sql<{ enabled: boolean }>`select enabled from mfa_secrets where user_id = ${userId}`;
-  if (!rows[0]?.enabled) throw new Error("Bevestig eerst je tweestapsverificatie.");
+  if (!rows[0]?.enabled) return;
   const { requestAuth } = await import("@/lib/auth/request-auth.server");
   const sessionId = requestAuth.getStore()?.sessionId ?? "";
   if (await microsoftSession(sql, sessionId)) return;
@@ -164,7 +161,7 @@ export const getMfaStatus = createServerFn({ method: "GET" })
     const sessionId = context.sessionId;
     const microsoft = await microsoftSession(sql, sessionId);
     return {
-      staff: staff && !owner,
+      staff: staff,
       owner,
       rescue: owner && (await ownerUsesRescuePassword(sql, context.userId)),
       microsoft,

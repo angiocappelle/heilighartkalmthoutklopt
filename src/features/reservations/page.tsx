@@ -76,6 +76,26 @@ function takenFor(home: ReservationDesk, itemId: string, date: string, slot: str
   return home.bookings.filter((item) => item.itemId === itemId && item.date === date && overlaps(item.slot, slot));
 }
 
+function weekday(iso: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 0;
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const value = date.getUTCDay();
+  return value === 0 ? 7 : value;
+}
+
+function inHalf(period: number, slot: string): boolean {
+  if (slot === "hele dag") return true;
+  if (slot === "voormiddag") return period >= 1 && period <= 4;
+  return period >= 5;
+}
+
+function lessonsFor(home: ReservationDesk, itemId: string, date: string, slot: string) {
+  const day = weekday(date);
+  if (day < 1 || day > 5) return [];
+  return home.lessons.filter((item) => item.itemId === itemId && item.day === day && inHalf(item.period, slot));
+}
+
 function nice(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   const [year, month, day] = iso.split("-");
@@ -230,25 +250,35 @@ function Ask({ home, onDone, onError }: { home: ReservationDesk; onDone: (messag
 
 function Availability({ home, itemId, date, slot }: { home: ReservationDesk; itemId: string; date: string; slot: string }) {
   const moments = ["voormiddag", "namiddag", "hele dag"];
+  const dayLessons = lessonsFor(home, itemId, date, "hele dag");
   return (
     <div className="rounded-xl bg-page p-3">
       <p className="text-sm font-semibold">Vrij op {nice(date)}?</p>
       <ul className="mt-2 flex flex-col gap-1">
         {moments.map((moment) => {
           const hits = takenFor(home, itemId, date, moment);
+          const lessons = lessonsFor(home, itemId, date, moment);
           const on = moment === slot;
           return (
             <li key={moment} className={`flex items-start justify-between gap-3 rounded-lg px-2 py-1.5 text-sm ${on ? "bg-surface" : ""}`}>
               <span className={on ? "font-semibold" : ""}>{slotLabel[moment]}</span>
-              {hits.length === 0 ? (
+              {hits.length === 0 && lessons.length === 0 ? (
                 <span className="font-medium text-ok">Vrij</span>
               ) : (
-                <span className="text-right text-danger">{hits.map((item) => item.who).join(", ")}</span>
+                <span className="text-right">
+                  {hits.length > 0 ? <span className="block text-danger">{hits.map((item) => item.who).join(", ")}</span> : null}
+                  {lessons.map((lesson) => (
+                    <span key={`${lesson.period}-${lesson.className}`} className="block text-ihh-blue">
+                      Uur {lesson.period} · {lesson.className} · {lesson.subject}{lesson.teacher ? ` · ${lesson.teacher}` : ""}
+                    </span>
+                  ))}
+                </span>
               )}
             </li>
           );
         })}
       </ul>
+      {dayLessons.length > 0 ? <p className="mt-2 text-xs text-muted">Dit is een gewone les uit het rooster, geen reservatie. Voormiddag is uur 1 tot 4, namiddag vanaf uur 5.</p> : null}
     </div>
   );
 }

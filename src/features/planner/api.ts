@@ -8,6 +8,7 @@ import { rebuildMailGroups } from "@/features/messages/groups-build";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { assertSafeUpload } from "@/lib/safe-file";
 
 const dayLabel = ["", "Ma", "Di", "Wo", "Do", "Vr"];
 
@@ -603,6 +604,12 @@ export const importUntis = createServerFn({ method: "POST" })
       hours.set(key, { className, subject: row.subject, hours: (current?.hours ?? 0) + 1 });
     }
     await rebuildMailGroups(sql);
+    try {
+      const { syncRosterRooms } = await import("@/features/reservations/api");
+      await syncRosterRooms(sql);
+    } catch {
+      /* het rooster staat er, ook als een lokaal niet meteen gekoppeld raakt */
+    }
     return {
       imported: accepted.length,
       kept,
@@ -718,15 +725,27 @@ export const saveAssessment = createServerFn({ method: "POST" })
       values (${id}, ${slot.class_id}, ${data.title}, ${data.body}, ${data.occursOn}, ${context.userId}, ${data.kind}, ${data.scale}, ${data.slotId}, ${data.occursOn}, '', ${data.body}, ${data.linkUrl}, ${slot.teacher_id})
     `;
     if (data.file) await storeFile(sql, id, data.file);
+    try {
+      const { notifyAgenda } = await import("@/features/profile/notify");
+      await notifyAgenda(sql, {
+        classId: slot.class_id,
+        actorId: context.userId,
+        kind: data.kind === "test" ? "test" : "task",
+        title: data.title,
+        subjectLabel: slot.subject_label,
+        date: data.occursOn,
+      });
+    } catch {
+      /* de agenda blijft staan, ook als de mail niet vertrekt */
+    }
   });
 
 function fileOf(name: unknown, mime: unknown, content: unknown): { name: string; mime: string; content: string } | null {
   if (typeof content !== "string" || !content) return null;
   const raw = content.includes(",") ? content.slice(content.indexOf(",") + 1) : content;
   const cleanName = plain(name, 120) || "bijlage";
-  const cleanMime = plain(mime, 80) || "application/octet-stream";
-  if (raw.length > 1_200_000) throw new Error("De bijlage is te groot (maximaal ongeveer 800 KB).");
-  return { name: cleanName, mime: cleanMime, content: raw };
+  const cleanMime = plain(mime, 120);
+  return assertSafeUpload(cleanName, cleanMime, raw);
 }
 
 async function storeFile(sql: Sql, itemId: string, file: { name: string; mime: string; content: string }) {

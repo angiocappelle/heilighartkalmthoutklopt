@@ -30,6 +30,7 @@
  * a verified id via `@/lib/auth/middleware`.
  */
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { bearer, genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
@@ -211,7 +212,42 @@ export const auth = betterAuth({
   session: { cookieCache: { enabled: true, maxAge: 300 } },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  ...(emailAndPasswordEnabled
+    ? {
+        emailAndPassword: { enabled: true as const },
+        hooks: {
+          before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path !== "/sign-in/email") return;
+            const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
+            if (!email.trim()) return;
+            const { ensureSchoolSchema } = await import("@/features/profile/schema");
+            const { getSql } = await import("@/lib/db");
+            const { assertLoginAllowed } = await import("./login-limit.server");
+            const { APIError } = await import("better-auth/api");
+            await ensureSchoolSchema();
+            try {
+              await assertLoginAllowed(await getSql(), email);
+            } catch (caught) {
+              const message = caught instanceof Error ? caught.message : "Te veel pogingen. Wacht 15 minuten.";
+              throw new APIError("TOO_MANY_REQUESTS", { message });
+            }
+          }),
+          after: createAuthMiddleware(async (ctx) => {
+            if (ctx.path !== "/sign-in/email") return;
+            const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
+            if (!email.trim()) return;
+            const { isAPIError } = await import("better-auth/api");
+            const returned = ctx.context.returned;
+            const failed = isAPIError(returned) && (returned.status === "UNAUTHORIZED" || returned.status === "FORBIDDEN" || returned.statusCode === 401 || returned.statusCode === 403);
+            const { getSql } = await import("@/lib/db");
+            const { noteLoginFailure, clearLoginFailures } = await import("./login-limit.server");
+            const sql = await getSql();
+            if (failed) await noteLoginFailure(sql, email);
+            else if (!isAPIError(returned)) await clearLoginFailures(sql, email);
+          }),
+        },
+      }
+    : {}),
 
   databaseHooks: {
     user: {

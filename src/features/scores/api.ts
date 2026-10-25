@@ -560,6 +560,35 @@ export const saveAssessment = createServerFn({ method: "POST" })
     `;
   });
 
+async function mailFreshMarks(sql: Sql, actorId: string, assessmentId: string, studentIds: string[]) {
+  const ids = [...new Set(studentIds.filter((id) => id.length > 0))];
+  if (ids.length === 0) return;
+  const hidden = await scoresHidden(sql);
+  const meta = await sql<{ title: string; subject: string; visible_on: string | Date | null; max_score: number | string }>`
+    select a.title, sub.name as subject, a.visible_on, a.max_score
+    from assessments a
+    join subjects sub on sub.id = a.subject_id
+    where a.id = ${assessmentId}
+    limit 1
+  `;
+  const test = meta[0];
+  if (!test || concealed(hidden, day(test.visible_on))) return;
+  const rows = await sql<{ id: string; first_name: string; score: number | string | null; status: string | null; letter: string | null }>`
+    select s.id, s.first_name, e.score, e.status, e.letter
+    from students s
+    join score_entries e on e.student_id = s.id and e.assessment_id = ${assessmentId}
+    where s.id = any(${ids}::text[])
+  `;
+  const notes = rows.flatMap((row) => {
+    const label = markLabel(row.score === null || row.score === undefined ? null : num(row.score), row.status ?? "", row.letter ?? "");
+    if (label === "leeg") return [];
+    return [{ studentId: row.id, child: row.first_name, label, title: test.title, subjectName: test.subject, max: String(num(test.max_score)) }];
+  });
+  if (notes.length === 0) return;
+  const { notifyGrades } = await import("@/features/profile/notify");
+  await notifyGrades(sql, actorId, notes);
+}
+
 export const setScoreRelease = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { id: string; visibleOn: string }) => ({
@@ -572,10 +601,20 @@ export const setScoreRelease = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
-    const rows = await sql<{ class_id: string; subject_id: string; period_id: string }>`select class_id, subject_id, period_id from assessments where id = ${data.id} limit 1`;
+    const rows = await sql<{ class_id: string; subject_id: string; period_id: string; visible_on: string | Date | null }>`select class_id, subject_id, period_id, visible_on from assessments where id = ${data.id} limit 1`;
     if (!rows[0] || !(await mayEdit(sql, viewer, rows[0].class_id, rows[0].subject_id))) throw new Error("Je mag deze toets niet wijzigen.");
     await assertOpen(sql, rows[0].period_id, viewer.isAdmin);
+    const wasHidden = concealed(await scoresHidden(sql), day(rows[0].visible_on));
     await sql`update assessments set visible_on = ${data.visibleOn || null} where id = ${data.id}`;
+    const nowHidden = concealed(await scoresHidden(sql), data.visibleOn);
+    if (wasHidden && !nowHidden) {
+      try {
+        const marks = await sql<{ student_id: string }>`select student_id from score_entries where assessment_id = ${data.id}`;
+        await mailFreshMarks(sql, context.userId, data.id, marks.map((row) => row.student_id));
+      } catch {
+        /* het punt blijft zichtbaar, ook als de mail niet vertrekt */
+      }
+    }
   });
 
 export const setScoreBlackout = createServerFn({ method: "POST" })
@@ -653,6 +692,7 @@ export const saveScores = createServerFn({ method: "POST" })
     const titles = await sql<{ title: string }>`select title from assessments where id = ${data.assessmentId} limit 1`;
     const title = titles[0]?.title ?? "Toets";
     const { recordAudit } = await import("@/features/audit/log");
+    const changed: string[] = [];
     for (const mark of data.marks) {
       if (!allowed.has(mark.studentId)) continue;
       if (mark.score !== null && (mark.score < 0 || mark.score > maxScore)) throw new Error(`Een cijfer moet tussen 0 en ${maxScore} liggen.`);
@@ -666,6 +706,7 @@ export const saveScores = createServerFn({ method: "POST" })
       const to = markLabel(mark.score, mark.status, mark.letter);
       if (from === to) continue;
       if (from === "leeg" && to === "leeg") continue;
+      if (to !== "leeg") changed.push(mark.studentId);
       await recordAudit(sql, {
         actorId: context.userId,
         area: "punten",
@@ -673,6 +714,11 @@ export const saveScores = createServerFn({ method: "POST" })
         target: names.get(mark.studentId) ?? "leerling",
         detail: `${title}: ${from} → ${to}/${maxScore}`,
       });
+    }
+    try {
+      await mailFreshMarks(sql, context.userId, data.assessmentId, changed);
+    } catch {
+      /* de punten blijven bewaard, ook als de mail niet vertrekt */
     }
   });
 

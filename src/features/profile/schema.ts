@@ -728,6 +728,7 @@ async function apply(): Promise<void> {
       ('mat-beamer-2', 'materiaal', 'Beamer 2', 'Mobiele beamer')
     on conflict (id) do nothing
   `;
+  await sql`alter table bookable_items add column if not exists room_code text not null default ''`;
   await sql`
     create table if not exists bookings (
       id text primary key,
@@ -799,11 +800,41 @@ async function apply(): Promise<void> {
   await sql`update mailbox set owner_kind = 'account', owner_id = user_id where owner_id = ''`;
   await sql`alter table messages add column if not exists sender_kind text not null default 'account'`;
   await sql`alter table messages add column if not exists sender_person_id text not null default ''`;
-  const mailboxKey = await sql<{ name: string }>`
-    select conname as name from pg_constraint where conrelid = 'mailbox'::regclass and contype = 'p'
+  const mailboxKey = await sql<{ name: string; def: string }>`
+    select conname as name, pg_get_constraintdef(oid) as def
+    from pg_constraint
+    where conrelid = 'mailbox'::regclass and contype = 'p'
   `;
-  if (mailboxKey[0]?.name !== "mailbox_owner_pkey") {
-    await sql`alter table mailbox drop constraint if exists mailbox_pkey`;
+  const mailboxDef = String(mailboxKey[0]?.def ?? "").toLowerCase();
+  const mailboxReady = ["owner_kind", "owner_id", "message_id", "folder"].every((column) => new RegExp(`\\b${column}\\b`).test(mailboxDef));
+  if (!mailboxReady) {
+    await sql`
+      delete from mailbox box
+      using (
+        select owner_kind, owner_id, message_id, folder, user_id
+        from (
+          select owner_kind, owner_id, message_id, folder, user_id,
+            row_number() over (
+              partition by owner_kind, owner_id, message_id, folder
+              order by (case when user_id = owner_id then 0 else 1 end), user_id
+            ) as n
+          from mailbox
+        ) ranked
+        where n > 1
+      ) extra
+      where box.owner_kind = extra.owner_kind
+        and box.owner_id = extra.owner_id
+        and box.message_id = extra.message_id
+        and box.folder = extra.folder
+        and box.user_id = extra.user_id
+    `;
+    const keyName = mailboxKey[0]?.name ?? "";
+    if (/^mailbox_[a-z0-9_]+$/.test(keyName)) {
+      await sql.query(`alter table mailbox drop constraint if exists ${keyName}`);
+    } else {
+      await sql`alter table mailbox drop constraint if exists mailbox_pkey`;
+      await sql`alter table mailbox drop constraint if exists mailbox_owner_pkey`;
+    }
     await sql`alter table mailbox add constraint mailbox_owner_pkey primary key (owner_kind, owner_id, message_id, folder)`;
   }
   await sql`create index if not exists mailbox_owner_idx on mailbox (owner_kind, owner_id, folder)`;
@@ -867,6 +898,14 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`create index if not exists mfa_attempts_user_idx on mfa_attempts (user_id, tried_at)`;
+  await sql`
+    create table if not exists login_attempts (
+      id text primary key,
+      email text not null,
+      tried_at timestamptz not null default now()
+    )
+  `;
+  await sql`create index if not exists login_attempts_email_idx on login_attempts (email, tried_at)`;
   const { ownerEmail, ensureOwnerAccount } = await import("@/lib/owner.server");
   const owner = ownerEmail();
   if (owner) {

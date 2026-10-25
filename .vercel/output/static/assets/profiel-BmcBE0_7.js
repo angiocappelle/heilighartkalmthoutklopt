@@ -1,1 +1,0 @@
-import{n as e}from"./profiel-page-DF_30Tbz.js";var t=e;export{t as component};

@@ -23,7 +23,8 @@ function mayPass(state: MfaState, mailNeeded: boolean): boolean {
   if (hasGateSessionMarker() && !hasSchoolLogin()) return false;
   if (state.owner && state.rescue && !state.microsoft) return false;
   if (state.microsoft || state.owner || !state.staff) return true;
-  return state.enrolled && state.verified;
+  if (!state.enrolled) return true;
+  return state.verified;
 }
 
 function MailCode({ email, mailed, onDone }: { email: string; mailed: boolean; onDone: () => void }) {
@@ -206,7 +207,7 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
   // Only the automatic viewer session must pass the school form first.
   // A real school session stays logged in; Google is not part of that.
   if (hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
-  if (!state.enrolled || !state.verified) {
+  if (state.enrolled && !state.verified) {
     return (
       <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
         <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />

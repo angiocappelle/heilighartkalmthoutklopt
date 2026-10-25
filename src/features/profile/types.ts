@@ -22,7 +22,21 @@ export type KnownParent = {
   email: string;
   name: string;
   hasLogin: boolean;
+  welcomed: boolean;
   children: { id: string; name: string; className: string | null }[];
+};
+
+export type WelcomeDesk = {
+  waiting: number;
+  mailReady: boolean;
+};
+
+export type WelcomeBatch = {
+  sent: number;
+  failed: number;
+  left: number;
+  mailReady: boolean;
+  logins: ParentLogin[];
 };
 
 export type FamilySwitch = {

@@ -7,6 +7,7 @@ import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Attest, DeliberationSheet, ReportHome, ReportLayout, ReportStudent, ReportSubject } from "@/features/reports/types";
 import { reportFigure, ruleFrom, subjectResult, type MarkItem } from "@/features/scores/calc";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { assertReportLogo } from "@/lib/safe-file";
 
 type Viewer = {
   role: ReportHome["role"];
@@ -35,8 +36,7 @@ var fallbackLayout = {
 };
 function logoOf(value: unknown) {
   if (typeof value !== "string" || value === "") return "";
-  if (!value.startsWith("data:image/") || value.length > 500000) throw new Error("Het logo moet een kleine afbeelding zijn.");
-  return value;
+  return assertReportLogo(value);
 }
 function plain(value: unknown, max: number) {
   if (typeof value !== "string") return "";

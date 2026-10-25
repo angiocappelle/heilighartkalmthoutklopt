@@ -5,6 +5,7 @@ import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { assertSafeUpload } from "@/lib/safe-file";
 
 const statuses = new Set<AttendanceStatus>(["present", "late", "absent", "excused"]);
 
@@ -509,8 +510,7 @@ export const saveAbsenceNotice = createServerFn({ method: "POST" })
 function fileOf(name: unknown, mime: unknown, content: unknown): { name: string; mime: string; content: string } | null {
   if (typeof content !== "string" || !content) return null;
   const raw = content.includes(",") ? content.slice(content.indexOf(",") + 1) : content;
-  if (raw.length > 1_200_000) throw new Error("Het bestand is te groot (maximaal ongeveer 800 KB).");
-  return { name: plain(name, 120) || "attest", mime: plain(mime, 80) || "application/octet-stream", content: raw };
+  return assertSafeUpload(plain(name, 120) || "attest", plain(mime, 120), raw);
 }
 
 export const exportAttendance = createServerFn({ method: "POST" })
@@ -541,7 +541,9 @@ export const exportAttendance = createServerFn({ method: "POST" })
   });
 
 function csv(value: string | number): string {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let text = String(value);
+  if (/^[=+\-@\t\r\n]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
 async function flagTruancy(sql: Sql, studentId: string) {

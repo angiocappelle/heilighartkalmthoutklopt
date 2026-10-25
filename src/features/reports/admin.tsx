@@ -94,11 +94,8 @@ function TeacherSelect({ label, value, teachers, onChange }: { label: string; va
 
 function readLogo(file: File): Promise<string> {
   if (file.size > 2_000_000) return Promise.reject(new Error("Het logo is te groot."));
-  if (file.type === "image/svg+xml") {
-    return file.text().then((text) => {
-      if (text.length > 80_000) throw new Error("Het logo is te groot.");
-      return `data:image/svg+xml,${encodeURIComponent(text)}`;
-    });
+  if (file.type !== "image/png" && file.type !== "image/jpeg" && file.type !== "image/webp") {
+    return Promise.reject(new Error("Het logo moet een PNG-, JPEG- of WebP-afbeelding zijn."));
   }
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -147,7 +144,7 @@ function LayoutForm({ layout, onSaved, onError }: { layout: ReportLayout; onSave
         <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">Logo op het rapport
           <span className="flex flex-wrap items-center gap-3 font-normal">
             <img src={form.logo || "/logo-ihh.png"} alt="" className="h-14 w-auto rounded-xl border border-line bg-white object-contain p-1" />
-            <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="text-sm" onChange={(event) => {
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="text-sm" onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
               if (!file) return;

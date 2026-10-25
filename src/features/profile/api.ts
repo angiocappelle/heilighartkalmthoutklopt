@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import { readLens, parentFamily, childrenOfUser } from "@/features/preview/lens";
-import type { AccessPerson, AccountRole, FamilyChild, FamilySwitch, GuardianSlot, KnownParent, Language, MailLink, MailLog, MyAccount, ParentLogin, SchoolDesk, SentMail } from "@/features/profile/types";
+import type { AccessPerson, AccountRole, FamilyChild, FamilySwitch, GuardianSlot, KnownParent, Language, MailLink, MailLog, MyAccount, ParentLogin, SchoolDesk, SentMail, WelcomeBatch, WelcomeDesk } from "@/features/profile/types";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
@@ -718,11 +718,16 @@ export const listParents = createServerFn({ method: "GET" })
       where g.email <> ''
       order by g.name, s.last_name, s.first_name
     `;
+    const welcomed = new Set((await sql<{ email: string }>`
+      select lower(to_email) as email from outbound_mail
+      where subject = 'Welkom op Klopt' and status = 'sent'
+    `).map((row) => row.email));
     const grouped = new Map<string, KnownParent>();
     for (const row of rows) {
-      const current = grouped.get(row.email) ?? { email: row.email, name: row.name, hasLogin: Boolean(row.has_login), children: [] };
+      const current = grouped.get(row.email) ?? { email: row.email, name: row.name, hasLogin: Boolean(row.has_login), welcomed: welcomed.has(row.email), children: [] };
       if (row.name.length > current.name.length) current.name = row.name;
       current.hasLogin = current.hasLogin || Boolean(row.has_login);
+      current.welcomed = current.welcomed || welcomed.has(row.email);
       if (!current.children.some((child) => child.id === row.student_id)) {
         current.children.push({ id: row.student_id, name: row.child, className: row.class_name });
       }
@@ -794,6 +799,86 @@ export const resetParentPassword = createServerFn({ method: "POST" })
       detail: slip.mailed ? `mail naar ${data}` : "wachtwoord getoond, mail niet vertrokken",
     });
     return slip;
+  });
+
+const welcomeBatch = 20;
+
+async function mailIsReady(sql: Sql): Promise<boolean> {
+  const rows = await sql<{ host: string }>`select host from mail_link where id = 'school'`;
+  return Boolean(rows[0]?.host?.trim() || process.env.SMTP_HOST?.trim());
+}
+
+async function parentsWithoutWelcome(sql: Sql): Promise<{ email: string; name: string }[]> {
+  const { ownerEmail } = await import("@/lib/owner.server");
+  const owner = ownerEmail();
+  return sql<{ email: string; name: string }>`
+    select lower(g.email) as email, max(g.name) as name
+    from guardians g
+    where g.email <> '' and lower(g.email) <> ${owner}
+      and not exists (
+        select 1 from outbound_mail m
+        where lower(m.to_email) = lower(g.email) and m.subject = 'Welkom op Klopt' and m.status = 'sent'
+      )
+    group by lower(g.email)
+    order by max(g.name)
+  `;
+}
+
+export const getParentWelcome = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<WelcomeDesk> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const waiting = await parentsWithoutWelcome(sql);
+    return { waiting: waiting.length, mailReady: await mailIsReady(sql) };
+  });
+
+export const sendParentWelcomes = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<WelcomeBatch> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    if (await readLens(sql, context.userId)) throw new Error("Je bekijkt een voorbeeld. Sluit dat eerst.");
+    const mailReady = await mailIsReady(sql);
+    if (!mailReady) throw new Error("Koppel eerst de mailserver onder Beveiliging. Anders vertrekt er niets.");
+    const pending = await parentsWithoutWelcome(sql);
+    const slice = pending.slice(0, welcomeBatch);
+    const school = await sql<{ school_name: string }>`select school_name from school_flags where id = 'school'`;
+    const schoolName = school[0]?.school_name || "Instituut Heilig Hart";
+    const { issueParentLogin, sendPlatformWelcome } = await import("@/features/profile/password-server");
+    const logins: ParentLogin[] = [];
+    let sent = 0;
+    let failed = 0;
+    for (const parent of slice) {
+      const name = parent.name || "Ouder";
+      const accounts = await sql<{ id: string }>`
+        select a.id from "user" u
+        join "account" a on a."userId" = u.id and a."providerId" = 'credential' and a.password is not null
+        where lower(u.email) = ${parent.email}
+        limit 1
+      `;
+      let password = "";
+      if (!accounts[0]) {
+        const issued = await issueParentLogin(sql, parent.email, name, false, false);
+        password = issued.password;
+      }
+      const children = await childLabels(sql, parent.email);
+      const ok = await sendPlatformWelcome(sql, { name, email: parent.email, password, children, schoolName });
+      if (ok) sent += 1;
+      else {
+        failed += 1;
+        if (password) logins.push({ name, email: parent.email, password, fresh: true, mailed: false, children });
+      }
+    }
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, {
+      actorId: context.userId,
+      area: "ouders",
+      action: "welkomstmail",
+      target: `${sent} verstuurd`,
+      detail: failed > 0 ? `${failed} niet vertrokken` : "alle mails van deze lichting vertrokken",
+    });
+    return { sent, failed, left: Math.max(0, pending.length - sent), mailReady, logins };
   });
 
 export const getFamilySwitch = createServerFn({ method: "GET" })

@@ -30,10 +30,20 @@ export type IctTicket = {
   mine: boolean;
 };
 
+export type RoomLesson = {
+  itemId: string;
+  day: number;
+  period: number;
+  subject: string;
+  className: string;
+  teacher: string;
+};
+
 export type ReservationDesk = {
   canBook: boolean;
   canManage: boolean;
   items: Bookable[];
   bookings: Booking[];
+  lessons: RoomLesson[];
   tickets: IctTicket[];
 };

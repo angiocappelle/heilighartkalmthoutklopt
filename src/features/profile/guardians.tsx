@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { getSchoolDesk, getStudentGuardians, linkParent, listParents, resetParentPassword, saveGuardians } from "@/features/profile/api";
-import type { GuardianSlot, KnownParent, ParentLogin } from "@/features/profile/types";
+import { getParentWelcome, getSchoolDesk, getStudentGuardians, linkParent, listParents, resetParentPassword, saveGuardians, sendParentWelcomes } from "@/features/profile/api";
+import type { GuardianSlot, KnownParent, ParentLogin, WelcomeBatch } from "@/features/profile/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -223,12 +223,74 @@ export function GuardianEditor({ studentId, onSaved }: { studentId: string; onSa
   );
 }
 
+function WelcomeMail({ onSent }: { onSent: (note: string) => void }) {
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const [mailReady, setMailReady] = useState(true);
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [logins, setLogins] = useState<ParentLogin[]>([]);
+
+  function load() {
+    getParentWelcome().then((desk) => {
+      setWaiting(desk.waiting);
+      setMailReady(desk.mailReady);
+    }).catch((caught) => setError(errorText(caught)));
+  }
+  useEffect(() => { load(); }, []);
+
+  function finish(batch: WelcomeBatch) {
+    setLogins(batch.logins);
+    setAsk(false);
+    const parts = [`${batch.sent} welkomstmails verstuurd.`];
+    if (batch.failed > 0) parts.push(`${batch.failed} niet vertrokken. Die ouders blijven in de lijst.`);
+    if (batch.left > 0) parts.push(`Nog ${batch.left}. Klik opnieuw voor de volgende lichting.`);
+    if (batch.logins.length > 0) parts.push("Noteer de wachtwoorden hieronder. Die staan niet in de mailgeschiedenis.");
+    onSent(parts.join(" "));
+    load();
+  }
+
+  const count = waiting ?? 0;
+  return (
+    <section className="rounded-2xl border border-line bg-page p-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted">
+          {waiting === null ? "Welkomstmail nakijken…" : count === 0 ? "Elke ouder met een adres kreeg al een mail over Klopt." : `${count} ${count === 1 ? "ouder kreeg" : "ouders kregen"} nog geen mail over Klopt.`}
+          {!mailReady ? " Koppel eerst de mailserver onder Beveiliging." : ""}
+        </p>
+        <Button type="button" variant="secondary" disabled={count === 0 || !mailReady || busy} loading={busy} onClick={() => { setAsk(true); setError(null); }}>
+          Welkomstmail sturen
+        </Button>
+      </div>
+      {ask ? (
+        <div className="mt-3 rounded-xl border border-line bg-surface p-3">
+          <p className="text-sm">De mail legt Klopt uit: agenda, punten, afwezigheden, berichten en oudercontact. Ouders die al een wachtwoord hebben, houden dat. Wie nog geen login heeft, krijgt in die mail een tijdelijk wachtwoord. We sturen er hoogstens 20 per keer.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" loading={busy} onClick={() => {
+              setBusy(true);
+              setError(null);
+              sendParentWelcomes()
+                .then(finish)
+                .catch((caught) => setError(errorText(caught)))
+                .finally(() => setBusy(false));
+            }}>Verstuur naar {Math.min(count, 20)} ouders</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setAsk(false)}>Annuleren</Button>
+          </div>
+        </div>
+      ) : null}
+      {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+      {logins.length > 0 ? <div className="mt-3"><LoginCards logins={logins} busy={false} onRenew={() => undefined} onDismiss={() => setLogins([])} /></div> : null}
+    </section>
+  );
+}
+
 export function GuardianPicker() {
   const [students, setStudents] = useState<{ id: string; name: string; className: string | null }[]>([]);
   const [studentId, setStudentId] = useState("");
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
   const [mode, setMode] = useState<"leerling" | "ouder">("leerling");
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     getSchoolDesk().then((desk) => {
       setStudents(desk.students);
@@ -244,7 +306,9 @@ export function GuardianPicker() {
         <button type="button" onClick={() => setMode("leerling")} className={`h-10 rounded-full px-3 text-sm font-semibold ${mode === "leerling" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>Per leerling</button>
         <button type="button" onClick={() => setMode("ouder")} className={`h-10 rounded-full px-3 text-sm font-semibold ${mode === "ouder" ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>Per ouder</button>
       </div>
-      {mode === "ouder" ? <ParentDesk students={students} /> : (
+      <WelcomeMail onSent={(text) => { setNote(text); setTick((value) => value + 1); }} />
+      {mode === "ouder" && note ? <p className="text-sm text-ok">{note}</p> : null}
+      {mode === "ouder" ? <ParentDesk key={tick} students={students} /> : (
         <>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium">Zoek leerling
@@ -303,7 +367,7 @@ function ParentDesk({ students }: { students: { id: string; name: string; classN
         return (
           <article key={parent.email} className="rounded-2xl border border-line p-3">
             <h3 className="font-semibold">{parent.name}</h3>
-            <p className="text-sm text-muted">{parent.email} · {parent.hasLogin ? "heeft een login" : "nog geen wachtwoord"}</p>
+            <p className="text-sm text-muted">{parent.email} · {parent.hasLogin ? "heeft een login" : "nog geen wachtwoord"} · {parent.welcomed ? "welkomstmail verstuurd" : "nog geen welkomstmail"}</p>
             <ul className="mt-2 flex flex-wrap gap-2">
               {parent.children.map((child) => (
                 <li key={child.id} className="rounded-full bg-ihh-blue-soft px-3 py-1 text-sm text-ihh-blue">{child.name}{child.className ? ` · ${child.className}` : ""}</li>
