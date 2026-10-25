@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
 import { deleteReportPhrase, getReportHome, getReportPrint, listReportPhrases, saveClassComment, saveCouncilComment, saveReportPhrase, saveSubjectComment } from "@/features/reports/api";
-import { ReportSheet } from "@/features/reports/sheet";
+import { ReportSheet, classTotal } from "@/features/reports/sheet";
 import { Deliberation } from "@/features/reports/deliberation";
+import { ReportRelease } from "@/features/reports/release";
 import type { ReportHome, ReportLayout, ReportStudent, ReportSubject } from "@/features/reports/types";
 import { Button } from "@/components/ui/button";
 import { HelpNote } from "@/components/ui/help-note";
@@ -67,6 +68,23 @@ function Desk({ period }: { period: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function patchReport(studentId: string, subjectId: string, body: string) {
+    setHome((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        students: current.students.map((item) => {
+          if (item.id !== studentId) return item;
+          if (!subjectId) return { ...item, council: body };
+          const scores = item.scores.some((score) => score.subjectId === subjectId)
+            ? item.scores.map((score) => score.subjectId === subjectId ? { ...score, comment: body } : score)
+            : [...item.scores, { subjectId, value: null, comment: body }];
+          return { ...item, scores };
+        }),
+      };
+    });
+  }
+
   if (!home) return <div className="mx-auto max-w-5xl px-4 py-6"><div className="h-64 animate-pulse rounded-2xl bg-chip" /></div>;
   const student = home.students.find((item) => item.id === studentId) ?? home.students[0] ?? null;
   const tutors = home.classes.find((item) => item.id === home.classId)?.tutorNames ?? "";
@@ -85,19 +103,26 @@ function Desk({ period }: { period: string }) {
         ) : null}
       </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      {home.locked ? <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">Dit rapport is nog niet gepubliceerd.</p> : null}
-      {home.role !== "student" && home.role !== "parent" ? (
+      {home.role === "admin" ? <ReportRelease /> : null}
+      {home.locked ? <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">Er is nog geen rapport vrijgegeven. Je ziet het hier zodra de school het publiceert.</p> : null}
+      {home.role === "student" || home.role === "parent" ? (
+        home.periods.length > 0 ? (
+          <select value={home.periodId} onChange={(event) => load({ periodId: event.target.value })} className="h-10 w-fit rounded-xl border border-line bg-surface px-2 text-sm">
+            {home.periods.map((item) => <option key={item.id} value={item.id}>{item.name}{item.year_label ? ` · ${item.year_label}` : ""}</option>)}
+          </select>
+        ) : null
+      ) : (
         <div className="flex flex-wrap gap-2">
           <select value={home.periodId} onChange={(event) => load({ periodId: event.target.value })} className="h-10 rounded-xl border border-line bg-surface px-2 text-sm">
-            {home.periods.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            {home.periods.map((item) => <option key={item.id} value={item.id}>{item.name}{item.year_label ? ` · ${item.year_label}` : ""}{item.published ? "" : " · nog niet vrij"}</option>)}
           </select>
           <select value={home.classId} onChange={(event) => load({ classId: event.target.value })} className="h-10 rounded-xl border border-line bg-surface px-2 text-sm">
             {home.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </div>
-      ) : null}
+      )}
       {home.role === "admin" || home.role === "teacher" ? (
-        <Overview home={home} student={student} tutors={tutors} onStudent={setStudentId} onSaved={() => load()} onError={setError} />
+        <Overview home={home} student={student} tutors={tutors} onStudent={setStudentId} onPatched={patchReport} onReload={() => load()} onError={setError} />
       ) : null}
       {!home.locked && home.classId && home.periodId ? <Deliberation classId={home.classId} periodId={home.periodId} /> : null}
       {home.role !== "admin" && home.role !== "teacher" && student ? (
@@ -114,24 +139,28 @@ function Overview({
   student,
   tutors,
   onStudent,
-  onSaved,
+  onPatched,
+  onReload,
   onError,
 }: {
   home: ReportHome;
   student: ReportStudent | null;
   tutors: string;
   onStudent: (id: string) => void;
-  onSaved: () => void;
+  onPatched: (studentId: string, subjectId: string, body: string) => void;
+  onReload: () => void;
   onError: (value: string) => void;
 }) {
   const mine = home.subjects.filter((item) => item.canEdit);
   const [phrases, setPhrases] = useState<{ id: string; body: string; shared: boolean; mine: boolean }[]>([]);
   const [share, setShare] = useState(false);
   const [open, setOpen] = useState(false);
+  const scroller = useRef<HTMLElement>(null);
   function loadPhrases() {
     listReportPhrases().then(setPhrases).catch(() => setPhrases([]));
   }
   useEffect(() => { loadPhrases(); }, []);
+  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [student?.id]);
   function remember(body: string) {
     saveReportPhrase({ data: { body, shared: share && home.role === "admin" } }).then(loadPhrases).catch(onError);
   }
@@ -140,13 +169,15 @@ function Overview({
     setOpen(true);
   }
   const index = student ? home.students.findIndex((item) => item.id === student.id) : -1;
-  const next = index >= 0 && home.students.length > 0 ? home.students[(index + 1) % home.students.length] : null;
+  const previous = index > 0 ? home.students[index - 1] : null;
+  const next = index >= 0 && index < home.students.length - 1 ? home.students[index + 1] : null;
+  const total = student ? classTotal(student, home.subjects, home.layout) : null;
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Punten per leerling</h2>
         <HelpNote>
-          <p>Alle vakken van deze klas staan naast elkaar. Klik een leerling: rechts opent het commentaar voor die ene leerling. Bij je eigen vak schrijf je feedback. Een standaardzin vul je in en pas je daarna nog aan. {home.canCouncil ? "Als titularis schrijf je daar ook de algemene feedback." : "De algemene feedback is voor de titularis."}</p>
+          <p>Klik een leerling. Bovenaan zie je meteen alle punten. Feedback bewaart zichzelf wanneer je het vak verlaat, en het voorbeeld eronder past zich meteen aan. Vorige en volgende blijven bovenaan staan.</p>
         </HelpNote>
       </div>
       {home.role === "admin" ? (
@@ -208,7 +239,7 @@ function Overview({
           <summary className="cursor-pointer text-sm font-semibold text-ihh-blue">Zelfde feedback voor de hele klas</summary>
           <div className="mt-2 flex flex-col gap-2">
             {mine.map((subject) => (
-              <ClassFill key={subject.id} periodId={home.periodId} classId={home.classId} subjectId={subject.id} subjectName={subject.name} onDone={onSaved} onError={onError} />
+              <ClassFill key={subject.id} periodId={home.periodId} classId={home.classId} subjectId={subject.id} subjectName={subject.name} onDone={onReload} onError={onError} />
             ))}
           </div>
         </details>
@@ -216,42 +247,70 @@ function Overview({
       {home.students.length === 0 ? <p className="mt-3 text-sm text-muted">Deze klas heeft nog geen leerlingen.</p> : null}
       {open && student ? (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-stretch sm:justify-end" role="presentation" onClick={() => setOpen(false)}>
-          <aside role="dialog" aria-label={`Rapport van ${student.name}`} className="flex max-h-[92dvh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-t-3xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-card sm:h-full sm:max-h-none sm:rounded-none" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-lg font-semibold">{student.name}</h3>
-              <button type="button" className="text-sm font-semibold text-ihh-blue" onClick={() => setOpen(false)}>Sluiten</button>
+          <aside ref={scroller} role="dialog" aria-label={`Rapport van ${student.name}`} className="flex max-h-[92dvh] w-full max-w-xl flex-col gap-3 overflow-y-auto rounded-t-3xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-card sm:h-full sm:max-h-none sm:rounded-none" onClick={(event) => event.stopPropagation()}>
+            <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 border-b border-line bg-surface px-4 pb-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-lg font-semibold">{student.name}</h3>
+                  <p className="text-sm text-muted">{index + 1} van {home.students.length}{total === null ? "" : ` · totaal ${total}${home.layout.asPercent ? " %" : ""}`}</p>
+                </div>
+                <button type="button" className="text-sm font-semibold text-ihh-blue" onClick={() => setOpen(false)}>Sluiten</button>
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" disabled={!previous} onClick={() => previous && openStudent(previous.id)}>Vorige leerling</Button>
+                <Button type="button" disabled={!next} onClick={() => next && openStudent(next.id)}>Volgende leerling</Button>
+              </div>
             </div>
+            <ul className="grid grid-cols-2 gap-1">
+              {home.subjects.map((subject) => {
+                const score = student.scores.find((entry) => entry.subjectId === subject.id);
+                const low = score?.value !== null && score?.value !== undefined && score.value < home.layout.failBelow;
+                return (
+                  <li key={subject.id} className="flex items-baseline justify-between gap-2 rounded-lg bg-page px-2 py-1.5 text-sm">
+                    <span className="truncate">{subject.name}</span>
+                    <span className={low ? "font-semibold text-danger" : "font-semibold"}>{score?.value === null || score?.value === undefined ? "—" : score.value}</span>
+                  </li>
+                );
+              })}
+            </ul>
             {mine.length === 0 && !home.canCouncil ? <p className="text-sm text-muted">Je geeft in deze klas geen vak. De punten kun je wel bekijken.</p> : null}
             {mine.map((subject) => {
               const score = student.scores.find((entry) => entry.subjectId === subject.id);
               return (
-                <div key={subject.id} className="rounded-xl border border-line p-3">
-                  <p className="text-sm font-semibold">{subject.name} <span className="font-normal text-muted">{score?.value === null || score?.value === undefined ? "nog geen punten" : `${score.value}${home.layout.asPercent ? " %" : "/20"}`}</span></p>
+                <div key={`${student.id}-${subject.id}`} className="rounded-xl border border-line p-3">
+                  <p className="text-sm font-semibold">{subject.name}</p>
                   <CommentRow
                     label="Feedback voor dit vak"
                     value={score?.comment ?? ""}
                     phrases={phrases}
                     onRemember={remember}
                     onForget={(id) => deleteReportPhrase({ data: id }).then(loadPhrases).catch(onError)}
-                    onSave={(body) => saveSubjectComment({ data: { periodId: home.periodId, classId: home.classId, subjectId: subject.id, studentId: student.id, body } })}
+                    onSave={(body) => {
+                      onPatched(student.id, subject.id, body);
+                      return saveSubjectComment({ data: { periodId: home.periodId, classId: home.classId, subjectId: subject.id, studentId: student.id, body } })
+                        .catch((caught) => onError(errorText(caught)));
+                    }}
                   />
                 </div>
               );
             })}
             {home.canCouncil ? (
-              <div className="rounded-xl bg-ihh-orange-soft p-3">
+              <div key={`${student.id}-council`} className="rounded-xl bg-ihh-orange-soft p-3">
                 <CommentRow
                   label="Algemene feedback, als titularis"
                   value={student.council}
                   phrases={phrases}
                   onRemember={remember}
                   onForget={(id) => deleteReportPhrase({ data: id }).then(loadPhrases).catch(onError)}
-                  onSave={(body) => saveCouncilComment({ data: { periodId: home.periodId, classId: home.classId, studentId: student.id, body } })}
+                  onSave={(body) => {
+                    onPatched(student.id, "", body);
+                    return saveCouncilComment({ data: { periodId: home.periodId, classId: home.classId, studentId: student.id, body } })
+                      .catch((caught) => onError(errorText(caught)));
+                  }}
                 />
               </div>
             ) : null}
             <ReportSheet layout={home.layout} student={student} subjects={home.subjects} tutors={tutors} />
-            {next ? <Button type="button" onClick={() => openStudent(next.id)}>Volgende leerling</Button> : null}
           </aside>
         </div>
       ) : null}

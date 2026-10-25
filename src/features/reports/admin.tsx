@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { getReportHome, prepareReports, saveClassDesk, saveReportLayout } from "@/features/reports/api";
+import { ReportRelease } from "@/features/reports/release";
 import { ReportSheet } from "@/features/reports/sheet";
 import type { ReportClass, ReportHome, ReportLayout } from "@/features/reports/types";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function RapportAdmin() {
     <div className="flex flex-col gap-4">
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {note ? <p className="text-sm text-ok">{note}</p> : null}
+      <ReportRelease />
       <LayoutForm layout={home.layout} onSaved={() => { setNote("De lay-out is bewaard."); load(); }} onError={setError} />
       <ClassPicker home={home} onDone={(message) => { setNote(message); load(); }} onError={setError} />
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getParentWelcome, getSchoolDesk, getStudentGuardians, linkParent, listParents, resetParentPassword, saveGuardians, sendParentWelcomes } from "@/features/profile/api";
 import type { GuardianSlot, KnownParent, ParentLogin, WelcomeBatch } from "@/features/profile/types";
 import { Button } from "@/components/ui/button";
@@ -94,6 +94,7 @@ export function GuardianEditor({ studentId, onSaved }: { studentId: string; onSa
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [logins, setLogins] = useState<ParentLogin[]>([]);
+  const [parentQuery, setParentQuery] = useState("");
 
   useEffect(() => {
     if (!studentId) return;
@@ -152,7 +153,11 @@ export function GuardianEditor({ studentId, onSaved }: { studentId: string; onSa
 
   if (!studentId) return <p className="mt-3 text-sm text-muted">Kies eerst een leerling.</p>;
   const visible = third ? slots : slots.slice(0, 2);
-  const freeParents = known.filter((parent) => !slots.some((slot) => slot.email.trim().toLowerCase() === parent.email));
+  const parentNeedle = parentQuery.trim().toLowerCase();
+  const parentHits = parentNeedle.length < 2 ? [] : known
+    .filter((parent) => !slots.some((slot) => slot.email.trim().toLowerCase() === parent.email))
+    .filter((parent) => `${parent.name} ${parent.email} ${parent.children.map((child) => `${child.name} ${child.className ?? ""}`).join(" ")}`.toLowerCase().includes(parentNeedle))
+    .slice(0, 8);
 
   return (
     <form className="mt-3 flex flex-col gap-3" onSubmit={(event) => {
@@ -182,15 +187,22 @@ export function GuardianEditor({ studentId, onSaved }: { studentId: string; onSa
       <LoginCards logins={logins} busy={busy} onRenew={renew} onDismiss={() => { storeSlips(studentId, []); setLogins([]); }} />
       {!ready ? <div className="h-24 animate-pulse rounded-xl bg-chip" /> : (
         <>
-          {freeParents.length > 0 ? (
-            <label className="flex max-w-md flex-col gap-1 text-sm font-medium">Bestaande ouder koppelen
-              <select value="" onChange={(event) => takeExisting(event.target.value)} className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
-                <option value="">Kies een ouder die al bij een leerling staat</option>
-                {freeParents.map((parent) => (
-                  <option key={parent.email} value={parent.email}>{parent.name} · {parent.children.map((child) => child.name).join(", ")}</option>
-                ))}
-              </select>
-            </label>
+          <label className="flex max-w-xl flex-col gap-1 text-sm font-medium">Bestaande ouder koppelen
+            <input value={parentQuery} onChange={(event) => setParentQuery(event.target.value)} placeholder="Typ minstens 2 letters: naam, e-mail of kind" className="h-11 rounded-xl border border-line bg-surface px-3 font-normal" />
+          </label>
+          {parentNeedle.length >= 2 && parentHits.length === 0 ? <p className="text-sm text-muted">Geen ouder gevonden. Vul hieronder een nieuw adres in.</p> : null}
+          {parentHits.length > 0 ? (
+            <ul className="flex flex-col gap-1">
+              {parentHits.map((parent) => (
+                <li key={parent.email}>
+                  <button type="button" className="flex w-full flex-col rounded-xl bg-page px-3 py-2 text-left text-sm hover:bg-ihh-blue-soft" onClick={() => { takeExisting(parent.email); setParentQuery(""); }}>
+                    <span className="font-semibold">{parent.name}</span>
+                    <span className="text-muted">{parent.email}</span>
+                    <span className="text-ihh-blue">{parent.children.map((child) => child.className ? `${child.name} · ${child.className}` : child.name).join(", ")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : null}
           {visible.map((slot, index) => {
             const match = known.find((parent) => parent.email === slot.email.trim().toLowerCase());
@@ -291,15 +303,33 @@ export function GuardianPicker() {
   const [note, setNote] = useState("");
   const [mode, setMode] = useState<"leerling" | "ouder">("leerling");
   const [tick, setTick] = useState(0);
+  const [klass, setKlass] = useState("");
   useEffect(() => {
     getSchoolDesk().then((desk) => {
       setStudents(desk.students);
-      setStudentId(desk.students[0]?.id ?? "");
+      setStudentId((current) => current || desk.students[0]?.id || "");
     }).catch(() => setStudents([]));
   }, []);
+  const classNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const student of students) names.add(student.className || "Zonder klas");
+    return [...names].sort((left, right) => left.localeCompare(right, "nl"));
+  }, [students]);
+  useEffect(() => {
+    if (!klass && classNames[0]) setKlass(classNames[0]);
+  }, [klass, classNames]);
   const needle = query.trim().toLowerCase();
-  const shown = students.filter((student) => !needle || `${student.name} ${student.className ?? ""}`.toLowerCase().includes(needle) || student.id === studentId);
-  const index = students.findIndex((student) => student.id === studentId);
+  const pool = needle
+    ? students.filter((student) => `${student.name} ${student.className ?? ""}`.toLowerCase().includes(needle))
+    : students.filter((student) => (student.className || "Zonder klas") === klass);
+  const index = pool.findIndex((student) => student.id === studentId);
+  function chooseClass(name: string) {
+    setKlass(name);
+    setQuery("");
+    const first = students.find((student) => (student.className || "Zonder klas") === name);
+    if (first) setStudentId(first.id);
+    setNote("");
+  }
   return (
     <div className="mt-4 flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
@@ -310,20 +340,35 @@ export function GuardianPicker() {
       {mode === "ouder" && note ? <p className="text-sm text-ok">{note}</p> : null}
       {mode === "ouder" ? <ParentDesk key={tick} students={students} /> : (
         <>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium">Zoek leerling
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam of klas" className="h-11 rounded-xl border border-line bg-surface px-3 font-normal" />
-            </label>
-            <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium">Leerling
-              <select value={studentId} onChange={(event) => { setStudentId(event.target.value); setNote(""); }} className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
-                {shown.map((student) => <option key={student.id} value={student.id}>{student.name}{student.className ? ` · ${student.className}` : ""}</option>)}
-              </select>
-            </label>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {classNames.map((name) => (
+              <button key={name} type="button" onClick={() => chooseClass(name)} className={`h-10 shrink-0 rounded-full px-4 text-sm font-medium ${!needle && name === klass ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <label className="flex max-w-md flex-col gap-1 text-sm font-medium">Zoek in de hele school
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam of klas" className="h-11 rounded-xl border border-line bg-surface px-3 font-normal" />
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted">{needle ? `${pool.length} gevonden` : `${pool.length} leerlingen in ${klass || "deze klas"}`}</p>
             <div className="flex gap-2">
-              <Button type="button" variant="outline" disabled={index <= 0} onClick={() => { const prev = students[index - 1]; if (prev) { setStudentId(prev.id); setNote(""); } }}>Vorige</Button>
-              <Button type="button" variant="outline" disabled={index < 0 || index >= students.length - 1} onClick={() => { const next = students[index + 1]; if (next) { setStudentId(next.id); setNote(""); } }}>Volgende</Button>
+              <Button type="button" variant="outline" disabled={index <= 0} onClick={() => { const prev = pool[index - 1]; if (prev) { setStudentId(prev.id); setNote(""); } }}>Vorige</Button>
+              <Button type="button" variant="outline" disabled={index < 0 || index >= pool.length - 1} onClick={() => { const next = pool[index + 1]; if (next) { setStudentId(next.id); setNote(""); } }}>Volgende</Button>
             </div>
           </div>
+          {pool.length === 0 ? <p className="text-sm text-muted">Geen leerling gevonden.</p> : (
+            <ul className="grid gap-1 sm:grid-cols-2">
+              {pool.map((student) => (
+                <li key={student.id}>
+                  <button type="button" onClick={() => { setStudentId(student.id); setNote(""); }} className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left text-sm ${student.id === studentId ? "bg-ihh-blue font-semibold text-on-primary" : "bg-page hover:bg-ihh-blue-soft"}`}>
+                    <span>{student.name}</span>
+                    {needle && student.className ? <span className={student.id === studentId ? "text-on-primary/80" : "text-muted"}>{student.className}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {note ? <p className="text-sm text-ok">{note}</p> : null}
           <GuardianEditor studentId={studentId} onSaved={() => setNote("Bewaard. Nieuwe ouders krijgen hier meteen hun login.")} />
         </>
@@ -339,6 +384,9 @@ function ParentDesk({ students }: { students: { id: string; name: string; classN
   const [busy, setBusy] = useState("");
   const [logins, setLogins] = useState<ParentLogin[]>([]);
   const [pick, setPick] = useState<Record<string, string>>({});
+  const [pickClass, setPickClass] = useState<Record<string, string>>({});
+  const [linkOpen, setLinkOpen] = useState("");
+  const [klass, setKlass] = useState("");
 
   function load() {
     listParents().then(setParents).catch((caught) => setError(errorText(caught)));
@@ -346,11 +394,34 @@ function ParentDesk({ students }: { students: { id: string; name: string; classN
   useEffect(() => { load(); }, []);
 
   const needle = query.trim().toLowerCase();
-  const shown = parents.filter((parent) => !needle || `${parent.name} ${parent.email} ${parent.children.map((child) => `${child.name} ${child.className ?? ""}`).join(" ")}`.toLowerCase().includes(needle));
+  const classNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const parent of parents) {
+      if (parent.children.length === 0) names.add("Zonder klas");
+      for (const child of parent.children) names.add(child.className || "Zonder klas");
+    }
+    return [...names].sort((left, right) => left.localeCompare(right, "nl"));
+  }, [parents]);
+  useEffect(() => {
+    if (!klass && classNames[0]) setKlass(classNames[0]);
+  }, [klass, classNames]);
+  const shown = parents.filter((parent) => {
+    const text = `${parent.name} ${parent.email} ${parent.children.map((child) => `${child.name} ${child.className ?? ""}`).join(" ")}`.toLowerCase();
+    if (needle) return text.includes(needle);
+    if (parent.children.length === 0) return klass === "Zonder klas";
+    return parent.children.some((child) => (child.className || "Zonder klas") === klass);
+  });
 
   return (
     <div className="flex flex-col gap-3">
       <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Zoek op ouder, e-mail of kind" className="h-11 rounded-xl border border-line bg-surface px-3 text-sm" />
+      {!needle ? (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {classNames.map((name) => (
+            <button key={name} type="button" onClick={() => setKlass(name)} className={`h-10 shrink-0 rounded-full px-4 text-sm font-medium ${name === klass ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>{name}</button>
+          ))}
+        </div>
+      ) : null}
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <LoginCards logins={logins} busy={Boolean(busy)} onRenew={(email) => {
         setBusy(email);
@@ -360,37 +431,31 @@ function ParentDesk({ students }: { students: { id: string; name: string; classN
           .catch((caught) => setError(errorText(caught)))
           .finally(() => setBusy(""));
       }} onDismiss={() => setLogins((current) => current.filter((item) => !item.password))} />
-      {shown.length === 0 ? <p className="text-sm text-muted">Nog geen ouders. Kies Per leerling en vul een adres in.</p> : shown.map((parent) => {
+      {shown.length === 0 ? <p className="text-sm text-muted">{needle ? "Geen ouder gevonden." : "In deze klas staan nog geen ouders."}</p> : <p className="text-sm text-muted">{shown.length} {shown.length === 1 ? "ouder" : "ouders"}{needle ? " gevonden" : ` in ${klass}`}.</p>}
+      {shown.map((parent) => {
         const linked = new Set(parent.children.map((child) => child.id));
         const free = students.filter((student) => !linked.has(student.id));
-        const studentId = pick[parent.email] || free[0]?.id || "";
+        const freeClasses = [...new Set(free.map((student) => student.className || "Zonder klas"))].sort((left, right) => left.localeCompare(right, "nl"));
+        const chosenClass = freeClasses.includes(pickClass[parent.email] || "") ? pickClass[parent.email] : freeClasses[0] || "";
+        const inClass = free.filter((student) => (student.className || "Zonder klas") === chosenClass);
+        const studentId = inClass.some((student) => student.id === pick[parent.email]) ? pick[parent.email] : inClass[0]?.id || "";
         return (
           <article key={parent.email} className="rounded-2xl border border-line p-3">
-            <h3 className="font-semibold">{parent.name}</h3>
-            <p className="text-sm text-muted">{parent.email} · {parent.hasLogin ? "heeft een login" : "nog geen wachtwoord"} · {parent.welcomed ? "welkomstmail verstuurd" : "nog geen welkomstmail"}</p>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-semibold">{parent.name}</h3>
+              <p className="text-sm text-muted">{parent.email}</p>
+            </div>
+            <p className="text-xs text-muted">{parent.hasLogin ? "heeft een login" : "nog geen wachtwoord"} · {parent.welcomed ? "welkomstmail verstuurd" : "nog geen welkomstmail"}</p>
             <ul className="mt-2 flex flex-wrap gap-2">
               {parent.children.map((child) => (
                 <li key={child.id} className="rounded-full bg-ihh-blue-soft px-3 py-1 text-sm text-ihh-blue">{child.name}{child.className ? ` · ${child.className}` : ""}</li>
               ))}
             </ul>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <select value={studentId} onChange={(event) => setPick((current) => ({ ...current, [parent.email]: event.target.value }))} className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-2 text-sm">
-                {free.length === 0 ? <option value="">Alle leerlingen zijn gekoppeld</option> : free.map((student) => (
-                  <option key={student.id} value={student.id}>{student.name}{student.className ? ` · ${student.className}` : ""}</option>
-                ))}
-              </select>
-              <Button type="button" variant="outline" disabled={!studentId || busy === parent.email} loading={busy === parent.email} onClick={() => {
-                setBusy(parent.email);
-                setError(null);
-                linkParent({ data: { studentId, email: parent.email } })
-                  .then((slip) => {
-                    setLogins((current) => [slip, ...current.filter((item) => item.email !== slip.email)]);
-                    load();
-                  })
-                  .catch((caught) => setError(errorText(caught)))
-                  .finally(() => setBusy(""));
-              }}>Ook bij deze leerling</Button>
-              <Button type="button" variant="secondary" disabled={busy === `${parent.email}-pw`} loading={busy === `${parent.email}-pw`} onClick={() => {
+            <div className="mt-2 flex flex-wrap gap-3">
+              <button type="button" className="text-sm font-semibold text-ihh-blue" onClick={() => setLinkOpen((current) => current === parent.email ? "" : parent.email)}>
+                {linkOpen === parent.email ? "Koppelen sluiten" : "Ook bij een ander kind"}
+              </button>
+              <button type="button" className="text-sm font-semibold text-muted" disabled={busy === `${parent.email}-pw`} onClick={() => {
                 setBusy(`${parent.email}-pw`);
                 setError(null);
                 resetParentPassword({ data: parent.email })
@@ -400,8 +465,36 @@ function ParentDesk({ students }: { students: { id: string; name: string; classN
                   })
                   .catch((caught) => setError(errorText(caught)))
                   .finally(() => setBusy(""));
-              }}>Tijdelijk wachtwoord</Button>
+              }}>{busy === `${parent.email}-pw` ? "Bezig…" : "Tijdelijk wachtwoord"}</button>
             </div>
+            {linkOpen === parent.email ? (
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <select value={chosenClass} onChange={(event) => {
+                  const name = event.target.value;
+                  setPickClass((current) => ({ ...current, [parent.email]: name }));
+                  const first = free.find((student) => (student.className || "Zonder klas") === name);
+                  if (first) setPick((current) => ({ ...current, [parent.email]: first.id }));
+                }} className="h-11 rounded-xl border border-line bg-surface px-2 text-sm">
+                  {freeClasses.length === 0 ? <option value="">Geen klas meer vrij</option> : freeClasses.map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+                <select value={studentId} onChange={(event) => setPick((current) => ({ ...current, [parent.email]: event.target.value }))} className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-2 text-sm">
+                  {inClass.length === 0 ? <option value="">Geen leerling in deze klas</option> : inClass.map((student) => (
+                    <option key={student.id} value={student.id}>{student.name}</option>
+                  ))}
+                </select>
+                <Button type="button" variant="outline" disabled={!studentId || busy === parent.email} loading={busy === parent.email} onClick={() => {
+                  setBusy(parent.email);
+                  setError(null);
+                  linkParent({ data: { studentId, email: parent.email } })
+                    .then((slip) => {
+                      setLogins((current) => [slip, ...current.filter((item) => item.email !== slip.email)]);
+                      load();
+                    })
+                    .catch((caught) => setError(errorText(caught)))
+                    .finally(() => setBusy(""));
+                }}>Koppelen</Button>
+              </div>
+            ) : null}
           </article>
         );
       })}

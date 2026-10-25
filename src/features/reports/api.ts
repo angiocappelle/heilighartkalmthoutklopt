@@ -4,7 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import { childrenOfUser, parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
-import type { Attest, DeliberationSheet, ReportHome, ReportLayout, ReportStudent, ReportSubject } from "@/features/reports/types";
+import type { Attest, DeliberationSheet, ReportHome, ReportLayout, ReportReleaseYear, ReportStudent, ReportSubject } from "@/features/reports/types";
 import { reportFigure, ruleFrom, subjectResult, type MarkItem } from "@/features/scores/calc";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertReportLogo } from "@/lib/safe-file";
@@ -55,6 +55,18 @@ function blocksOf(value: unknown) {
   const kept = (typeof value === "string" ? value.split(",").map((item) => item.trim()) : []).filter((item) => blockIds.includes(item));
   for (const id of ["vakken", "totaal"]) if (!kept.includes(id)) kept.push(id);
   return kept.join(",");
+}
+function reportOn(value: unknown): boolean {
+  return value === true || value === "t" || value === "true" || value === 1 || value === "1";
+}
+function reportDay(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value ?? "").slice(0, 10);
+}
+function periodInYear(period: { year_label: string; starts_on: unknown }, year: { label: string; starts_on: unknown; ends_on: unknown }) {
+  if (period.year_label) return period.year_label === year.label;
+  const start = reportDay(period.starts_on);
+  return start >= reportDay(year.starts_on) && start <= reportDay(year.ends_on);
 }
 function num(value: number | string | null | undefined) {
   const parsed = typeof value === "number" ? value : Number(value ?? NaN);
@@ -305,8 +317,11 @@ export const getReportHome = createServerFn({ method: "GET" }).middleware([authM
   const sql = await getSql();
   const viewer = await readViewer(sql, context.userId, data.childId);
   const layout = await layoutOf(sql);
-  const periods = await sql`select id, name, published from evaluation_periods order by starts_on`;
-  const period = periods.find((item) => item.id === data.periodId) ?? periods[periods.length - 1];
+  const periods = await sql`select id, name, published, year_label from evaluation_periods order by starts_on`;
+  for (const row of periods) row.published = reportOn(row.published);
+  const family = viewer.role === "student" || viewer.role === "parent";
+  const shown = family ? periods.filter((item) => item.published) : periods;
+  const period = shown.find((item) => item.id === data.periodId) ?? shown[shown.length - 1];
   const allClasses = await classRows(sql);
   const allowed = viewer.isAdmin ? new Set(allClasses.map((item) => item.id)) : viewer.teacherId ? await taughtClassIds(sql, viewer.teacherId) : new Set([viewer.classId, viewer.childClassId].filter((id) => Boolean(id)));
   const classes = allClasses.filter((item) => allowed.has(item.id));
@@ -316,7 +331,7 @@ export const getReportHome = createServerFn({ method: "GET" }).middleware([authM
   })) : [];
   const focusId = viewer.studentId ?? viewer.childId;
   const classId = classes.some((item) => item.id === data.classId) ? data.classId : viewer.classId && classes.some((item) => item.id === viewer.classId) ? viewer.classId : viewer.childClassId && classes.some((item) => item.id === viewer.childClassId) ? viewer.childClassId : classes[0]?.id ?? "";
-  const locked = (viewer.role === "student" || viewer.role === "parent") && !period?.published;
+  const locked = family && !period;
   const tutor = classes.find((item) => item.id === classId);
   const canCouncil = viewer.isAdmin || Boolean(viewer.teacherId && tutor?.tutorIds.includes(viewer.teacherId));
   const reveal = canCouncil || viewer.role === "student" || viewer.role === "parent";
@@ -325,7 +340,7 @@ export const getReportHome = createServerFn({ method: "GET" }).middleware([authM
   return {
     role: viewer.role,
     layout,
-    periods,
+    periods: shown,
     periodId: period?.id ?? "",
     published: period?.published ?? false,
     classes,
@@ -706,3 +721,103 @@ export const saveDeliberation = createServerFn({ method: "POST" }).middleware([a
       `;
   }
 });
+
+export const getReportRelease = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<ReportReleaseYear[]> => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const years = await sql`select label, phase, starts_on, ends_on from school_years order by starts_on desc`;
+    const periods = await sql`select id, name, starts_on, ends_on, published, year_label from evaluation_periods order by starts_on`;
+    const used = new Set();
+    const grouped = years
+      .filter((year) => year.phase === "open" || year.phase === "archive" || year.phase === "next")
+      .map((year) => {
+        const mine = periods.filter((period) => !used.has(period.id) && periodInYear(period, year));
+        for (const period of mine) used.add(period.id);
+        return {
+          label: year.label,
+          phase: year.phase,
+          periods: mine.map(releasePeriod),
+        };
+      })
+      .filter((year) => year.phase !== "next" || year.periods.length > 0);
+    const loose = periods.filter((period) => !used.has(period.id));
+    if (loose.length > 0) grouped.push({ label: "Zonder schooljaar", phase: "loose", periods: loose.map(releasePeriod) });
+    const open = grouped.filter((year) => year.phase === "open");
+    const rest = grouped.filter((year) => year.phase !== "open");
+    return [...open, ...rest];
+  });
+
+function releasePeriod(period) {
+  return {
+    id: period.id,
+    name: period.name,
+    startsOn: reportDay(period.starts_on),
+    endsOn: reportDay(period.ends_on),
+    published: reportOn(period.published),
+  };
+}
+
+export const setReportVisible = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { periodId?: string; published?: boolean }) => {
+    const periodId = typeof input.periodId === "string" ? input.periodId.trim() : "";
+    if (!periodId) throw new Error("Periode ontbreekt.");
+    return { periodId, published: Boolean(input.published) };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const rows = await sql`select name from evaluation_periods where id = ${data.periodId} limit 1`;
+    if (!rows[0]) throw new Error("Die periode bestaat niet meer.");
+    await sql`
+      update evaluation_periods
+      set published = ${data.published}, approved_at = ${data.published ? new Date().toISOString() : null}
+      where id = ${data.periodId}
+    `;
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, {
+      actorId: context.userId,
+      area: "rapport",
+      action: data.published ? "vrijgegeven" : "ingetrokken",
+      target: rows[0].name,
+      detail: data.published ? "leerlingen en ouders zien dit rapport" : "leerlingen en ouders zien dit rapport niet meer",
+    });
+  });
+
+export const setYearReports = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { label?: string; published?: boolean }) => {
+    const label = typeof input.label === "string" ? input.label.trim() : "";
+    if (!label) throw new Error("Schooljaar ontbreekt.");
+    return { label, published: Boolean(input.published) };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const years = await sql`select label, phase, starts_on, ends_on from school_years`;
+    const periods = await sql`select id, year_label, starts_on from evaluation_periods`;
+    const year = data.label === "Zonder schooljaar" ? null : years.find((item) => item.label === data.label);
+    if (data.label !== "Zonder schooljaar" && !year) throw new Error("Dat schooljaar bestaat niet.");
+    const ids = (year
+      ? periods.filter((period) => periodInYear(period, year))
+      : periods.filter((period) => !years.some((item) => periodInYear(period, item)))
+    ).map((period) => period.id);
+    if (ids.length === 0) throw new Error("Dit schooljaar heeft nog geen rapportperiode.");
+    for (const id of ids) {
+      await sql`
+        update evaluation_periods
+        set published = ${data.published}, approved_at = ${data.published ? new Date().toISOString() : null}
+        where id = ${id}
+      `;
+    }
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, {
+      actorId: context.userId,
+      area: "rapport",
+      action: data.published ? "jaar vrijgegeven" : "jaar ingetrokken",
+      target: data.label,
+      detail: `${ids.length} periodes`,
+    });
+  });

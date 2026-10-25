@@ -228,7 +228,14 @@ function PeriodForm({ compact, published, periodId, periodName, blackout, frozen
           </div>
         ) : null}
       </div>
-      {compact && startsOn && endsOn ? <p className="mt-2 text-sm text-muted">Deze periode loopt van {nice(startsOn)} tot {nice(endsOn)}. Bevriezen sluit het boek voor leerkrachten.</p> : null}
+      {compact ? (
+        <div className="mt-2 flex flex-col gap-1 text-sm text-muted">
+          {startsOn && endsOn ? <p>Deze periode loopt van {nice(startsOn)} tot {nice(endsOn)}. Punten opent vanzelf de periode waarin vandaag valt.</p> : null}
+          <p>Publiceren toont het rapport aan leerlingen en ouders. Intrekken verbergt het weer. Per schooljaar stel je dat apart in bij Administratie, onder Rapporten. De punten zelf blijven staan.</p>
+          <p>Bevriezen sluit het puntenboek voor leerkrachten, na de deliberatie. Beheerder, secretariaat en directie kunnen nog wijzigen tot het boek weer open gaat.</p>
+          <p>Tijdens examens geen punten tonen geldt voor de hele school, niet voor één periode. Het gewicht zegt hoeveel deze periode meetelt in het jaartotaal.</p>
+        </div>
+      ) : null}
       <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]" onSubmit={(event) => {
         event.preventDefault();
         setBusy(true);

@@ -14,7 +14,21 @@ export type ReportLayout = {
   logo: string;
 };
 
-export type ReportPeriod = { id: string; name: string; published: boolean };
+export type ReportPeriod = { id: string; name: string; published: boolean; year_label?: string };
+
+export type ReportReleasePeriod = {
+  id: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  published: boolean;
+};
+
+export type ReportReleaseYear = {
+  label: string;
+  phase: "open" | "archive" | "next" | "loose";
+  periods: ReportReleasePeriod[];
+};
 
 export type ReportClass = {
   id: string;
