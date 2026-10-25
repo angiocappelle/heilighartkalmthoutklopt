@@ -85,10 +85,14 @@ async function microsoftSession(sql: Sql, sessionId: string): Promise<boolean> {
   return Boolean(rows[0]);
 }
 
+function isOn(value: unknown): boolean {
+  return value === true || value === "t" || value === "true" || value === 1 || value === "1";
+}
+
 export async function assertStaffMfa(sql: Sql, userId: string): Promise<void> {
   if (!(await staffOf(sql, userId))) return;
-  const rows = await sql<{ enabled: boolean }>`select enabled from mfa_secrets where user_id = ${userId}`;
-  if (!rows[0]?.enabled) return;
+  const rows = await sql<{ enabled: boolean | string }>`select enabled from mfa_secrets where user_id = ${userId}`;
+  if (!isOn(rows[0]?.enabled)) return;
   const { requestAuth } = await import("@/lib/auth/request-auth.server");
   const sessionId = requestAuth.getStore()?.sessionId ?? "";
   if (await microsoftSession(sql, sessionId)) return;
@@ -157,17 +161,18 @@ export const getMfaStatus = createServerFn({ method: "GET" })
     const email = users[0]?.email ?? "";
     const { ownerEmail, ownerUsesRescuePassword } = await import("@/lib/owner.server");
     const owner = email.trim().toLowerCase() === ownerEmail();
-    const pending = rows[0] && !rows[0].enabled && rows[0].secret ? await setupOf(email, rows[0].secret) : null;
+    const pending = rows[0] && !isOn(rows[0].enabled) && rows[0].secret ? await setupOf(email, rows[0].secret) : null;
     const sessionId = context.sessionId;
     const microsoft = await microsoftSession(sql, sessionId);
+    const enrolled = isOn(rows[0]?.enabled);
     return {
       staff: staff,
       owner,
       rescue: owner && (await ownerUsesRescuePassword(sql, context.userId)),
       microsoft,
       mode: await modeOf(sql),
-      enrolled: Boolean(rows[0]?.enabled),
-      verified: microsoft || (Boolean(rows[0]?.enabled) && (await sessionFresh(sql, context.userId, sessionId))),
+      enrolled,
+      verified: microsoft || (enrolled && (await sessionFresh(sql, context.userId, sessionId))),
       secret: pending?.secret ?? "",
       email,
       qr: pending?.qr ?? "",

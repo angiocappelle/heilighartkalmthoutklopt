@@ -21,10 +21,10 @@ let mfaWord: "beheren" | "instellen" | null = null;
 function mayPass(state: MfaState, mailNeeded: boolean): boolean {
   if (mailNeeded) return false;
   if (hasGateSessionMarker() && !hasSchoolLogin()) return false;
-  if (state.owner && state.rescue && !state.microsoft) return false;
-  if (state.microsoft || state.owner || !state.staff) return true;
-  if (!state.enrolled) return true;
-  return state.verified;
+  if (state.microsoft) return true;
+  if (state.owner && state.rescue && state.enrolled && state.verified) return false;
+  if (!state.staff && !state.owner) return true;
+  return state.enrolled && state.verified;
 }
 
 function MailCode({ email, mailed, onDone }: { email: string; mailed: boolean; onDone: () => void }) {
@@ -138,6 +138,7 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
   const [state, setState] = useState<MfaState | null>(null);
   const [mail, setMail] = useState<{ needed: boolean; email: string; mailed: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [freshQr, setFreshQr] = useState(false);
 
   function reload() {
     setError(null);
@@ -198,34 +199,42 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
       </section>
     );
   }
-  if (state.owner && state.rescue && !state.microsoft) return <OwnerPassword />;
-  if (state.microsoft || state.owner) return <>{chrome}{children}</>;
-  if (!state.staff) {
+  if (state.microsoft) return <>{chrome}{children}</>;
+  const mustMfa = state.staff || state.owner;
+  if (!mustMfa) {
     if (hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
     return <>{chrome}{children}</>;
   }
-  // Only the automatic viewer session must pass the school form first.
-  // A real school session stays logged in; Google is not part of that.
   if (hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
-  if (state.enrolled && !state.verified) {
+  if (!state.enrolled || !state.verified || freshQr) {
     return (
       <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
         <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
         <p className="text-sm font-medium text-ihh-blue">Na het aanmelden</p>
         <h1 className="text-2xl font-semibold tracking-tight">Tweestapsverificatie</h1>
         <p className="text-sm text-muted">
-          {state.enrolled
-            ? "Vul meteen de 6 cijfers uit je authenticator. Zonder die code kom je de site niet in. Op dit toestel blijft ze daarna 4 uur geldig."
-            : "Beheerders en leerkrachten moeten na het wachtwoord nog een authenticator koppelen. Scan de code en vul de 6 cijfers in. Daarna kom je pas op de site."}
+          {state.enrolled && !freshQr
+            ? "Vul de 6 cijfers uit je authenticator. Op dit toestel blijft ze daarna 4 uur geldig."
+            : "Scan de QR-code met Google Authenticator, Microsoft Authenticator of 1Password. Vul daarna de 6 cijfers in. Zo koppel je de code aan je account."}
         </p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        {state.enrolled ? <Verify onDone={reload} onError={setError} /> : <Enroll initial={state.qr ? { secret: state.secret, qr: state.qr, email: state.email } : null} onDone={reload} onError={setError} />}
+        {state.enrolled && !freshQr ? (
+          <>
+            <Verify onDone={reload} onError={setError} />
+            <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={() => setFreshQr(true)}>
+              Nog geen QR-code? Maak er een voor jezelf
+            </button>
+          </>
+        ) : (
+          <Enroll initial={!freshQr && state.qr ? { secret: state.secret, qr: state.qr, email: state.email } : null} onDone={() => { setFreshQr(false); reload(); }} onError={setError} />
+        )}
         <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={backToLogin}>
           Terug naar het aanmeldscherm
         </button>
       </section>
     );
   }
+  if (state.owner && state.rescue) return <OwnerPassword />;
   return (
     <>
       {chrome}
@@ -295,6 +304,9 @@ export function MfaSetup() {
       if (!next.microsoft) mfaWord = label;
       setState(next);
       setWord(next.microsoft ? mfaWord : label);
+      if (open && !next.enrolled && !next.microsoft) {
+        beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)));
+      }
     }).catch(() => setWord(mfaWord));
   }, [open]);
 
@@ -313,21 +325,8 @@ export function MfaSetup() {
       <h2 className="font-semibold">Authenticator</h2>
       <p className="mt-1 text-sm text-muted">De code blijft 4 uur geldig op dit toestel. Na 4 uur zonder gebruik, of op een ander toestel, vul je ze opnieuw in. Een andere telefoon koppel je door de code hier uit te zetten en daarna opnieuw te scannen.</p>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      {codes ? <div className="mt-3"><RecoverySheet codes={codes} onDone={() => window.location.reload()} /></div> : state?.mode === "required" ? (
-        <p className="mt-3 text-sm text-muted">Uitzetten kan niet. Een andere beheerder doet dat onder Beveiliging als je telefoon weg is.</p>
-      ) : state?.enrolled ? (
-        <form className="mt-3 flex flex-col gap-2" onSubmit={(event) => {
-          event.preventDefault();
-          disableMfa({ data: code }).then(() => window.location.reload()).catch((caught) => setError(errorText(caught)));
-        }}>
-          <Input label="Code uit de app, of een herstelcode" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
-          <Button type="submit" variant="outline">Uitzetten</Button>
-        </form>
-      ) : (
+      {codes ? <div className="mt-3"><RecoverySheet codes={codes} onDone={() => window.location.reload()} /></div> : !state?.enrolled || setup ? (
         <div className="mt-3 flex flex-col gap-2">
-          {setup ? null : (
-            <Button type="button" variant="outline" onClick={() => beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)))}>QR-code maken</Button>
-          )}
           {setup ? (
             <SetupForm
               setup={setup}
@@ -335,8 +334,23 @@ export function MfaSetup() {
               onCode={setCode}
               onSubmit={() => confirmMfa({ data: code }).then((result) => setCodes(result.codes)).catch((caught) => setError(errorText(caught)))}
             />
-          ) : null}
+          ) : (
+            <Button type="button" variant="outline" onClick={() => beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)))}>QR-code maken</Button>
+          )}
         </div>
+      ) : state.mode === "required" ? (
+        <p className="mt-3 text-sm text-muted">Uitzetten kan niet. Een andere beheerder doet dat onder Beveiliging als je telefoon weg is.</p>
+      ) : (
+        <form className="mt-3 flex flex-col gap-2" onSubmit={(event) => {
+          event.preventDefault();
+          disableMfa({ data: code }).then(() => window.location.reload()).catch((caught) => setError(errorText(caught)));
+        }}>
+          <Input label="Code uit de app, of een herstelcode" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
+          <Button type="submit" variant="outline">Uitzetten</Button>
+          <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={() => beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)))}>
+            Nieuwe QR-code maken
+          </button>
+        </form>
       )}
     </section>
   );

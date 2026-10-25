@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PlatformShell } from "@/features/platform/shell";
 import { countedPoints, median, parseMarkInput, spreadBuckets, subjectResult, type RoundMode, type RoundTo, type ScoreKind } from "@/features/scores/calc";
-import { deleteAssessment, getScoreBook, publishPeriod, saveAssessment, saveConduct, savePeriod, savePeriodMeta, saveScoreRule, saveScores, setScoreBlackout, setScoreRelease } from "@/features/scores/api";
+import { deleteAssessment, deletePeriod, getScoreBook, publishPeriod, saveAssessment, saveConduct, savePeriod, savePeriodMeta, saveScoreRule, saveScores, setScoreBlackout, setScoreRelease } from "@/features/scores/api";
 import type { ScoreBook, ScoreCell } from "@/features/scores/types";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
@@ -159,6 +159,7 @@ function Book({ klas, vak }: { klas: string; vak: string }) {
               blackout={book.hideScores}
               frozen={book.frozen}
               periodWeight={book.periodWeight}
+              periodName={book.periods.find((period) => period.id === book.periodId)?.name ?? ""}
               startsOn={book.periodStarts}
               endsOn={book.periodEnds}
             />
@@ -181,10 +182,11 @@ function Book({ klas, vak }: { klas: string; vak: string }) {
   );
 }
 
-function PeriodForm({ compact, published, periodId, blackout, frozen, periodWeight, startsOn, endsOn, onDone }: {
+function PeriodForm({ compact, published, periodId, periodName, blackout, frozen, periodWeight, startsOn, endsOn, onDone }: {
   compact?: boolean;
   published?: boolean;
   periodId?: string;
+  periodName?: string;
   blackout?: boolean;
   frozen?: boolean;
   periodWeight?: number;
@@ -198,6 +200,8 @@ function PeriodForm({ compact, published, periodId, blackout, frozen, periodWeig
   const [weight, setWeight] = useState(String(periodWeight ?? 1).replace(".", ","));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wipe, setWipe] = useState(false);
+  const [typed, setTyped] = useState("");
   useEffect(() => { setWeight(String(periodWeight ?? 1).replace(".", ",")); }, [periodWeight]);
   function saveMeta(nextFrozen: boolean) {
     if (!periodId) return;
@@ -240,7 +244,30 @@ function PeriodForm({ compact, published, periodId, blackout, frozen, periodWeig
           <Input label="Gewicht in het jaar" value={weight} onChange={(event) => setWeight(event.target.value)} hint="30, 30 en 40 telt zo mee in het jaartotaal." />
           <Button type="button" variant="secondary" loading={busy} onClick={() => saveMeta(Boolean(frozen))}>Gewicht bewaren</Button>
           <Button type="button" variant={frozen ? "secondary" : "outline"} loading={busy} onClick={() => saveMeta(!frozen)}>{frozen ? "Puntenboek openen" : "Puntenboek bevriezen"}</Button>
+          <Button type="button" variant="outline" onClick={() => { setWipe((open) => !open); setTyped(""); setError(null); }}>Periode verwijderen</Button>
         </div>
+      ) : null}
+      {wipe && periodId ? (
+        <form className="mt-3 flex flex-col gap-2 rounded-xl bg-danger-soft p-3" onSubmit={(event) => {
+          event.preventDefault();
+          if (typed !== "WISSEN") {
+            setError("Typ WISSEN om deze periode te verwijderen.");
+            return;
+          }
+          setBusy(true);
+          deletePeriod({ data: { periodId, confirm: typed } })
+            .then(() => { setWipe(false); setTyped(""); onDone(); })
+            .catch((caught) => setError(errorText(caught)))
+            .finally(() => setBusy(false));
+        }}>
+          <p className="text-sm">
+            {periodName ? `“${periodName}” verdwijnt.` : "Deze periode verdwijnt."} De punten, vakcommentaren, rapporten en de klassenraad van deze periode gaan mee weg. Andere periodes blijven staan. Typ WISSEN om te bevestigen.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <Input label="Bevestiging" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" placeholder="WISSEN" />
+            <Button type="submit" loading={busy} disabled={typed !== "WISSEN"}>Verwijderen</Button>
+          </div>
+        </form>
       ) : null}
       {error ? <p className="mt-2 text-sm text-ihh-orange">{error}</p> : null}
     </section>

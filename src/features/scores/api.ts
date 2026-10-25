@@ -479,6 +479,32 @@ export const savePeriodMeta = createServerFn({ method: "POST" })
     });
   });
 
+export const deletePeriod = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { periodId?: string; confirm?: string }) => {
+    const periodId = typeof input.periodId === "string" ? input.periodId.trim() : "";
+    const confirm = typeof input.confirm === "string" ? input.confirm.trim() : "";
+    if (!periodId) throw new Error("Periode ontbreekt.");
+    if (confirm !== "WISSEN") throw new Error("Typ WISSEN om deze periode te verwijderen.");
+    return { periodId };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const rows = await sql<{ name: string }>`select name from evaluation_periods where id = ${data.periodId} limit 1`;
+    if (!rows[0]) throw new Error("Die periode bestaat niet meer.");
+    await sql`delete from deliberations where period_id = ${data.periodId}`;
+    await sql`delete from evaluation_periods where id = ${data.periodId}`;
+    const { recordAudit } = await import("@/features/audit/log");
+    await recordAudit(sql, {
+      actorId: context.userId,
+      area: "punten",
+      action: "periode weg",
+      target: rows[0].name,
+      detail: "punten, commentaar en rapport van deze periode",
+    });
+  });
+
 export const publishPeriod = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { periodId: string; published: boolean }) => ({
