@@ -41,21 +41,22 @@ function SignedOut() {
 function Desk() {
   const [home, setHome] = useState<ReservationDesk | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   function load() {
     getReservations().then(setHome).catch((caught) => setError(errorText(caught)));
   }
   useEffect(() => { load(); }, []);
-  if (!home) return <div className="mx-auto max-w-5xl px-4 py-6"><div className="h-64 animate-pulse rounded-2xl bg-chip" /></div>;
+  if (!home) return <div className="mx-auto max-w-xl px-4 py-6"><div className="h-64 animate-pulse rounded-2xl bg-chip" /></div>;
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-4 sm:px-4">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-3 py-4 sm:px-4">
       <header>
         <p className="text-sm font-medium text-ihh-blue">Reservaties</p>
-        <h1 className="text-2xl font-semibold tracking-tight">ICT, werkman en secretariaat</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Aanvragen</h1>
+        <p className="mt-1 text-sm text-muted">Kies eerst voor wie het is. Daarna reserveer je iets, of je meldt een probleem.</p>
       </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <IctDesk home={home} onDone={load} onError={setError} />
-      <RequestDesk home={home} desk="werkman" title="Werkman" hint="Wat is er stuk, en in welk lokaal?" onDone={load} onError={setError} />
-      <RequestDesk home={home} desk="secretariaat" title="Secretariaat" hint="Een vraag of een aanvraag voor het secretariaat." onDone={load} onError={setError} />
+      {note ? <p className="rounded-xl bg-ok-soft px-3 py-2 text-sm text-ok">{note}</p> : null}
+      <Ask home={home} onDone={(message) => { setNote(message); setError(null); load(); }} onError={(value) => { setNote(null); setError(value); }} />
     </div>
   );
 }
@@ -64,129 +65,191 @@ function pick(items: ReservationDesk["items"], pattern: RegExp) {
   return items.filter((item) => pattern.test(`${item.id} ${item.name}`));
 }
 
-function IctDesk({ home, onDone, onError }: { home: ReservationDesk; onDone: () => void; onError: (value: string) => void }) {
+type Who = "ict" | "werkman" | "secretariaat";
+type Want = "reserve" | "problem";
+
+function overlaps(booked: string, wanted: string): boolean {
+  return booked === "hele dag" || wanted === "hele dag" || booked === wanted;
+}
+
+function takenFor(home: ReservationDesk, itemId: string, date: string, slot: string) {
+  return home.bookings.filter((item) => item.itemId === itemId && item.date === date && overlaps(item.slot, slot));
+}
+
+function nice(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+const slotLabel: Record<string, string> = { voormiddag: "Voormiddag", namiddag: "Namiddag", "hele dag": "Hele dag" };
+
+function Ask({ home, onDone, onError }: { home: ReservationDesk; onDone: (message: string) => void; onError: (value: string) => void }) {
   const rooms = home.items.filter((item) => item.kind === "lokaal");
   const ipads = pick(home.items, /ipad/i);
   const macs = pick(home.items, /mac/i);
+  const [who, setWho] = useState<Who>("ict");
+  const [want, setWant] = useState<Want>(home.canBook ? "reserve" : "problem");
   const [soort, setSoort] = useState<"lokaal" | "ipad" | "mac">("lokaal");
   const [roomId, setRoomId] = useState(rooms[0]?.id ?? "");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [slot, setSlot] = useState("voormiddag");
-  const [note, setNote] = useState("");
-  const [spot, setSpot] = useState("");
+  const [comment, setComment] = useState("");
+  const [place, setPlace] = useState(rooms[0]?.name ?? "");
   const [device, setDevice] = useState("iPad");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const itemId = soort === "lokaal" ? roomId : soort === "ipad" ? (ipads[0]?.id ?? "") : (macs[0]?.id ?? "");
-  const missing = soort === "lokaal" ? rooms.length === 0 : soort === "ipad" ? ipads.length === 0 : macs.length === 0;
+
+  const reserveOk = who === "ict" && home.canBook;
+  const action: Want = who === "ict" ? (reserveOk ? want : "problem") : "problem";
+  const itemId = soort === "lokaal" ? roomId : soort === "ipad" ? ipads[0]?.id ?? "" : macs[0]?.id ?? "";
+  const chosen = home.items.find((item) => item.id === itemId);
+  const clashes = action === "reserve" && itemId ? takenFor(home, itemId, date, slot) : [];
+  const free = action === "reserve" && itemId ? clashes.length === 0 : false;
+
+  function chooseWho(next: Who) {
+    setWho(next);
+    if (next !== "ict") setWant("problem");
+    if (next === "werkman") setPlace((current) => current || rooms[0]?.name || "");
+  }
+
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="text-lg font-semibold">ICT</h2>
-      <p className="mt-1 text-sm text-muted">Een lokaal, de iPads of de MacBooks. Bij een lokaal kies je welk lokaal.</p>
-      {home.canBook ? (
-        <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(event) => {
+      <label className="flex flex-col gap-1 text-sm font-medium">Voor wie?
+        <select value={who} onChange={(event) => chooseWho(event.target.value as Who)} className="h-12 rounded-xl border border-line bg-surface px-3 font-normal">
+          <option value="ict">ICT</option>
+          <option value="werkman">Werkman</option>
+          <option value="secretariaat">Secretariaat</option>
+        </select>
+      </label>
+
+      {who === "ict" ? (
+        <label className="mt-3 flex flex-col gap-1 text-sm font-medium">Wat wil je doen?
+          <select value={action} onChange={(event) => setWant(event.target.value as Want)} className="h-12 rounded-xl border border-line bg-surface px-3 font-normal">
+            {home.canBook ? <option value="reserve">Reserveren</option> : null}
+            <option value="problem">Probleem melden</option>
+          </select>
+        </label>
+      ) : (
+        <p className="mt-3 text-sm text-muted">{who === "werkman" ? "Je meldt wat er stuk is, en in welk lokaal." : "Je stuurt een aanvraag naar het secretariaat."}</p>
+      )}
+
+      {action === "reserve" ? (
+        <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           if (!itemId) {
             onError(soort === "lokaal" ? "Kies een lokaal." : "Dat materiaal staat nog niet in de lijst.");
             return;
           }
+          if (!free) {
+            onError("Dat moment is niet vrij.");
+            return;
+          }
           setBusy(true);
-          saveBooking({ data: { itemId, date, slot, note } })
-            .then(() => { setNote(""); onDone(); })
+          saveBooking({ data: { itemId, date, slot, note: comment } })
+            .then(() => { setComment(""); onDone(`${chosen?.name ?? "Gereserveerd"} is vastgelegd op ${nice(date)}, ${slotLabel[slot] ?? slot}.`); })
             .catch((caught) => onError(errorText(caught)))
             .finally(() => setBusy(false));
         }}>
-          <label className="flex flex-col gap-1 text-sm font-medium">Wat
-            <select value={soort} onChange={(event) => setSoort(event.target.value as "lokaal" | "ipad" | "mac")} className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
-              <option value="lokaal">Lokaal</option>
-              <option value="ipad">iPad</option>
+          <label className="flex flex-col gap-1 text-sm font-medium">Wat reserveer je?
+            <select value={soort} onChange={(event) => setSoort(event.target.value as "lokaal" | "ipad" | "mac")} className="h-12 rounded-xl border border-line bg-surface px-3 font-normal">
+              <option value="lokaal">Een lokaal</option>
+              <option value="ipad">iPads</option>
               <option value="mac">MacBooks</option>
             </select>
           </label>
           {soort === "lokaal" ? (
-            <label className="flex flex-col gap-1 text-sm font-medium">Lokaal
-              <select value={roomId} onChange={(event) => setRoomId(event.target.value)} required className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
+            <label className="flex flex-col gap-1 text-sm font-medium">Welk lokaal?
+              <select value={roomId} onChange={(event) => setRoomId(event.target.value)} required className="h-12 rounded-xl border border-line bg-surface px-3 font-normal">
+                {rooms.length === 0 ? <option value="">Nog geen lokalen</option> : null}
                 {rooms.map((item) => <option key={item.id} value={item.id}>{item.name}{item.detail ? ` · ${item.detail}` : ""}</option>)}
               </select>
             </label>
           ) : (
-            <p className="self-end text-sm text-muted">{soort === "ipad" ? (ipads[0] ? `${ipads[0].name}${ipads[0].detail ? ` · ${ipads[0].detail}` : ""}` : "Nog geen iPad-kar.") : (macs[0] ? `${macs[0].name}${macs[0].detail ? ` · ${macs[0].detail}` : ""}` : "Nog geen MacBooks.")}</p>
+            <p className="text-sm text-muted">{chosen ? `${chosen.name}${chosen.detail ? ` · ${chosen.detail}` : ""}` : soort === "ipad" ? "De iPad-kar staat nog niet in de lijst." : "De MacBooks staan nog niet in de lijst."}</p>
           )}
           <Input label="Datum" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
           <label className="flex flex-col gap-1 text-sm font-medium">Wanneer
-            <select value={slot} onChange={(event) => setSlot(event.target.value)} className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
+            <select value={slot} onChange={(event) => setSlot(event.target.value)} className="h-12 rounded-xl border border-line bg-surface px-3 font-normal">
               <option value="voormiddag">Voormiddag</option>
               <option value="namiddag">Namiddag</option>
               <option value="hele dag">Hele dag</option>
             </select>
           </label>
-          <Input label="Opmerking (niet verplicht)" value={note} onChange={(event) => setNote(event.target.value)} />
-          <div className="flex items-end"><Button type="submit" loading={busy} disabled={missing}>{busy ? "Bezig…" : "Reserveren"}</Button></div>
+          {itemId ? <Availability home={home} itemId={itemId} date={date} slot={slot} /> : null}
+          <Input label="Opmerking (niet verplicht)" value={comment} onChange={(event) => setComment(event.target.value)} />
+          <Button type="submit" loading={busy} disabled={!itemId || !free}>{busy ? "Bezig…" : free ? "Reserveren" : "Niet vrij"}</Button>
         </form>
-      ) : <p className="mt-2 text-sm text-muted">Leerlingen reserveren niet. Een kapot toestel melden kan hieronder.</p>}
-      <form className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2" onSubmit={(event) => {
-        event.preventDefault();
-        setBusy(true);
-        saveTicket({ data: { desk: "ict", device, place: spot, problem } })
-          .then(() => { setProblem(""); setSpot(""); onDone(); })
-          .catch((caught) => onError(errorText(caught)))
-          .finally(() => setBusy(false));
-      }}>
-        <h3 className="sm:col-span-2 text-sm font-semibold">Toestel stuk</h3>
-        <label className="flex flex-col gap-1 text-sm font-medium">Toestel
-          <select value={device} onChange={(event) => setDevice(event.target.value)} className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
-            <option>iPad</option>
-            <option>MacBook</option>
-            <option>Laptop</option>
-            <option>Beamer</option>
-            <option>Ander</option>
-          </select>
-        </label>
-        <Input label="Waar staat het?" value={spot} onChange={(event) => setSpot(event.target.value)} />
-        <label className="flex flex-col gap-1 text-sm font-medium sm:col-span-2">Wat is er stuk?
-          <textarea value={problem} onChange={(event) => setProblem(event.target.value)} required className="min-h-20 rounded-xl border border-line bg-surface px-3 py-2 font-normal" />
-        </label>
-        <Button type="submit" variant="outline" loading={busy}>Melding sturen</Button>
-      </form>
-      <BookingList home={home} onDone={onDone} onError={onError} />
-      <TicketList home={home} desk="ict" onDone={onDone} onError={onError} />
+      ) : (
+        <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => {
+          event.preventDefault();
+          setBusy(true);
+          const data = who === "ict"
+            ? { desk: "ict" as const, device, place, problem }
+            : who === "werkman"
+              ? { desk: "werkman" as const, place, problem }
+              : { desk: "secretariaat" as const, problem };
+          saveTicket({ data })
+            .then(() => { setProblem(""); onDone(who === "secretariaat" ? "Aanvraag verstuurd." : "Melding verstuurd."); })
+            .catch((caught) => onError(errorText(caught)))
+            .finally(() => setBusy(false));
+        }}>
+          {who === "ict" ? (
+            <label className="flex flex-col gap-1 text-sm font-medium">Toestel
+              <select value={device} onChange={(event) => setDevice(event.target.value)} className="h-12 rounded-xl border border-line bg-surface px-3 font-normal">
+                <option>iPad</option>
+                <option>MacBook</option>
+                <option>Laptop</option>
+                <option>Beamer</option>
+                <option>Ander</option>
+              </select>
+            </label>
+          ) : null}
+          {who === "secretariaat" ? null : rooms.length > 0 ? (
+            <label className="flex flex-col gap-1 text-sm font-medium">Lokaal
+              <select value={place} onChange={(event) => setPlace(event.target.value)} required={who === "werkman"} className="h-12 rounded-xl border border-line bg-surface px-3 font-normal">
+                {who === "ict" ? <option value="">Niet in een lokaal</option> : null}
+                {rooms.map((item) => <option key={item.id} value={item.name}>{item.name}{item.detail ? ` · ${item.detail}` : ""}</option>)}
+              </select>
+            </label>
+          ) : (
+            <Input label="Lokaal" value={place} onChange={(event) => setPlace(event.target.value)} required={who === "werkman"} />
+          )}
+          <label className="flex flex-col gap-1 text-sm font-medium">{who === "secretariaat" ? "Wat vraag je?" : "Wat is er mis?"}
+            <textarea value={problem} onChange={(event) => setProblem(event.target.value)} required className="min-h-28 rounded-xl border border-line bg-surface px-3 py-2 font-normal" />
+          </label>
+          <Button type="submit" loading={busy}>{busy ? "Bezig…" : who === "secretariaat" ? "Aanvraag sturen" : "Probleem melden"}</Button>
+        </form>
+      )}
+
+      {who === "ict" ? <BookingList home={home} onDone={() => onDone("Reservatie geschrapt.")} onError={onError} /> : null}
+      <TicketList home={home} desk={who} onDone={() => onDone("Status bijgewerkt.")} onError={onError} />
     </section>
   );
 }
 
-function RequestDesk({ home, desk, title, hint, onDone, onError }: { home: ReservationDesk; desk: "werkman" | "secretariaat"; title: string; hint: string; onDone: () => void; onError: (value: string) => void }) {
-  const rooms = home.items.filter((item) => item.kind === "lokaal");
-  const [place, setPlace] = useState(desk === "werkman" ? rooms[0]?.name ?? "" : "");
-  const [problem, setProblem] = useState("");
-  const [busy, setBusy] = useState(false);
+function Availability({ home, itemId, date, slot }: { home: ReservationDesk; itemId: string; date: string; slot: string }) {
+  const moments = ["voormiddag", "namiddag", "hele dag"];
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      <p className="mt-1 text-sm text-muted">{hint}</p>
-      <form className="mt-3 flex flex-col gap-3" onSubmit={(event) => {
-        event.preventDefault();
-        setBusy(true);
-        saveTicket({ data: { desk, place, problem } })
-          .then(() => { setProblem(""); onDone(); })
-          .catch((caught) => onError(errorText(caught)))
-          .finally(() => setBusy(false));
-      }}>
-        {desk === "werkman" ? (
-          rooms.length > 0 ? (
-            <label className="flex flex-col gap-1 text-sm font-medium">Lokaal
-              <select value={place} onChange={(event) => setPlace(event.target.value)} required className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
-                {rooms.map((item) => <option key={item.id} value={item.name}>{item.name}{item.detail ? ` · ${item.detail}` : ""}</option>)}
-              </select>
-            </label>
-          ) : <Input label="Lokaal" value={place} onChange={(event) => setPlace(event.target.value)} required />
-        ) : null}
-        <label className="flex flex-col gap-1 text-sm font-medium">{desk === "werkman" ? "Wat is er mis?" : "Aanvraag"}
-          <textarea value={problem} onChange={(event) => setProblem(event.target.value)} required className="min-h-24 rounded-xl border border-line bg-surface px-3 py-2 font-normal" />
-        </label>
-        <Button type="submit" loading={busy}>{busy ? "Bezig…" : "Versturen"}</Button>
-      </form>
-      <TicketList home={home} desk={desk} onDone={onDone} onError={onError} />
-    </section>
+    <div className="rounded-xl bg-page p-3">
+      <p className="text-sm font-semibold">Vrij op {nice(date)}?</p>
+      <ul className="mt-2 flex flex-col gap-1">
+        {moments.map((moment) => {
+          const hits = takenFor(home, itemId, date, moment);
+          const on = moment === slot;
+          return (
+            <li key={moment} className={`flex items-start justify-between gap-3 rounded-lg px-2 py-1.5 text-sm ${on ? "bg-surface" : ""}`}>
+              <span className={on ? "font-semibold" : ""}>{slotLabel[moment]}</span>
+              {hits.length === 0 ? (
+                <span className="font-medium text-ok">Vrij</span>
+              ) : (
+                <span className="text-right text-danger">{hits.map((item) => item.who).join(", ")}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -198,7 +261,7 @@ function BookingList({ home, onDone, onError }: { home: ReservationDesk; onDone:
         <ul className="mt-2 flex flex-col gap-2">
           {home.bookings.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-page px-3 py-2 text-sm">
-              <span>{item.date} · {item.slot} · {item.itemName}<span className="block text-muted">{item.who}{item.note ? ` · ${item.note}` : ""}</span></span>
+              <span>{nice(item.date)} · {slotLabel[item.slot] ?? item.slot} · {item.itemName}<span className="block text-muted">{item.who}{item.note ? ` · ${item.note}` : ""}</span></span>
               {item.mine || home.canManage ? (
                 <button type="button" className="text-sm font-medium text-ihh-blue" onClick={() => cancelBooking({ data: item.id }).then(onDone).catch((caught) => onError(errorText(caught)))}>Annuleren</button>
               ) : null}

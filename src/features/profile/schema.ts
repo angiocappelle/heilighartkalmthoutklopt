@@ -34,7 +34,7 @@ async function apply(): Promise<void> {
     create table if not exists guardians (
       id text primary key,
       student_id text not null references students (id) on delete cascade,
-      slot smallint not null check (slot in (1, 2)),
+      slot smallint not null check (slot between 1 and 3),
       name text not null,
       email text not null,
       user_id text,
@@ -43,6 +43,21 @@ async function apply(): Promise<void> {
   `;
   await sql`create index if not exists guardians_email_idx on guardians (lower(email))`;
   await sql`create index if not exists guardians_user_idx on guardians (user_id)`;
+  await sql.query(`
+    do $$
+    declare con record;
+    begin
+      for con in
+        select c.conname
+        from pg_constraint c
+        join pg_class t on t.oid = c.conrelid
+        where t.relname = 'guardians' and c.contype = 'c'
+      loop
+        execute format('alter table guardians drop constraint %I', con.conname);
+      end loop;
+    end $$;
+  `);
+  await sql`alter table guardians add constraint guardians_slot_check check (slot between 1 and 3)`;
   await sql`
     create table if not exists planner_items (
       id text primary key,

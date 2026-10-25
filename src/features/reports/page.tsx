@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { HelpNote } from "@/components/ui/help-note";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { SignInGate } from "@/lib/auth/gates";
+import { rememberedChild } from "@/features/profile/child";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 function errorText(error: unknown): string {
@@ -51,8 +52,8 @@ function Desk({ period }: { period: string }) {
   const [error, setError] = useState<string | null>(null);
   const [studentId, setStudentId] = useState("");
 
-  function load(next?: { periodId?: string; classId?: string }) {
-    getReportHome({ data: { periodId: next?.periodId ?? home?.periodId ?? period, classId: next?.classId ?? home?.classId ?? "" } })
+  function load(next?: { periodId?: string; classId?: string; childId?: string }) {
+    getReportHome({ data: { periodId: next?.periodId ?? home?.periodId ?? period, classId: next?.classId ?? home?.classId ?? "", childId: next?.childId ?? rememberedChild() } })
       .then((data) => {
         setHome(data);
         setStudentId((current) => data.students.some((item) => item.id === current) ? current : data.students[0]?.id ?? "");

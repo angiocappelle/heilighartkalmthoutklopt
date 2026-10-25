@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import type { AttendanceHome, AttendanceRoll, AttendanceStatus, LessonChip, OfficeRow, RollStudent } from "@/features/attendance/types";
-import { readLens } from "@/features/preview/lens";
+import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -77,11 +77,15 @@ async function readAccess(sql: Sql, userId: string): Promise<Access> {
   if (lens?.kind === "student") return { role: "student", userId, isAdmin: false, teacherId: null, studentId: lens.personId, children: [] };
   if (lens?.kind === "teacher") return { role: "teacher", userId, isAdmin: false, teacherId: lens.personId, studentId: null, children: [] };
   if (lens?.kind === "parent") {
-    const rows = await sql<{ id: string; first_name: string; last_name: string }>`
-      select id, first_name, last_name from students where id = ${lens.studentId} limit 1
-    `;
-    const person = rows[0];
-    return { role: "parent", userId, isAdmin: false, teacherId: null, studentId: null, children: person ? [{ id: person.id, name: `${person.first_name} ${person.last_name}` }] : [] };
+    const rows = await parentFamily(sql, lens);
+    return {
+      role: "parent",
+      userId,
+      isAdmin: false,
+      teacherId: null,
+      studentId: null,
+      children: rows.map((person) => ({ id: person.id, name: `${person.first_name} ${person.last_name}` })),
+    };
   }
   return { role, userId, isAdmin, teacherId, studentId, children: kids };
 }

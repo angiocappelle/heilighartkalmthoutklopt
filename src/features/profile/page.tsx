@@ -120,7 +120,9 @@ export function MyProfile() {
         <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
           <h2 className="font-semibold">Als ouder</h2>
           <p className="mt-1 text-sm text-muted">
-            Kind: {account.children[0].name}{account.children[0].className ? ` · ${account.children[0].className}` : ""}. Een afspraak vanuit dit voorbeeld wordt niet bewaard.
+            {account.children.length > 1 ? "Kinderen: " : "Kind: "}
+            {account.children.map((child) => `${child.name}${child.className ? ` · ${child.className}` : ""}`).join(", ")}.
+            {account.children.length > 1 ? " Wissel van kind met de knoppen bovenaan." : ""} Een afspraak vanuit dit voorbeeld wordt niet bewaard.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link to="/oudercontact" className="inline-flex h-10 items-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary">Oudercontact bekijken</Link>

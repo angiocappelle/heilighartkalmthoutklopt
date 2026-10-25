@@ -3,7 +3,7 @@ import { requireAdmin } from "@/features/admin/access";
 import { parseUntis } from "@/features/planner/parse-untis";
 import type { ImportReport, PlanCell, PlanDayItem, PlanHour, PlanMark, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
-import { readLens } from "@/features/preview/lens";
+import { parentFamily, readLens } from "@/features/preview/lens";
 import { rebuildMailGroups } from "@/features/messages/groups-build";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Sql } from "@/lib/db";
@@ -115,21 +115,19 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
     return { role: "teacher", teacherId: lens.personId, isAdmin: false, classId: null, className: null, children: [] };
   }
   if (lens?.kind === "parent") {
-    const rows = await sql<{ id: string; first_name: string; last_name: string; class_id: string | null; class_name: string | null }>`
-      select s.id, s.first_name, s.last_name, s.class_id, c.name as class_name
-      from students s
-      left join school_classes c on c.id = s.class_id
-      where s.id = ${lens.studentId}
-      limit 1
-    `;
-    const person = rows[0];
+    const rows = await parentFamily(sql, lens);
     return {
       role: "parent",
       teacherId: null,
       isAdmin: false,
       classId: null,
       className: null,
-      children: person ? [{ id: person.id, name: `${person.first_name} ${person.last_name}`, classId: person.class_id, className: person.class_name }] : [],
+      children: rows.map((person) => ({
+        id: person.id,
+        name: `${person.first_name} ${person.last_name}`,
+        classId: person.class_id,
+        className: person.class_name,
+      })),
     };
   }
   return {

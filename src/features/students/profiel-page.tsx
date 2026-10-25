@@ -202,7 +202,7 @@ function OudersAdmin() {
   return (
     <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
       <h2 className="text-lg font-semibold">Ouders</h2>
-      <p className="mt-1 text-sm text-muted">Kies een leerling en vul de twee ouderadressen in. Die adressen gebruiken berichten en oudercontact.</p>
+      <p className="mt-1 text-sm text-muted">Koppel tot drie ouders aan een leerling. Hetzelfde e-mailadres hoort bij alle broers en zussen, met één login. Een nieuwe ouder krijgt meteen een tijdelijk wachtwoord.</p>
       <GuardianPicker />
     </section>
   );

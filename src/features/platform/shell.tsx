@@ -11,7 +11,9 @@ import type { CourseCard } from "@/features/courses/types";
 import { getUnreadCount } from "@/features/messages/api";
 import { guide } from "@/features/guide/chapters";
 import { getNotices, type NoticeItem } from "@/features/platform/notices";
-import { clearView, getViewState } from "@/features/preview/api";
+import { clearView, getViewState, setView } from "@/features/preview/api";
+import { getFamilySwitch } from "@/features/profile/api";
+import { rememberChild, rememberedChild } from "@/features/profile/child";
 import { UserButton } from "@/lib/auth/gates";
 import { MfaGate } from "@/features/mfa/gate";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -122,6 +124,7 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
                   <ToolButtons data={data} path={path} viewing={viewing} />
                 </div>
               </div>
+              <FamilySwitch viewingParent={viewing?.kind === "parent"} />
             </header>
             <BottomBar path={path} />
           </>
@@ -129,6 +132,50 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
       >
         {children}
       </MfaGate>
+    </div>
+  );
+}
+
+function FamilySwitch({ viewingParent }: { viewingParent: boolean }) {
+  const { user } = useCurrentUserState();
+  const [children, setChildren] = useState<{ id: string; name: string; className: string | null; guardianId: string }[]>([]);
+  const [active, setActive] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!user) {
+      setChildren([]);
+      return;
+    }
+    getFamilySwitch().then((data) => {
+      setChildren(data.children);
+      const stored = rememberedChild();
+      const id = !viewingParent && data.children.some((child) => child.id === stored) ? stored : data.activeId;
+      setActive(id);
+    }).catch(() => setChildren([]));
+  }, [user?.id, viewingParent]);
+  if (children.length < 2) return null;
+  return (
+    <div className="flex items-center gap-2 overflow-x-auto border-t border-white/15 px-3 py-2">
+      <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-on-primary/70">Kind</span>
+      {children.map((child) => (
+        <button
+          key={child.id}
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (child.id === active) return;
+            setBusy(true);
+            rememberChild(child.id);
+            const next = viewingParent && child.guardianId
+              ? setView({ data: { kind: "parent", id: child.guardianId } })
+              : Promise.resolve();
+            next.then(() => window.location.reload()).catch(() => setBusy(false));
+          }}
+          className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ${child.id === active ? "bg-white text-ihh-blue" : "bg-white/15 text-white"}`}
+        >
+          {child.name}{child.className ? ` · ${child.className}` : ""}
+        </button>
+      ))}
     </div>
   );
 }

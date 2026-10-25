@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { mailOwners, ownerSets } from "@/features/messages/api";
-import { readLens } from "@/features/preview/lens";
+import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -177,14 +177,12 @@ export const getTodayBoard = createServerFn({ method: "GET" })
     }
 
     if (lens?.kind === "parent") {
-      const child = lens.studentId
-        ? await sql<{ id: string; first_name: string; last_name: string; class_name: string | null }>`
-            select s.id, s.first_name, s.last_name, c.name as class_name
-            from students s left join school_classes c on c.id = s.class_id
-            where s.id = ${lens.studentId} limit 1
-          `
-        : [];
-      const children: TodayChild[] = child[0] ? [{ id: child[0].id, name: `${child[0].first_name} ${child[0].last_name}`, className: child[0].class_name }] : [];
+      const rows = await parentFamily(sql, lens);
+      const children: TodayChild[] = rows.map((row) => ({
+        id: row.id,
+        name: `${row.first_name} ${row.last_name}`,
+        className: row.class_name,
+      }));
       return { role: "parent", name: lens.name, children, grades: await gradesFor(sql, children.map((item) => item.id)), unread };
     }
 

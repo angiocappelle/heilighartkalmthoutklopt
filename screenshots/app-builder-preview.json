@@ -7,12 +7,14 @@
       "status": 200,
       "title": "Klopt — schoolplatform",
       "hasCanvas": false,
-      "bodyTextLen": 1640,
-      "bodyTextHash": "880bb743184f2bb11353e2a0b8eb06807ee7660218aa3ab17a3e0b755d833910",
-      "bodyTextPrefix": "A Aanmelden Start Vakken Menu Mededelingen MYRO Beste ouders Kli",
+      "bodyTextLen": 1655,
+      "bodyTextHash": "000cc945a28b2ff2387131842724fbd84363f876061754abea4e9b78f2df7b18",
+      "bodyTextPrefix": "Start Vakken Berichten Agenda Menu Aanmelden Mededelingen MYRO B",
       "horizontalOverflow": false,
       "consoleErrors": [],
-      "pageErrors": [],
+      "pageErrors": [
+        "Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\nhttps://react.dev/link/hydration-mismatch\n\n  ...\n    <MatchInnerImpl match={{id:\"//\",ssr:true, ...}}>\n      <Lazy>\n        <Home>\n          <StartPage data={{today:\"202...\", ...}}>\n            <PlatformShell data={{today:\"202...\", ...}}>\n              <div className=\"min-h-scre...\">\n                <MfaGate chrome={<Fragment>}>\n                  <header className=\"sticky top...\">\n                    <div className=\"flex h-14 ...\">\n                      <a>\n                      <nav>\n                      <div className=\"ml-auto fl...\">\n                        <ToolButtons data={{today:\"202...\", ...}} path=\"/\" viewing={null}>\n                          <AdminMark>\n                          <Notices>\n                          <SearchDialog>\n                          <a>\n                          <AccountMenu>\n                          <ProfileBubble path=\"/\" viewing={null}>\n                            <a\n+                             className=\"inline-flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-sm font-m...\"\n-                             className={\"flex size-10 items-center justify-center rounded-full \"}\n                              ref={{current:null}}\n                              onClick={function handleClick}\n                              onBlur={function handleLeave}\n                              onFocus={function}\n                              onMouseEnter={function}\n                              onMouseLeave={function handleLeave}\n                              onTouchStart={function handleTouchStart}\n+                             href=\"/login\"\n-                             href=\"/profiel\"\n                              target={undefined}\n-                             aria-label=\"Profiel\"\n-                             title=\"\"\n                            >\n+                             Aanmelden\n-                             \n                    ...\n                  ...\n                  ...\n"
+      ],
       "screenshot": "/workspace/screenshots/app-builder-preview.png"
     },
     "mobile": {
@@ -21,12 +23,14 @@
       "status": 200,
       "title": "Klopt — schoolplatform",
       "hasCanvas": false,
-      "bodyTextLen": 1633,
-      "bodyTextHash": "ae4963963db11bbb7afcd8e10db15e1c9d23ac99b254d67dfc7043f58747a395",
-      "bodyTextPrefix": "A Aanmelden Start Menu Mededelingen MYRO Beste ouders Klik hier ",
+      "bodyTextLen": 1586,
+      "bodyTextHash": "6a2a3a4a586f0fc8b6f38f1ac4fc0c5ea58402fc63da7b58da3a4be5fe09e3ab",
+      "bodyTextPrefix": "Aanmelden Start Agenda Punten Berichten Meer Mededelingen MYRO B",
       "horizontalOverflow": false,
       "consoleErrors": [],
-      "pageErrors": [],
+      "pageErrors": [
+        "Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\nhttps://react.dev/link/hydration-mismatch\n\n  ...\n    <MatchInnerImpl match={{id:\"//\",ssr:true, ...}}>\n      <Lazy>\n        <Home>\n          <StartPage data={{today:\"202...\", ...}}>\n            <PlatformShell data={{today:\"202...\", ...}}>\n              <div className=\"min-h-scre...\">\n                <MfaGate chrome={<Fragment>}>\n                  <header className=\"sticky top...\">\n                    <div className=\"flex h-14 ...\">\n                      <a>\n                      <nav>\n                      <div className=\"ml-auto fl...\">\n                        <ToolButtons data={{today:\"202...\", ...}} path=\"/\" viewing={null}>\n                          <AdminMark>\n                          <Notices>\n                          <SearchDialog>\n                          <a>\n                          <AccountMenu>\n                          <ProfileBubble path=\"/\" viewing={null}>\n                            <a\n+                             className=\"inline-flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-sm font-m...\"\n-                             className={\"flex size-10 items-center justify-center rounded-full \"}\n                              ref={{current:null}}\n                              onClick={function handleClick}\n                              onBlur={function handleLeave}\n                              onFocus={function}\n                              onMouseEnter={function}\n                              onMouseLeave={function handleLeave}\n                              onTouchStart={function handleTouchStart}\n+                             href=\"/login\"\n-                             href=\"/profiel\"\n                              target={undefined}\n-                             aria-label=\"Profiel\"\n-                             title=\"\"\n                            >\n+                             Aanmelden\n-                             \n                    ...\n                  ...\n                  ...\n"
+      ],
       "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
     }
   },

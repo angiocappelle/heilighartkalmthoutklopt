@@ -315,6 +315,32 @@ var ClipboardCheck = createLucideIcon("clipboard-check", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Ellipsis = createLucideIcon("ellipsis", [
+	["circle", {
+		cx: "12",
+		cy: "12",
+		r: "1",
+		key: "41hilf"
+	}],
+	["circle", {
+		cx: "19",
+		cy: "12",
+		r: "1",
+		key: "1wjl8i"
+	}],
+	["circle", {
+		cx: "5",
+		cy: "12",
+		r: "1",
+		key: "1pcz8c"
+	}]
+]);
+/**
+* @license lucide-react v0.510.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var FilePen = createLucideIcon("file-pen", [
 	["path", {
 		d: "M12.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v9.5",
@@ -936,4 +962,4 @@ var X = createLucideIcon("x", [["path", {
 	key: "d8bk6v"
 }]]);
 //#endregion
-export { Flag as A, CalendarClock as B, Image as C, GraduationCap as D, HeartHandshake as E, ChevronRight as F, Bell as H, ChevronLeft as I, ChevronDown as L, FilePen as M, ClipboardCheck as N, Forward as O, CircleHelp as P, CalendarRange as R, Inbox as S, House as T, BookOpen as V, Mail as _, TriangleAlert as a, LoaderCircle as b, Search as c, Pencil as d, Paperclip as f, Megaphone as g, Menu as h, Upload as i, FileText as j, FolderPlus as k, Reply as l, MessageSquareWarning as m, Users as n, Trash2 as o, Monitor as p, UserPlus as r, Send as s, X as t, Plus as u, LogOut as v, ImagePlus as w, Link2 as x, Lock as y, CalendarDays as z };
+export { Flag as A, CalendarDays as B, Image as C, GraduationCap as D, HeartHandshake as E, CircleHelp as F, BookOpen as H, ChevronRight as I, ChevronLeft as L, FilePen as M, Ellipsis as N, Forward as O, ClipboardCheck as P, ChevronDown as R, Inbox as S, House as T, Bell as U, CalendarClock as V, Mail as _, TriangleAlert as a, LoaderCircle as b, Search as c, Pencil as d, Paperclip as f, Megaphone as g, Menu as h, Upload as i, FileText as j, FolderPlus as k, Reply as l, MessageSquareWarning as m, Users as n, Trash2 as o, Monitor as p, UserPlus as r, Send as s, X as t, Plus as u, LogOut as v, ImagePlus as w, Link2 as x, Lock as y, CalendarRange as z };

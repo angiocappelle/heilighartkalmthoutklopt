@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import type { CareCategory, CareDesk, CareMeasure, CareNote, CareRole, MeasureKind } from "@/features/care/types";
-import { readLens } from "@/features/preview/lens";
+import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import { assertStaffMfa } from "@/features/mfa/api";
 import type { Sql } from "@/lib/db";
@@ -64,7 +64,10 @@ async function readAccess(sql: Sql, userId: string): Promise<Access> {
   const lens = await readLens(sql, userId);
   if (lens?.kind === "student") return { role: "family", userId, name: lens.name, teacherId: null, studentId: lens.personId, childIds: [] };
   if (lens?.kind === "teacher") return { role: "teacher", userId, name: lens.name, teacherId: lens.personId, studentId: null, childIds: [] };
-  if (lens?.kind === "parent") return { role: "family", userId, name: lens.name, teacherId: null, studentId: null, childIds: lens.studentId ? [lens.studentId] : [] };
+  if (lens?.kind === "parent") {
+    const kids = await parentFamily(sql, lens);
+    return { role: "family", userId, name: lens.name, teacherId: null, studentId: null, childIds: kids.map((kid) => kid.id) };
+  }
   return { role, userId, name: users[0]?.name || "Onbekend", teacherId, studentId, childIds };
 }
 

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
-import { readLens } from "@/features/preview/lens";
+import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import { defaultRule, flag, normalizeKind, ruleFrom, subjectResult, yearTotal, type MarkItem, type ScoreKind, type ScoreRule } from "@/features/scores/calc";
 import type { ScoreBook, ScoreCell, ScoreColumn, ScoreCourse, ScorePeriod, ScoreStudent, ScoreSubject } from "@/features/scores/types";
@@ -106,19 +106,19 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
     return { role: "teacher", isAdmin: false, teacherId: lens.personId, classId: null, studentId: null, children: [] };
   }
   if (lens?.kind === "parent") {
-    const rows = await sql<{ id: string; first_name: string; last_name: string; class_id: string | null; class_name: string | null }>`
-      select s.id, s.first_name, s.last_name, s.class_id, c.name as class_name
-      from students s left join school_classes c on c.id = s.class_id
-      where s.id = ${lens.studentId} limit 1
-    `;
-    const person = rows[0];
+    const rows = await parentFamily(sql, lens);
     return {
       role: "parent",
       isAdmin: false,
       teacherId: null,
       classId: null,
       studentId: null,
-      children: person ? [{ id: person.id, name: `${person.first_name} ${person.last_name}`, classId: person.class_id, className: person.class_name }] : [],
+      children: rows.map((person) => ({
+        id: person.id,
+        name: `${person.first_name} ${person.last_name}`,
+        classId: person.class_id,
+        className: person.class_name,
+      })),
     };
   }
   return { role, isAdmin, teacherId, classId: student?.class_id ?? null, studentId: student?.id ?? null, children: kids };

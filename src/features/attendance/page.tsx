@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { SignInGate } from "@/lib/auth/gates";
+import { rememberedChild, rememberChild } from "@/features/profile/child";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 const labels: Record<AttendanceStatus, string> = {
@@ -77,7 +78,7 @@ function Desk({ initialSlot, initialDate }: { initialSlot: string; initialDate: 
   }
 
   useEffect(() => {
-    load().catch((caught) => setError(errorText(caught)));
+    load({ childId: rememberedChild() }).catch((caught) => setError(errorText(caught)));
     // enkel bij openen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -359,7 +360,7 @@ function Family({
   return (
     <div className="flex flex-col gap-4">
       {home.role === "parent" ? (
-        <select value={home.childId} onChange={(event) => onChild(event.target.value)} className="h-10 w-fit rounded-xl border border-line bg-surface px-3 text-sm">
+        <select value={home.childId} onChange={(event) => { rememberChild(event.target.value); onChild(event.target.value); }} className="h-10 w-fit rounded-xl border border-line bg-surface px-3 text-sm">
           {home.children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
         </select>
       ) : null}

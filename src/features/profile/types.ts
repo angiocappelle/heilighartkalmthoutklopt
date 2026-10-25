@@ -2,9 +2,32 @@ export type Language = "nl" | "fr" | "en";
 export type AccountRole = "admin" | "teacher" | "student" | "parent" | "member";
 
 export type GuardianSlot = {
-  slot: 1 | 2;
+  slot: 1 | 2 | 3;
   name: string;
   email: string;
+  hasLogin?: boolean;
+  also?: string[];
+};
+
+export type ParentLogin = {
+  name: string;
+  email: string;
+  password: string;
+  fresh: boolean;
+  mailed: boolean;
+  children: string[];
+};
+
+export type KnownParent = {
+  email: string;
+  name: string;
+  hasLogin: boolean;
+  children: { id: string; name: string; className: string | null }[];
+};
+
+export type FamilySwitch = {
+  activeId: string;
+  children: { id: string; name: string; className: string | null; guardianId: string }[];
 };
 
 export type MyAccount = {
@@ -27,7 +50,7 @@ export type MyAccount = {
   notifyGrades: boolean;
   hasPassword: boolean;
   student: { id: string; name: string; className: string | null; photo: string } | null;
-  guardians: [GuardianSlot, GuardianSlot];
+  guardians: [GuardianSlot, GuardianSlot, GuardianSlot];
   children: FamilyChild[];
   viewing: { kind: "student" | "teacher" | "parent"; name: string } | null;
   duty: "" | "beheerder" | "secretariaat" | "directie";

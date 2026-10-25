@@ -462,6 +462,57 @@ async function writeCredential(sql: Sql, email: string, password: string): Promi
   await sql`delete from "session" where "userId" = ${user.id}`;
 }
 
+async function temporaryPassword(): Promise<string> {
+  const { randomBytes } = await import("node:crypto");
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const all = letters + digits;
+  const bytes = randomBytes(12);
+  return [...bytes].map((byte, index) => {
+    if (index === 0) return letters[byte % letters.length];
+    if (index === 1) return digits[byte % digits.length];
+    return all[byte % all.length];
+  }).join("");
+}
+
+function parentMail(name: string, email: string, password: string): { subject: string; text: string; html: string } {
+  const who = name || "daar";
+  const safe = (value: string) => value.replace(/[&<>"]/g, (char) => {
+    if (char === "&") return "&" + "amp;";
+    if (char === "<") return "&" + "lt;";
+    if (char === ">") return "&" + "gt;";
+    return "&" + "quot;";
+  });
+  const text = `Dag ${who}\n\nJe kan op Klopt aanmelden als ouder.\n\nE-mail: ${email}\nTijdelijk wachtwoord: ${password}\n\nMeld je aan en kies daarna zelf een nieuw wachtwoord in je profiel.\n\nInstituut Heilig Hart`;
+  const html = `<p>Dag ${safe(who)}</p><p>Je kan op Klopt aanmelden als ouder.</p><p>E-mail: <strong>${safe(email)}</strong><br>Tijdelijk wachtwoord: <strong>${safe(password)}</strong></p><p>Meld je aan en kies daarna zelf een nieuw wachtwoord in je profiel.</p><p>Instituut Heilig Hart</p>`;
+  return { subject: "Je login voor Klopt", text, html };
+}
+
+/** Creates the parent login when it does not exist yet. A reset replaces the password and shows it once. */
+export async function issueParentLogin(sql: Sql, email: string, name: string, reset: boolean): Promise<{ password: string; fresh: boolean; mailed: boolean }> {
+  const address = email.trim().toLowerCase();
+  const userId = await ensureUser(sql, address, name);
+  const existing = await sql<{ id: string }>`
+    select id from "account" where "userId" = ${userId} and "providerId" = 'credential' and password is not null limit 1
+  `;
+  await linkPeople(sql, userId, address);
+  await sql`delete from mail_confirms where email = ${address}`;
+  if (existing[0] && !reset) {
+    await sql`update "user" set "emailVerified" = true where id = ${userId}`;
+    return { password: "", fresh: false, mailed: false };
+  }
+  const password = await temporaryPassword();
+  await writeCredential(sql, address, password);
+  if (!existing[0]) await sql`update "user" set name = ${name} where id = ${userId}`;
+  const copy = parentMail(name, address, password);
+  const sent = await trySend(sql, address, copy);
+  await sql`
+    insert into outbound_mail (id, reset_id, to_email, subject, body, link, status, detail)
+    values (${crypto.randomUUID()}, '', ${address}, ${copy.subject}, ${"Tijdelijk ouderwachtwoord aangemaakt. Het wachtwoord staat niet in dit log."}, '', ${sent.status}, ${sent.detail})
+  `;
+  return { password, fresh: true, mailed: sent.status === "sent" };
+}
+
 async function takeResetCode(sql: Sql, email: string, code: string): Promise<void> {
   const rows = await sql<{ id: string; code_hash: string; attempts: number }>`
     select id, code_hash, attempts from password_resets

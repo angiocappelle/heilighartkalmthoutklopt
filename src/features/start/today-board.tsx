@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { getTodayBoard, type TodayBoard, type TodayChild } from "@/features/start/today-api";
+import { rememberChild, rememberedChild } from "@/features/profile/child";
 
 function nice(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
@@ -112,6 +113,10 @@ function TeacherToday({ board }: { board: Extract<TodayBoard, { role: "teacher" 
 
 function ParentToday({ board }: { board: Extract<TodayBoard, { role: "parent" }> }) {
   const [childId, setChildId] = useState(board.children[0]?.id ?? "");
+  useEffect(() => {
+    const stored = rememberedChild();
+    if (stored && board.children.some((item) => item.id === stored)) setChildId(stored);
+  }, [board.children]);
   const child = board.children.find((item) => item.id === childId) ?? board.children[0] ?? null;
   const grades = board.grades.filter((item) => item.childId === child?.id).slice(0, 3);
   return (
@@ -120,7 +125,7 @@ function ParentToday({ board }: { board: Extract<TodayBoard, { role: "parent" }>
       {board.children.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-2">
           {board.children.map((item) => (
-            <button key={item.id} type="button" onClick={() => setChildId(item.id)} className={`h-9 rounded-full px-3 text-sm font-semibold ${item.id === child?.id ? "bg-ihh-blue text-on-primary" : "border border-line bg-page"}`}>{item.name}</button>
+            <button key={item.id} type="button" onClick={() => { setChildId(item.id); rememberChild(item.id); }} className={`h-9 rounded-full px-3 text-sm font-semibold ${item.id === child?.id ? "bg-ihh-blue text-on-primary" : "border border-line bg-page"}`}>{item.name}</button>
           ))}
         </div>
       ) : null}

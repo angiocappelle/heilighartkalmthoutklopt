@@ -8,6 +8,7 @@ import { DateField } from "@/components/ui/date-field";
 import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
 import { SignInGate } from "@/lib/auth/gates";
+import { rememberedChild, rememberChild } from "@/features/profile/child";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 
@@ -111,7 +112,7 @@ function Book({ klas, vak }: { klas: string; vak: string }) {
   }
 
   useEffect(() => {
-    load().catch((caught) => setError(errorText(caught)));
+    load({ childId: rememberedChild() }).catch((caught) => setError(errorText(caught)));
     // enkel bij openen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -250,7 +251,7 @@ function Results({ book, onChild }: { book: ScoreBook; onChild: (id: string) => 
   return (
     <div className="flex flex-col gap-3">
       {book.role === "parent" && book.children.length > 0 ? (
-        <select value={book.childId} onChange={(event) => onChild(event.target.value)} className="h-10 w-fit rounded-xl border border-line bg-surface px-3 text-sm">
+        <select value={book.childId} onChange={(event) => { rememberChild(event.target.value); onChild(event.target.value); }} className="h-10 w-fit rounded-xl border border-line bg-surface px-3 text-sm">
           {book.children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
         </select>
       ) : null}

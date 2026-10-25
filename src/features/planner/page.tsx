@@ -8,6 +8,7 @@ import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SignInGate } from "@/lib/auth/gates";
+import { rememberedChild, rememberChild } from "@/features/profile/child";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 
@@ -81,7 +82,7 @@ function Board() {
   }
 
   useEffect(() => {
-    load().catch((caught) => setError(errorText(caught)));
+    load({ childId: rememberedChild() }).catch((caught) => setError(errorText(caught)));
     // enkel bij openen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -129,7 +130,7 @@ function Board() {
           </button>
         ))}
         {week && week.children.length > 0 && week.role === "parent" ? (
-          <select value={childId} onChange={(event) => { setChildId(event.target.value); void load({ childId: event.target.value }); }} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm">
+          <select value={childId} onChange={(event) => { rememberChild(event.target.value); setChildId(event.target.value); void load({ childId: event.target.value }); }} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm">
             {week.children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
           </select>
         ) : null}

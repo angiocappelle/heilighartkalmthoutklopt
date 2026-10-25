@@ -85,6 +85,73 @@ export async function readLens(sql: Sql, userId: string): Promise<Lens | null> {
   return { kind, personId, name: `${teacher.first_name} ${teacher.last_name}`, detail: teacher.code, studentId: "", classId: null };
 }
 
+export type FamilyChildRow = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  class_id: string | null;
+  class_name: string | null;
+  guardian_id: string;
+};
+
+function packFamily(rows: FamilyChildRow[]): FamilyChildRow[] {
+  const seen = new Map<string, FamilyChildRow>();
+  for (const row of rows) {
+    if (!seen.has(row.id)) seen.set(row.id, row);
+  }
+  return [...seen.values()];
+}
+
+/** Every child of this parent, including brothers and sisters with the same address. */
+export async function parentFamily(sql: Sql, lens: Lens): Promise<FamilyChildRow[]> {
+  if (lens.kind !== "parent") return [];
+  if (!lens.personId.startsWith("leerling:")) {
+    const mine = await sql<{ email: string; user_id: string | null }>`
+      select email, user_id from guardians where id = ${lens.personId} limit 1
+    `;
+    const email = mine[0]?.email?.trim().toLowerCase() ?? "";
+    const linked = mine[0]?.user_id ?? "";
+    if (email || linked) {
+      const rows = await sql<FamilyChildRow>`
+        select s.id, s.first_name, s.last_name, s.class_id, c.name as class_name, g.id as guardian_id
+        from guardians g
+        join students s on s.id = g.student_id
+        left join school_classes c on c.id = s.class_id
+        where (g.email <> '' and lower(g.email) = ${email})
+           or (${linked} <> '' and g.user_id = ${linked})
+        order by s.last_name, s.first_name, g.slot
+      `;
+      const packed = packFamily(rows);
+      if (packed.length > 0) return packed;
+    }
+  }
+  if (!lens.studentId) return [];
+  const rows = await sql<Omit<FamilyChildRow, "guardian_id">>`
+    select s.id, s.first_name, s.last_name, s.class_id, c.name as class_name
+    from students s
+    left join school_classes c on c.id = s.class_id
+    where s.id = ${lens.studentId}
+    limit 1
+  `;
+  return rows.map((row) => ({ ...row, guardian_id: lens.personId }));
+}
+
+/** Children linked to this login, by account or by the same e-mail. */
+export async function childrenOfUser(sql: Sql, userId: string): Promise<FamilyChildRow[]> {
+  const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
+  const email = users[0]?.email?.trim().toLowerCase() ?? "";
+  const rows = await sql<FamilyChildRow>`
+    select s.id, s.first_name, s.last_name, s.class_id, c.name as class_name, g.id as guardian_id
+    from guardians g
+    join students s on s.id = g.student_id
+    left join school_classes c on c.id = s.class_id
+    where g.user_id = ${userId}
+       or (${email} <> '' and g.email <> '' and lower(g.email) = ${email})
+    order by s.last_name, s.first_name, g.slot
+  `;
+  return packFamily(rows);
+}
+
 async function clearLens(sql: Sql, userId: string) {
   await sql`update user_settings set preview_kind = '', preview_id = '' where user_id = ${userId}`;
 }
