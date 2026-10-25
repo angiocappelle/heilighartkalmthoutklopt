@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, BookOpen, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Menu, Monitor, Search, Users } from "lucide-react";
+import { Bell, BookOpen, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Menu, Monitor, MoreHorizontal, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { jumpTargets, pinChoices, primaryModules } from "@/features/platform/modules";
 import { getNavBar, saveNavPins } from "@/features/platform/nav-api";
@@ -30,10 +30,10 @@ const navIcon: Record<string, typeof House> = {
   zorg: HeartHandshake,
 };
 
-function NavGlyph({ id }: { id: string }) {
+function NavGlyph({ id, className = "size-4" }: { id: string; className?: string }) {
   const Icon = navIcon[id];
   if (!Icon) return null;
-  return <Icon className="size-4 shrink-0" aria-hidden />;
+  return <Icon className={`${className} shrink-0`} aria-hidden />;
 }
 
 const navButton =
@@ -100,7 +100,7 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
     getViewState().then((state) => setViewing(state.viewing)).catch(() => setViewing(null));
   }, [signedIn.user?.id]);
   return (
-    <div className="min-h-screen bg-page pb-16 lg:pb-0">
+    <div className="min-h-screen bg-page pb-[calc(4.25rem+env(safe-area-inset-bottom))] lg:pb-0">
       <MfaGate
         chrome={
           <>
@@ -115,7 +115,7 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
                 <Link to="/" aria-label="Instituut Heilig Hart" className="flex h-10 shrink-0 items-center rounded-lg bg-white px-1.5">
                   <img src="/logo-ihh-mark.png" alt="" className="h-8 w-auto" />
                 </Link>
-                <nav className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" aria-label="Hoofdmenu">
+                <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto lg:flex" aria-label="Hoofdmenu">
                   <Bar data={data} path={path} />
                 </nav>
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
@@ -148,16 +148,71 @@ function ProfileBubble({ path, viewing }: { path: string; viewing: { name: strin
 }
 
 function BottomBar({ path }: { path: string }) {
-  const items = [
-    { id: "start" as const, label: "Start" },
-    { id: "planner" as const, label: "Agenda" },
-    { id: "punten" as const, label: "Punten" },
-    { id: "berichten" as const, label: "Berichten" },
-  ];
+  const items = ["start", "planner", "punten", "berichten"] as const;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-stretch justify-around border-t border-white/10 bg-ihh-blue pb-[env(safe-area-inset-bottom)] text-on-primary lg:hidden" aria-label="Snelmenu">
-      {items.map((item) => <ModuleLink key={item.id} id={item.id} path={path} compact={false} bottom />)}
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-ihh-blue text-on-primary lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="Snelmenu">
+      <div className="flex h-16 items-stretch">
+        {items.map((id) => <ModuleLink key={id} id={id} path={path} bottom />)}
+        <MoreSheet path={path} />
+      </div>
     </nav>
+  );
+}
+
+function MoreSheet({ path }: { path: string }) {
+  const { user, isPending } = useCurrentUserState();
+  const cached = readNavSnap();
+  const [contact, setContact] = useState(cached?.contact ?? true);
+  const [desk, setDesk] = useState(cached?.desk ?? false);
+  const [canPin, setCanPin] = useState(cached?.canPin ?? false);
+  useEffect(() => {
+    if (isPending || !user) return;
+    getNavBar().then((bar) => {
+      setContact(bar.contact);
+      setDesk(bar.desk);
+      setCanPin(bar.canPin);
+    }).catch(() => undefined);
+  }, [user?.id, isPending]);
+  const moreActive = ["/vakken", "/vak/", "/afwezigheden", "/rapporten", "/reservaties", "/zorg", "/oudercontact", "/admin", "/profiel", "/handleiding", "/mijn-vakken"].some((item) => path === item || path.startsWith(item));
+  const extra = ["vakken", "afwezigheden", "rapporten", "reservaties", "zorg", ...(contact ? ["oudercontact"] : [])];
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-semibold ${moreActive ? "text-white" : "text-on-primary/70"}`} aria-label="Meer">
+        {moreActive ? <span className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-ihh-orange" /> : null}
+        <MoreHorizontal className="size-5" aria-hidden />
+        Meer
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40" />
+        <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[min(32rem,85dvh)] overflow-y-auto rounded-t-3xl bg-surface px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink shadow-card">
+          <Dialog.Title className="px-2 text-base font-semibold">Meer</Dialog.Title>
+          <Dialog.Description className="sr-only">De rest van de schoolpagina's.</Dialog.Description>
+          <div className="mt-2 flex flex-col">
+            {extra.map((id) => (
+              <Dialog.Close key={id} asChild>
+                <ModuleLink id={id} path={path} sheet />
+              </Dialog.Close>
+            ))}
+            {canPin ? (
+              <Dialog.Close asChild>
+                <Link to="/mijn-vakken" className={`flex h-12 items-center gap-3 rounded-xl px-3 text-base ${path.startsWith("/mijn-vakken") ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`}>Klassen en collega's</Link>
+              </Dialog.Close>
+            ) : null}
+            {desk ? (
+              <Dialog.Close asChild>
+                <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`flex h-12 items-center rounded-xl px-3 text-base font-semibold ${path.startsWith("/admin") ? "bg-ihh-blue-soft text-ihh-blue" : "text-ihh-blue"}`}>Administratie</Link>
+              </Dialog.Close>
+            ) : null}
+            <Dialog.Close asChild>
+              <Link to="/profiel" className="flex h-12 items-center rounded-xl px-3 text-base">Profiel</Link>
+            </Dialog.Close>
+            <Dialog.Close asChild>
+              <Link to="/handleiding" className="flex h-12 items-center rounded-xl px-3 text-base">Handleiding</Link>
+            </Dialog.Close>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -237,17 +292,23 @@ function Bar({ data, path }: { data?: StartDashboard; path: string }) {
   );
 }
 
-function ModuleLink({ id, path, compact = false, inMenu = false, bottom = false }: { id: string; path: string; compact?: boolean; inMenu?: boolean; bottom?: boolean }) {
+function ModuleLink({ id, path, compact = false, inMenu = false, bottom = false, sheet = false }: { id: string; path: string; compact?: boolean; inMenu?: boolean; bottom?: boolean; sheet?: boolean }) {
   const label = id === "planner" && !inMenu ? "Agenda" : moduleLabel(id);
-  const active = id === "start" ? path === "/" : path.startsWith(`/${id}`);
+  const active = id === "start" ? path === "/" : id === "vakken" ? path.startsWith("/vakken") || path.startsWith("/vak/") : path.startsWith(`/${id}`);
   const className = bottom
-    ? `flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${active ? "text-white" : "text-on-primary/75"}`
-    : inMenu ? `${menuItem} ${active ? "bg-ihh-blue-soft" : ""}` : `${navButton} ${active ? "bg-on-primary/15" : ""}`;
+    ? `relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-semibold ${active ? "text-white" : "text-on-primary/70"}`
+    : sheet
+      ? `flex h-12 items-center gap-3 rounded-xl px-3 text-base ${active ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`
+      : inMenu ? `${menuItem} ${active ? "bg-ihh-blue-soft" : ""}` : `${navButton} ${active ? "bg-on-primary/15" : ""}`;
   const inner = (
     <>
-      <NavGlyph id={id} />
-      <span className={compact && !inMenu ? "hidden sm:inline" : undefined}>{label}</span>
-      {id === "berichten" && !inMenu ? <MessageCount path={path} /> : null}
+      {bottom && active ? <span className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-ihh-orange" /> : null}
+      <span className="relative">
+        <NavGlyph id={id} className={bottom ? "size-5" : "size-4"} />
+        {id === "berichten" && bottom ? <span className="absolute -top-2 -right-3"><MessageCount path={path} /></span> : null}
+      </span>
+      <span className={compact && !inMenu && !bottom ? "hidden sm:inline" : "max-w-full truncate"}>{label}</span>
+      {id === "berichten" && !inMenu && !bottom ? <MessageCount path={path} /> : null}
     </>
   );
   if (id === "start") return <Link to="/" className={className}>{inner}</Link>;

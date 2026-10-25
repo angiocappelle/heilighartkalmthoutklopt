@@ -87,9 +87,9 @@ function TeacherToday({ board }: { board: Extract<TodayBoard, { role: "teacher" 
           {board.lessons.length === 0 ? <p className="mt-1 text-sm text-muted">Geen les op dit rooster vandaag.</p> : (
             <ul className="mt-2 flex flex-col gap-2">
               {board.lessons.map((lesson) => (
-                <li key={lesson.slotId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-page px-3 py-2">
+                <li key={lesson.slotId} className="flex flex-col gap-2 rounded-xl bg-page px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-sm"><span className="font-semibold">Uur {lesson.period}</span> {lesson.subject} · {lesson.className}{lesson.room ? ` · ${lesson.room}` : ""}</span>
-                  <Link to="/afwezigheden" search={{ slot: lesson.slotId, date: lesson.date }} className="inline-flex h-9 items-center rounded-xl bg-ihh-blue px-3 text-sm font-semibold text-on-primary">Aanwezigheden opnemen</Link>
+                  <Link to="/afwezigheden" search={{ slot: lesson.slotId, date: lesson.date }} className="inline-flex h-11 items-center justify-center rounded-xl bg-ihh-blue px-3 text-sm font-semibold text-on-primary">Aanwezigheden opnemen</Link>
                 </li>
               ))}
             </ul>

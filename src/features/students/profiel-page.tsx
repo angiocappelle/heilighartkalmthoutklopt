@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { FolderPlus, Pencil, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
 import {
   assignStudent,
@@ -129,10 +129,25 @@ export function AdminRoutePage({ tab }: { tab: string }) {
 
 function AdminDesk({ tab }: { tab: AdminTab | null }) {
   const [tick, setTick] = useState(0);
+  const navigate = useNavigate();
   const groups = ["School en mensen", "Inhoud", "Techniek en veiligheid"] as const;
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-4 px-3 py-5 sm:px-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-      <aside className="h-fit rounded-2xl border border-line bg-surface p-2 shadow-soft lg:sticky lg:top-20">
+    <div className="mx-auto grid w-full max-w-6xl gap-4 px-3 py-4 sm:px-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:py-5">
+      <label className="flex flex-col gap-1 text-sm font-medium lg:hidden">
+        Onderdeel
+        <select
+          value={tab ?? "leerlingen"}
+          onChange={(event) => { void navigate({ to: "/admin/$tab", params: { tab: event.target.value } }); }}
+          className="h-12 rounded-xl border border-line bg-surface px-3 font-normal"
+        >
+          {groups.map((group) => (
+            <optgroup key={group} label={group}>
+              {adminTabs.filter((item) => item.group === group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <aside className="hidden h-fit rounded-2xl border border-line bg-surface p-2 shadow-soft lg:sticky lg:top-20 lg:block">
         <p className="px-2 pt-1 text-xs font-semibold tracking-wide text-muted uppercase">Administratie</p>
         {groups.map((group) => (
           <div key={group} className="mt-2">

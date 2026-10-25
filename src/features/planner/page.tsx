@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
-import { deleteLessonNote, getLessonNotes, getPlannerFile, getPlannerTodos, getPlannerWeek, importUntis, refreshFeed, removeOwnPlan, saveAssessment, saveExtraLesson, saveLesson, saveLessonNote, saveMeeting, saveOwnPlan, saveSubjectColor, searchPlanner } from "@/features/planner/api";
-import type { ImportReport, PlanCell, PlanDayItem, PlanFilter, PlanMark, PlanScale, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
+import { deleteLessonNote, getLessonNotes, getPlannerFile, getPlannerTodos, getPlannerWeek, importUntis, removeOwnPlan, saveAssessment, saveExtraLesson, saveLesson, saveLessonNote, saveMeeting, saveOwnPlan, saveSubjectColor, searchPlanner } from "@/features/planner/api";
+import type { ImportReport, PlanCell, PlanDayItem, PlanFilter, PlanScale, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +42,7 @@ export function PlannerPage() {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Agenda</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Planner</h1>
       <p className="text-sm text-muted">Meld je aan om het rooster, de taken en de toetsen te zien.</p>
       <OutlookSignIn callbackURL="/planner" />
     </section>
@@ -109,7 +109,7 @@ function Board() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4 sm:px-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-ihh-blue">Agenda</p>
+          <p className="text-sm font-medium text-ihh-blue">Planner</p>
           <h1 className="text-2xl font-semibold tracking-tight">
             {week?.viewName ? week.viewName : week?.ownsLessons && !classId ? "Mijn lessen" : week?.role === "parent" ? "Agenda van je kind" : "Klassenrooster"}
           </h1>
@@ -135,16 +135,10 @@ function Board() {
         ) : null}
         {week && (week.role === "admin" || week.role === "teacher") ? (
           <>
-            <div className="flex max-w-full gap-1 overflow-x-auto">
-              <button type="button" onClick={() => { setClassId(""); setTeacherId(""); void load({ classId: "", teacherId: "" }); }} className={`h-9 shrink-0 rounded-full px-3 text-sm ${!classId && !teacherId ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
-                {week.ownsLessons ? "Mijn lessen" : "Alle klassen"}
-              </button>
-              {week.classes.map((item) => (
-                <button key={item.id} type="button" onClick={() => { setClassId(item.id); setTeacherId(""); void load({ classId: item.id, teacherId: "" }); }} className={`h-9 shrink-0 rounded-full px-3 text-sm ${classId === item.id ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
-                  {item.name}
-                </button>
-              ))}
-            </div>
+            <select value={classId} onChange={(event) => { const value = event.target.value; setClassId(value); setTeacherId(""); void load({ classId: value, teacherId: "" }); }} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm">
+              <option value="">{week.ownsLessons ? "Mijn lessen" : "Kies een klas"}</option>
+              {week.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
             {teacherId ? (
               <button type="button" className="h-9 rounded-full border border-line bg-surface px-3 text-sm" onClick={() => { setTeacherId(""); void load({ teacherId: "", classId: "" }); }}>
                 {week.viewName || "Collega"} · terug
@@ -180,16 +174,13 @@ function Board() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-w-0 flex-col gap-3">
             {week.cells.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-8 text-center">
-                <p className="font-medium">Geen lessen in deze week</p>
-                <p className="mt-1 text-sm text-muted">
-                  {week.role === "admin" || week.role === "teacher"
-                    ? "Kies hierboven een klas, of zoek een collega. Een leeg uur in het rooster kun je aanklikken om iets te plannen."
-                    : week.role === "member"
-                      ? "Dit account hangt nog niet aan een klas, een leerkracht of een kind."
-                      : "Voor deze keuze staat er nog geen rooster."}
-                </p>
-              </div>
+              <p className="text-sm text-muted">
+                {week.role === "admin"
+                  ? "Nog geen rooster. Laad een Untis-bestand onderaan, of klik een uur om iets te plannen."
+                  : week.role === "member"
+                    ? "Dit account hangt nog niet aan een klas, een leerkracht of een kind."
+                    : "Voor deze keuze staat er nog geen rooster. Klik een uur om iets te plannen."}
+              </p>
             ) : null}
             <WeekGrid
               week={week}
@@ -258,9 +249,8 @@ function Board() {
       {week?.role === "admin" ? <UntisImport onDone={() => load().catch((caught) => setError(errorText(caught)))} /> : null}
 
       {week?.feedPath ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          <span>Agenda-koppeling (iCal): <span className="break-all text-ink">{week.feedPath}</span></span>
-          <button type="button" className="font-medium text-ihh-blue" onClick={() => refreshFeed().then(() => load()).catch((caught) => setError(errorText(caught)))}>Link vernieuwen</button>
+        <p className="text-sm text-muted">
+          Agenda-koppeling (iCal): <span className="break-all text-ink">{week.feedPath}</span>
         </p>
       ) : null}
     </div>
@@ -283,54 +273,135 @@ function WeekGrid({
   onPlan: (date: string, period: number) => void;
 }) {
   const rows = [0, ...week.periods];
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
+  const [dayIndex, setDayIndex] = useState(() => Math.max(0, week.days.findIndex((day) => day.date === today)));
+  useEffect(() => {
+    const index = week.days.findIndex((day) => day.date === today);
+    if (index >= 0) setDayIndex(index);
+  }, [week.weekStart, today, week.days]);
+  const chosen = week.days[Math.min(dayIndex, Math.max(week.days.length - 1, 0))];
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-      <table className="w-full min-w-[46rem] border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-line text-left text-xs text-muted">
-            <th className="w-12 px-1.5 py-1 font-medium">Uur</th>
-            {week.days.map((day) => <th key={day.date} className="px-1.5 py-1 font-medium">{day.label} {day.date.slice(8)}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((period) => {
-            const pause = period === 3 || period === 5;
-            return (
-            <tr key={period} className={`align-top ${pause ? "border-t-2 border-ihh-blue/30" : "border-t border-line"}`}>
-              <td className="px-1.5 py-1 text-xs text-muted">{period === 0 ? "Dag" : period}</td>
-              {week.days.map((day) => {
-                const cell = period === 0 ? undefined : visible.find((item) => item.day === day.day && item.period === period);
-                const hidden = period > 0 && week.cells.some((item) => item.day === day.day && item.period === period) && !cell;
-                const chips = week.dayItems.filter((item) => item.date === day.date && item.period === period);
-                const color = cell ? edgeColor(cell.subject, week.colors) : "";
-                return (
-                  <td key={day.date} className="px-0.5 py-0.5">
-                    <div className="flex flex-col gap-0.5">
-                      {cell && !hidden ? (
-                        <button type="button" onClick={() => onOpen(cell)} style={color ? { borderLeftColor: color } : undefined} className={`flex w-full flex-col gap-0.5 rounded-lg border border-line border-l-4 ${color ? "" : "border-l-ihh-blue"} bg-page px-1.5 py-1 text-left hover:bg-ihh-blue-soft`}>
-                          <span className="text-sm font-semibold leading-tight">{cell.subject}</span>
-                          <span className="text-[11px] leading-tight text-muted">{cell.className}{cell.room ? ` · ${cell.room}` : ""}{cell.teacher ? ` · ${cell.teacher}` : ""}</span>
-                          {cell.topic ? <span className="text-[11px] leading-tight">{cell.topic}</span> : null}
-                          {cell.marks.map((mark) => (
-                            <span key={mark.id} className={`block rounded px-1 py-0.5 text-[11px] font-semibold leading-tight ${markBar(mark)}`}>{markLabel(mark.scale, mark.kind)} · {mark.title}</span>
-                          ))}
-                        </button>
-                      ) : null}
-                      {chips.map((item) => <DayChip key={item.id} item={item} />)}
-                      {week.canPlan ? (
-                        <button type="button" aria-label={period === 0 ? `Iets inplannen op ${day.label}, hele dag` : `Iets inplannen op ${day.label} uur ${period}`} onClick={() => onPlan(day.date, period)} className={`rounded-lg px-1 text-left text-[11px] text-muted hover:bg-ihh-blue-soft ${cell ? "py-0" : "flex min-h-7 items-center justify-center border border-dashed border-line"}`}>
-                          +
-                        </button>
-                      ) : !cell && chips.length === 0 ? <span className="block h-6" /> : null}
-                    </div>
-                  </td>
-                );
-              })}
+    <>
+      {chosen ? (
+        <div className="lg:hidden">
+          <div className="mb-2 grid grid-cols-5 gap-1">
+            {week.days.map((day, index) => (
+              <button key={day.date} type="button" onClick={() => setDayIndex(index)} className={`flex h-14 flex-col items-center justify-center rounded-xl text-sm ${index === dayIndex ? "bg-ihh-blue font-semibold text-on-primary" : "border border-line bg-surface"}`}>
+                <span className="text-[11px] uppercase">{day.label.slice(0, 2)}</span>
+                <span>{Number(day.date.slice(8))}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2">
+            {rows.map((period) => {
+              const pause = period === 3 || period === 5;
+              return (
+                <div key={period}>
+                  {pause ? <p className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{period === 3 ? "Na de speeltijd" : "Na de middag"}</p> : null}
+                  <PhoneSlot week={week} day={chosen} period={period} visible={visible} onOpen={onOpen} onPlan={onPlan} />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+      <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
+        <table className="w-full min-w-[46rem] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-line text-left text-xs text-muted">
+              <th className="w-12 px-1.5 py-1 font-medium">Uur</th>
+              {week.days.map((day) => <th key={day.date} className="px-1.5 py-1 font-medium">{day.label} {day.date.slice(8)}</th>)}
             </tr>
-            );
-          })}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((period) => {
+              const pause = period === 3 || period === 5;
+              return (
+                <tr key={period} className={`align-top ${pause ? "border-t-2 border-ihh-blue/30" : "border-t border-line"}`}>
+                  <td className="px-1.5 py-1 text-xs text-muted">{period === 0 ? "Dag" : period}</td>
+                  {week.days.map((day) => (
+                    <td key={day.date} className="px-0.5 py-0.5">
+                      <Slot week={week} day={day} period={period} visible={visible} onOpen={onOpen} onPlan={onPlan} compact />
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function PhoneSlot({
+  week,
+  day,
+  period,
+  visible,
+  onOpen,
+  onPlan,
+}: {
+  week: PlannerWeek;
+  day: { day: number; date: string; label: string };
+  period: number;
+  visible: PlanCell[];
+  onOpen: (cell: PlanCell) => void;
+  onPlan: (date: string, period: number) => void;
+}) {
+  const cell = period === 0 ? undefined : visible.find((item) => item.day === day.day && item.period === period);
+  const hidden = period > 0 && week.cells.some((item) => item.day === day.day && item.period === period) && !cell;
+  const chips = week.dayItems.filter((item) => item.date === day.date && item.period === period);
+  if ((!cell || hidden) && chips.length === 0 && !week.canPlan) return null;
+  return (
+    <div className="flex gap-2">
+      <span className="w-8 shrink-0 pt-3 text-xs font-semibold text-muted">{period === 0 ? "Dag" : period}</span>
+      <div className="min-w-0 flex-1">
+        <Slot week={week} day={day} period={period} visible={visible} onOpen={onOpen} onPlan={onPlan} compact={false} />
+      </div>
+    </div>
+  );
+}
+
+function Slot({
+  week,
+  day,
+  period,
+  visible,
+  onOpen,
+  onPlan,
+  compact,
+}: {
+  week: PlannerWeek;
+  day: { day: number; date: string; label: string };
+  period: number;
+  visible: PlanCell[];
+  onOpen: (cell: PlanCell) => void;
+  onPlan: (date: string, period: number) => void;
+  compact: boolean;
+}) {
+  const cell = period === 0 ? undefined : visible.find((item) => item.day === day.day && item.period === period);
+  const hidden = period > 0 && week.cells.some((item) => item.day === day.day && item.period === period) && !cell;
+  const chips = week.dayItems.filter((item) => item.date === day.date && item.period === period);
+  const color = cell ? edgeColor(cell.subject, week.colors) : "";
+  return (
+    <div className="flex flex-col gap-1">
+      {cell && !hidden ? (
+        <button type="button" onClick={() => onOpen(cell)} style={color ? { borderLeftColor: color } : undefined} className={`flex w-full flex-col gap-0.5 rounded-xl border border-line border-l-4 ${color ? "" : "border-l-ihh-blue"} bg-page text-left hover:bg-ihh-blue-soft ${compact ? "px-1.5 py-1" : "px-3 py-2.5"}`}>
+          <span className={`font-semibold leading-tight ${compact ? "text-sm" : "text-base"}`}>{cell.subject}</span>
+          <span className="text-xs leading-tight text-muted">{cell.className}{cell.room ? ` · ${cell.room}` : ""}{cell.teacher ? ` · ${cell.teacher}` : ""}</span>
+          {cell.topic ? <span className="text-xs leading-tight">{cell.topic}</span> : null}
+          {cell.marks.map((mark) => (
+            <span key={mark.id} className={`block rounded px-1.5 py-0.5 text-xs font-semibold leading-tight ${markBar(mark)}`}>{markLabel(mark.scale, mark.kind)} · {mark.title}</span>
+          ))}
+        </button>
+      ) : null}
+      {chips.map((item) => <DayChip key={item.id} item={item} />)}
+      {week.canPlan ? (
+        <button type="button" aria-label={period === 0 ? `Iets inplannen op ${day.label}, hele dag` : `Iets inplannen op ${day.label} uur ${period}`} onClick={() => onPlan(day.date, period)} className={`rounded-xl text-left text-muted hover:bg-ihh-blue-soft ${cell ? "px-2 py-1 text-xs" : compact ? "flex min-h-7 items-center justify-center border border-dashed border-line px-1 text-[11px]" : "flex h-11 items-center justify-center border border-dashed border-line text-sm"}`}>
+          {cell || compact ? "+" : `Uur ${period === 0 ? "hele dag" : period} · iets plannen`}
+        </button>
+      ) : !cell && chips.length === 0 && compact ? <span className="block h-6" /> : null}
     </div>
   );
 }
@@ -613,13 +684,6 @@ const sorts: { id: string; kind: "task" | "test"; scale: PlanScale; label: strin
   { id: "material", kind: "task", scale: "material", label: "Niet vergeten" },
 ];
 
-function markBar(mark: PlanMark): string {
-  if (mark.kind === "task" && mark.scale !== "material") return "bg-ihh-orange text-white";
-  if (mark.scale === "large" || mark.scale === "exam") return "bg-danger text-white";
-  if (mark.kind === "test") return "bg-ihh-blue text-on-primary";
-  return "bg-chip text-ink";
-}
-
 function markLabel(scale: PlanScale, kind: "task" | "test"): string {
   return sorts.find((item) => item.scale === scale && item.kind === kind)?.label ?? (kind === "test" ? "Toets" : "Taak");
 }
@@ -630,6 +694,13 @@ function markTone(scale: PlanScale, kind: "task" | "test"): string {
   if (scale === "small" || kind === "test") return "bg-ihh-orange-soft text-ihh-orange-ink";
   if (scale === "material") return "bg-chip text-ink";
   return "bg-ihh-blue-soft text-ihh-blue";
+}
+
+function markBar(mark: { kind: "task" | "test"; scale: PlanScale }): string {
+  if (mark.kind === "task" && mark.scale !== "material") return "bg-ihh-orange text-white";
+  if (mark.scale === "large" || mark.scale === "exam") return "bg-danger text-white";
+  if (mark.kind === "test") return "bg-ihh-blue text-on-primary";
+  return "bg-chip text-ink";
 }
 
 function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff: boolean; date: string; onClose: () => void; onSaved: () => void }) {
@@ -655,11 +726,11 @@ function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff
   }
 
   const courseId = cell.subjectId ? `${cell.classId}~${cell.subjectId}` : "";
-  const jump = "inline-flex h-9 items-center rounded-full border border-line bg-page px-3 text-sm font-semibold text-ihh-blue";
+  const jump = "inline-flex h-11 items-center rounded-full border border-line bg-page px-3 text-sm font-semibold text-ihh-blue";
 
   return overlay(
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Lesuur">
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-surface p-4 shadow-soft">
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm text-muted">{date} · uur {cell.period}{cell.room ? ` · ${cell.room}` : ""}</p>
@@ -874,8 +945,8 @@ function TodoCard({
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="font-semibold">{role === "student" ? "Mijn to do's" : "Nog te doen en vergaderingen"}</h2>
-      <p className="mt-1 text-sm text-muted">{role === "student" ? "Alleen voor jou. Taken en toetsen voor de klas zet de leerkracht." : "Toetsen, taken, to do's en vergaderingen. Wat je plant komt ook in de agenda."}</p>
+      <h2 className="font-semibold">Nog te doen en vergaderingen</h2>
+      <p className="mt-1 text-sm text-muted">Toetsen, taken, to do's en vergaderingen. Wat je plant komt ook in de agenda.</p>
       {items.length === 0 ? <p className="mt-3 text-sm text-muted">Niets open tot de komende weken.</p> : (
         <ul className="mt-3 flex max-h-72 flex-col gap-2 overflow-y-auto">
           {items.map((item) => (

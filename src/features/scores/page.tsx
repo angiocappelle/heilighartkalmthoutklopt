@@ -491,7 +491,42 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
           <div className="flex items-end"><Button type="submit">Toevoegen</Button></div>
         </form>
       ) : null}
-      <div className="max-h-[70vh] overflow-auto rounded-2xl border border-line bg-surface">
+      <div className="flex flex-col gap-2 lg:hidden">
+        {book.students.map((student, row) => {
+          const result = outcomes[row];
+          return (
+            <details key={student.id} className="rounded-2xl border border-line bg-surface">
+              <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-3">
+                <span className="font-semibold">{student.alert ? <span title={student.alert} className="mr-1 text-ihh-orange">●</span> : null}{student.name}</span>
+                <span className={`rounded-full px-2 py-1 text-sm ${toneClass(markTone(result?.total ?? null, book.rule.reportBase))}`}>{result?.total ?? "—"}</span>
+              </summary>
+              <div className="flex flex-col gap-2 border-t border-line px-3 py-3">
+                {book.columns.map((column) => {
+                  const key = cellKey(column.id, student.id);
+                  return (
+                    <label key={column.id} className="flex items-center justify-between gap-3">
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium">{column.title}</span>
+                        <span className="block text-xs text-muted">{kindLabel[column.kind]} · /{column.maxScore}</span>
+                      </span>
+                      <input
+                        value={draft[key] ?? ""}
+                        disabled={!book.canEdit}
+                        inputMode="text"
+                        aria-label={`${student.name} ${column.title}`}
+                        onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
+                        onBlur={() => saveCell(column.id, student.id)}
+                        className={`h-12 w-24 rounded-xl border border-line text-center text-base ${toneFor(draft[key] ?? "", column.maxScore)}`}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </details>
+          );
+        })}
+      </div>
+      <div className="hidden max-h-[70vh] overflow-auto rounded-2xl border border-line bg-surface lg:block">
         <table className="w-full min-w-[40rem] border-collapse text-sm">
           <thead className="sticky top-0 z-20 bg-ihh-blue text-on-primary">
             <tr>

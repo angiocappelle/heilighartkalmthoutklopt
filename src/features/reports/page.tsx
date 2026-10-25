@@ -154,7 +154,17 @@ function Overview({
           Nieuwe standaardzinnen gelden voor alle leerkrachten
         </label>
       ) : null}
-      <div className="mt-3 max-h-[70vh] overflow-auto rounded-xl border border-line">
+      <ul className="mt-3 flex flex-col gap-2 lg:hidden">
+        {home.students.map((item) => (
+          <li key={item.id}>
+            <button type="button" onClick={() => openStudent(item.id)} className="flex min-h-12 w-full items-center justify-between rounded-xl border border-line bg-page px-3 text-left">
+              <span className="font-semibold">{item.name}</span>
+              <span className="text-sm font-medium text-ihh-blue">Openen</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 hidden max-h-[70vh] overflow-auto rounded-xl border border-line lg:block">
         <table className="w-full min-w-[36rem] border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-ihh-blue text-on-primary">
             <tr>
@@ -204,8 +214,8 @@ function Overview({
       ) : null}
       {home.students.length === 0 ? <p className="mt-3 text-sm text-muted">Deze klas heeft nog geen leerlingen.</p> : null}
       {open && student ? (
-        <div className="fixed inset-0 z-40 flex justify-end bg-ink/30" role="presentation" onClick={() => setOpen(false)}>
-          <aside role="dialog" aria-label={`Rapport van ${student.name}`} className="flex h-full w-full max-w-lg flex-col gap-3 overflow-y-auto bg-surface p-4 shadow-card" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-stretch sm:justify-end" role="presentation" onClick={() => setOpen(false)}>
+          <aside role="dialog" aria-label={`Rapport van ${student.name}`} className="flex max-h-[92dvh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-t-3xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-card sm:h-full sm:max-h-none sm:rounded-none" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-lg font-semibold">{student.name}</h3>
               <button type="button" className="text-sm font-semibold text-ihh-blue" onClick={() => setOpen(false)}>Sluiten</button>

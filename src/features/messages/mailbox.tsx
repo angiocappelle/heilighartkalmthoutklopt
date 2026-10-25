@@ -143,7 +143,7 @@ function Mailbox() {
 
   return (
     <div className="grid min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-3.5rem)] lg:grid-cols-[240px_minmax(280px,380px)_minmax(0,1fr)]">
-      <aside className="border-b border-line bg-page p-3 lg:border-r lg:border-b-0">
+      <aside className={`border-b border-line bg-page p-3 lg:block lg:border-r lg:border-b-0 ${selected || compose ? "hidden" : "block"}`}>
         {parentOnly ? (
           <p className="rounded-xl bg-surface px-3 py-2 text-sm text-muted">Je antwoordt op een leerkracht. De post van je kind zie je niet, en je begint zelf geen gesprek.</p>
         ) : (
@@ -160,7 +160,7 @@ function Mailbox() {
             Nieuw bericht
           </button>
         )}
-        <p className="mt-4 px-2 text-xs font-semibold tracking-wide text-muted uppercase">Postvak</p>
+        <p className="mt-4 hidden px-2 text-xs font-semibold tracking-wide text-muted uppercase lg:block">Postvak</p>
         <ul className="mt-2 flex gap-1 overflow-x-auto lg:flex-col">
           {folders.map((item) => {
             const Icon = item.icon;
@@ -174,7 +174,7 @@ function Mailbox() {
                     setSelected(null);
                     setCompose(null);
                   }}
-                  className={`flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm ${active ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : "hover:bg-surface"}`}
+                  className={`flex h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm lg:w-full ${active ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : "bg-surface lg:bg-transparent lg:hover:bg-surface"}`}
                 >
                   <Icon className="size-4 shrink-0" aria-hidden />
                   <span className="flex-1 text-left">{item.label}</span>
@@ -184,8 +184,8 @@ function Mailbox() {
             );
           })}
         </ul>
-        <p className="mt-4 px-2 text-xs font-semibold tracking-wide text-muted uppercase">Vlaggen</p>
-        <ul className="mt-2 flex gap-1 lg:flex-col">
+        <p className="mt-4 hidden px-2 text-xs font-semibold tracking-wide text-muted uppercase lg:block">Vlaggen</p>
+        <ul className="mt-2 flex gap-1 overflow-x-auto lg:flex-col">
           {flagMeta.map((item) => (
             <li key={item.id}>
               <button
@@ -195,7 +195,7 @@ function Mailbox() {
                   setSelected(null);
                   setCompose(null);
                 }}
-                className={`flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm ${view === item.id ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : "hover:bg-surface"}`}
+                className={`flex h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm lg:w-full ${view === item.id ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : "bg-surface lg:bg-transparent lg:hover:bg-surface"}`}
               >
                 <span className={`size-3 rounded-full ${item.dot}`} />
                 {item.label}

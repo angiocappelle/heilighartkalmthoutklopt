@@ -45,7 +45,11 @@ export function WeekBoard({
           </button>
         ) : null}
       </div>
-      <div className="mt-3 overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
+      <div className="mt-3 flex flex-col gap-4 lg:hidden">
+        <PhoneWeek title={duties[0]?.heading || "Deze week"} note={duties[1]} cells={left} selectedIso={selectedIso} onEdit={onEditCell} />
+        <PhoneWeek title={duties[2]?.heading || "Volgende week"} note={duties[3]} cells={right} selectedIso={selectedIso} onEdit={onEditCell} />
+      </div>
+      <div className="mt-3 hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-soft lg:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
             <caption className="px-3 py-3 text-center text-sm font-semibold tracking-wide text-ink">
@@ -85,6 +89,49 @@ export function WeekBoard({
           </table>
         </div>
       </div>
+    </section>
+  );
+}
+
+function PhoneWeek({
+  title,
+  note,
+  cells,
+  selectedIso,
+  onEdit,
+}: {
+  title: string;
+  note?: DutyColumn;
+  cells: WeekCell[];
+  selectedIso: string;
+  onEdit?: (cell: WeekCell) => void;
+}) {
+  if (cells.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="px-1 text-sm font-semibold text-ihh-blue">{title}</h3>
+      {note && (note.heading || note.detail) ? (
+        <p className="rounded-xl bg-ihh-blue-soft px-3 py-2 text-sm">
+          {note.heading ? <span className="font-semibold">{note.heading}</span> : null}
+          {lines(note.detail).map((line) => <span key={line} className="mt-0.5 block">{line}</span>)}
+        </p>
+      ) : null}
+      <ul className="flex flex-col gap-2">
+        {cells.map((cell) => {
+          const active = cellMatchesDay(cell.dayLabel, selectedIso);
+          return (
+            <li key={`${cell.weekIndex}-${cell.dayIndex}`} className={`rounded-2xl border px-3 py-3 ${active ? "border-ihh-orange bg-ihh-orange-soft" : "border-line bg-surface"}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold">{cell.dayLabel}</p>
+                  {lines(cell.body).map((line) => <p key={line} className="text-sm leading-relaxed">{line}</p>)}
+                </div>
+                {onEdit ? <EditButton label="Dag aanpassen" onClick={() => onEdit(cell)} /> : null}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
