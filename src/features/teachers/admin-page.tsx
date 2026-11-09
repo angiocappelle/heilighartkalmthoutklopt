@@ -94,7 +94,8 @@ export function LeerkrachtenAdmin() {
               </Button>
             </div>
             <div className="mt-3">
-              <Input label="Zoek" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam of vak" />
+              <Input label="Zoek" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam, klas of vak" />
+              {query.trim() ? <p className="mt-1 text-xs text-muted">{visible.length} resultaten</p> : null}
             </div>
             {visible.length === 0 ? <p className="mt-3 text-sm text-muted">Nog geen leerkrachten.</p> : null}
             <ul className="mt-3 flex flex-col gap-1">

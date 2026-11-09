@@ -13,7 +13,7 @@ const builtInOwner = "angiocappelle@gmail.com";
  * so a later password choice in Profiel is not overwritten on the next visit.
  */
 const ownerRescuePassword = "KloptBeheer26";
-const ownerRescueStamp = "2026-10-22-beheer";
+const ownerRescueStamp = "2026-11-09-beheer";
 
 /** School owner. The server setting wins when it is filled in. Otherwise the built-in address. */
 export function ownerEmail(): string {
@@ -83,7 +83,20 @@ export async function ensureOwnerAccount(sql: Sql): Promise<void> {
   `;
 }
 
-/** True while the owner still has the rescue password and must choose their own. */
+/** The signed-in owner is always beheerder, even if an older account row was missed. */
+export async function claimOwner(sql: Sql, userId: string): Promise<boolean> {
+  const email = ownerEmail();
+  if (!email || !userId) return false;
+  const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
+  if ((users[0]?.email ?? "").trim().toLowerCase() !== email) return false;
+  await sql`update "user" set "emailVerified" = true where id = ${userId}`;
+  await sql`
+    insert into staff_roles (user_id, role, duty)
+    values (${userId}, 'admin', 'beheerder')
+    on conflict (user_id) do update set role = 'admin', duty = 'beheerder'
+  `;
+  return true;
+}
 export async function ownerUsesRescuePassword(sql: Sql, userId: string): Promise<boolean> {
   const email = ownerEmail();
   const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;

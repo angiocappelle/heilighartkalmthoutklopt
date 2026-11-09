@@ -22,8 +22,9 @@ import { Input } from "@/components/ui/input";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { SignInGate } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { CoverageBoard, GoalsDesk, SheetDesk } from "@/features/lessons/panel";
 
-type Tab = "nieuws" | "documenten" | "links" | "uploadzone" | "oefeningen" | "deelnemers";
+type Tab = "nieuws" | "documenten" | "links" | "uploadzone" | "oefeningen" | "lesfiches" | "doelen" | "deelnemers";
 
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
@@ -94,10 +95,11 @@ function CourseList() {
         <p className="text-sm font-medium text-ihh-blue">E-learning</p>
         <h1 className="text-2xl font-semibold tracking-tight">Vakken</h1>
         <p className="mt-1 text-sm text-muted">Een vak is niet per klas. Geef je techniek aan heel het eerste jaar, dan staat alles één keer klaar voor al die klassen.</p>
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Link to="/mijn-vakken" className="inline-flex h-10 items-center rounded-xl border border-line bg-surface px-3 text-sm font-semibold hover:bg-ihh-blue-soft">Klassen en collega's</Link>
         </div>
       </header>
+      <GoalsDesk />
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {!courses ? <div className="h-40 animate-pulse rounded-2xl bg-chip" /> : courses.length === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">Nog geen vakken. Een leerkracht hangt klassen aan een vak via Klassen en collega's.</p>
@@ -133,6 +135,7 @@ function Room({ courseId }: { courseId: string }) {
     { id: "links", label: "Links" },
     { id: "uploadzone", label: "Uploadzone" },
     { id: "oefeningen", label: "Oefeningen" },
+    ...(room.canEdit ? [{ id: "lesfiches" as const, label: "Lesfiches" }, { id: "doelen" as const, label: "Doelendekking" }] : []),
     { id: "deelnemers", label: "Deelnemers" },
   ];
   return (
@@ -152,6 +155,13 @@ function Room({ courseId }: { courseId: string }) {
         {tab === "links" ? <Links room={room} onChanged={load} /> : null}
         {tab === "uploadzone" ? <Tasks room={room} onChanged={load} /> : null}
         {tab === "oefeningen" ? <Quizzes room={room} onChanged={load} /> : null}
+        {tab === "lesfiches" ? <SheetDesk subject={room.title.split("·")[0]?.trim() || room.title} /> : null}
+        {tab === "doelen" ? (
+          <CoverageBoard
+            subject={room.title.split("·")[0]?.trim() || room.title}
+            classes={room.shared ? room.coverage.split("·").map((part) => part.trim()).filter(Boolean) : [room.title.split("·").slice(1).join("·").trim()].filter(Boolean)}
+          />
+        ) : null}
         {tab === "deelnemers" ? <People room={room} /> : null}
       </div>
     </div>

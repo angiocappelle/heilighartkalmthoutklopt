@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { beginMfa, confirmMfa, disableMfa, getMfaStatus, replaceOwnerPassword, verifyMfa, type MfaState } from "@/features/mfa/api";
 import { confirmMailCode, getMailConfirm, resendMailCode } from "@/features/profile/api";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
@@ -20,11 +21,11 @@ let mfaWord: "beheren" | "instellen" | null = null;
 
 function mayPass(state: MfaState, mailNeeded: boolean): boolean {
   if (mailNeeded) return false;
-  if (hasGateSessionMarker() && !hasSchoolLogin()) return false;
   if (state.microsoft) return true;
-  if (state.owner && state.rescue && state.enrolled && state.verified) return false;
-  if (!state.staff && !state.owner) return true;
-  return state.enrolled && state.verified;
+  if ((state.staff || state.owner) && state.enrolled && !state.verified) return false;
+  if (state.owner && state.rescue) return false;
+  if (!state.staff && !state.owner) return !(hasGateSessionMarker() && !hasSchoolLogin());
+  return true;
 }
 
 function MailCode({ email, mailed, onDone }: { email: string; mailed: boolean; onDone: () => void }) {
@@ -200,47 +201,37 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
     );
   }
   if (state.microsoft) return <>{chrome}{children}</>;
-  const mustMfa = state.staff || state.owner;
-  if (!mustMfa) {
-    if (hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
-    return <>{chrome}{children}</>;
-  }
-  if (hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
-  if (!state.enrolled || !state.verified || freshQr) {
+  const mustCode = (state.staff || state.owner) && state.enrolled && !state.verified;
+  if (mustCode && !freshQr) {
     return (
       <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
         <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
-        <p className="text-sm font-medium text-ihh-blue">Na het aanmelden</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Tweestapsverificatie</h1>
-        <p className="text-sm text-muted">
-          {state.enrolled && !freshQr
-            ? "Vul de 6 cijfers uit je authenticator. Op dit toestel blijft ze daarna 4 uur geldig."
-            : "Scan de QR-code met Google Authenticator, Microsoft Authenticator of 1Password. Vul daarna de 6 cijfers in. Zo koppel je de code aan je account."}
-        </p>
+        <p className="text-sm font-medium text-ihh-blue">Dit toestel</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Code nog eens invullen</h1>
+        <p className="text-sm text-muted">De authenticator staat al aan, maar dit toestel is nog niet bevestigd. Zonder die 6 cijfers blijven beheer en leerkrachtenpagina's dicht.</p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        {state.enrolled && !freshQr ? (
-          <>
-            <Verify onDone={reload} onError={setError} />
-            <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={() => setFreshQr(true)}>
-              Nog geen QR-code? Maak er een voor jezelf
-            </button>
-          </>
-        ) : (
-          <Enroll initial={!freshQr && state.qr ? { secret: state.secret, qr: state.qr, email: state.email } : null} onDone={() => { setFreshQr(false); reload(); }} onError={setError} />
-        )}
-        <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={backToLogin}>
-          Terug naar het aanmeldscherm
-        </button>
+        <Verify onDone={reload} onError={setError} />
+        <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={() => setFreshQr(true)}>Geen toegang meer tot die app? Nieuwe QR-code</button>
+        <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={backToLogin}>Terug naar het aanmeldscherm</button>
+      </section>
+    );
+  }
+  if (mustCode || freshQr) {
+    return (
+      <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
+        <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
+        <p className="text-sm font-medium text-ihh-blue">Opnieuw koppelen</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Nieuwe QR-code</h1>
+        <p className="text-sm text-muted">De oude code op je telefoon werkt daarna niet meer. Scan de nieuwe en vul de 6 cijfers in.</p>
+        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        <Enroll initial={null} onDone={() => { setFreshQr(false); reload(); }} onError={setError} />
+        <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={() => setFreshQr(false)}>Terug naar de code</button>
       </section>
     );
   }
   if (state.owner && state.rescue) return <OwnerPassword />;
-  return (
-    <>
-      {chrome}
-      {children}
-    </>
-  );
+  if (!state.staff && !state.owner && hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
+  return <>{chrome}{children}</>;
 }
 
 type Setup = { secret: string; qr: string; email: string };
@@ -289,6 +280,21 @@ function RecoverySheet({ codes, onDone }: { codes: string[]; onDone: () => void 
     </div>
   );
 }
+export function MfaReminder() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    getMfaStatus()
+      .then((next) => setShow((next.staff || next.owner) && !next.enrolled))
+      .catch(() => setShow(false));
+  }, []);
+  if (!show) return null;
+  return (
+    <p className="rounded-xl bg-ihh-blue-soft px-3 py-2 text-sm">
+      Tweestapsverificatie staat uit. In je profiel, onder Aanmelden, kies je Authenticator instellen. <Link to="/profiel" hash="tweestaps" className="font-semibold text-ihh-blue">Naar die stap</Link>
+    </p>
+  );
+}
+
 export function MfaSetup() {
   const [open, setOpen] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -296,27 +302,44 @@ export function MfaSetup() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<MfaState | null>(null);
-  const [word, setWord] = useState<"beheren" | "instellen" | null>(mfaWord);
 
   useEffect(() => {
     getMfaStatus().then((next) => {
-      const label = next.enrolled ? "beheren" : "instellen";
-      if (!next.microsoft) mfaWord = label;
       setState(next);
-      setWord(next.microsoft ? mfaWord : label);
+      if (!next.microsoft) mfaWord = next.enrolled ? "beheren" : "instellen";
       if (open && !next.enrolled && !next.microsoft) {
         beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)));
       }
-    }).catch(() => setWord(mfaWord));
+    }).catch((caught) => setError(errorText(caught)));
   }, [open]);
 
-  if (!open) {
-    if (!word) return null;
+  if (!state) {
+    if (!error) return null;
     return (
       <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
         <h2 className="font-semibold">Tweestapsverificatie</h2>
-        <p className="mt-1 text-sm text-muted">De code voor beheerders en leerkrachten. Leerlingen en ouders slaan deze stap over.</p>
-        <button type="button" className="mt-3 text-sm font-semibold text-ihh-blue" onClick={() => setOpen(true)}>Tweestapsverificatie {word}</button>
+        <p className="mt-1 text-sm text-danger">{error}</p>
+      </section>
+    );
+  }
+  if (!state.staff && !state.owner) return null;
+  if (!open) {
+    return (
+      <section id="tweestaps" className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Tweestapsverificatie</h2>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${state.enrolled ? "bg-ok-soft text-ok" : "bg-ihh-orange-soft text-ihh-orange-ink"}`}>
+            {state.enrolled ? "Actief" : "Nog niet actief"}
+          </span>
+        </div>
+        <ol className="mt-2 list-decimal pl-5 text-sm text-muted">
+          <li>Kies Authenticator instellen en maak een QR-code.</li>
+          <li>Scan die met Google Authenticator, Microsoft Authenticator of 1Password.</li>
+          <li>Vul de 6 cijfers in en schrijf de 8 herstelcodes op papier.</li>
+        </ol>
+        <p className="mt-2 text-sm text-muted">Telefoon kwijt? Een herstelcode werkt één keer. Zonder codes zet een andere beheerder de authenticator uit onder Beveiliging, waarna je ze opnieuw koppelt.</p>
+        <p className="mt-2 text-sm">{state.enrolled ? (state.verified ? "Dit toestel is bevestigd." : "Dit toestel moet nog een code invullen.") : "Je komt wel binnen zolang dit uitstaat."}</p>
+        <Button type="button" className="mt-3" onClick={() => setOpen(true)}>{state.enrolled ? "Authenticator beheren" : "Authenticator instellen"}</Button>
       </section>
     );
   }

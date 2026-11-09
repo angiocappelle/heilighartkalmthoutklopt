@@ -190,6 +190,7 @@ const blockLabels: Record<string, string> = {
   header: "Hoofding",
   vakken: "Punten en vakcommentaar",
   totaal: "Totaal",
+  afwezig: "Afwezigheden",
   noot: "Verwijzing naar Punten",
   klassenraad: "Klassenraad",
   handtekeningen: "Handtekeningen",
@@ -207,6 +208,7 @@ const sampleStudent = {
   classId: "",
   className: "4NW",
   council: "Rustig en mee. Blijf oefenen op de vakken die grijs staan.",
+  absences: { unexcused: 4, excused: 2, late: 1 },
   scores: [
     { subjectId: "wis", value: 70, comment: "Een degelijk resultaat." },
     { subjectId: "fys", value: 48, comment: "Je zet stappen. Blijf oefenen." },
@@ -251,6 +253,7 @@ function Couplings() {
         <li>Uren: het aantal lesuren van dat vak op het rooster.</li>
         <li>Vakcommentaar: de leerkracht van dat vak.</li>
         <li>Klassenraad: de titularis. De naam onder de handtekening ook.</li>
+        <li>Afwezigheden: lesuren uit Aanwezigheden binnen de start- en einddatum van de periode. Ongewettigd, gewettigd (Z, B of R) en te laat.</li>
       </ul>
     </div>
   );

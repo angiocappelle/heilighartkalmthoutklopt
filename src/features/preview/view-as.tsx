@@ -35,32 +35,41 @@ export function ViewAs() {
       });
   }
 
+  function labelOf(person: { name: string; detail: string }): string {
+    if (!person.detail) return person.name;
+    if (person.detail.startsWith(person.name) || person.name.includes(person.detail)) return person.detail;
+    return `${person.name} · ${person.detail}`;
+  }
+
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-      <h2 className="font-semibold">Bekijk de site als</h2>
-      <p className="mt-1 text-sm text-muted">Agenda, punten, aanwezigheid, zorg, rapport en oudercontact volgen de gekozen persoon. Het postvak blijft van jouw account: berichten van de leerling, leerkracht of ouder worden niet geopend. Elke meekijksessie komt in het logboek onder Beveiliging. Je stopt via de oranje balk.</p>
+    <section className="min-w-0 max-w-full overflow-x-clip rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <h2 className="text-lg font-semibold">Bekijk de site als</h2>
+      <p className="mt-1 text-sm text-muted">Zolang je meekijkt, blijft een oranje balk staan met de rol en een knop om te stoppen. Agenda, punten en rapport volgen die persoon. Het postvak blijft van jou.</p>
       {students.length === 0 && teachers.length === 0 ? (
         <p className="mt-3 text-sm text-muted">Er staan nog geen leerlingen of leerkrachten. Zet eerst de voorbeeldschool in de administratie.</p>
       ) : (
-        <div className="mt-3 grid gap-3 lg:grid-cols-3">
-          <label className="flex flex-col gap-2 text-sm font-medium">Leerling
-            <select value={studentId} onChange={(event) => setStudentId(event.target.value)} className="h-11 rounded-xl border border-line bg-surface px-3 font-normal">
-              {students.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.detail}</option>)}
+        <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-3">
+          <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-line p-3">
+            <label className="text-sm font-medium" htmlFor="view-student">Leerling</label>
+            <select id="view-student" value={studentId} onChange={(event) => setStudentId(event.target.value)} className="h-11 w-full min-w-0 max-w-full rounded-xl border border-line bg-surface px-3 text-base font-normal sm:text-sm">
+              {students.map((person) => <option key={person.id} value={person.id}>{labelOf(person)}</option>)}
             </select>
-            <Button type="button" variant="outline" loading={busy} disabled={!studentId} onClick={() => open("student")}>Als leerling</Button>
-          </label>
-          <label className="flex flex-col gap-2 text-sm font-medium">Leerkracht
-            <select value={teacherId} onChange={(event) => setTeacherId(event.target.value)} className="h-11 rounded-xl border border-line bg-surface px-3 font-normal">
-              {teachers.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.detail}</option>)}
+            <Button type="button" variant="outline" className="w-full" loading={busy} disabled={!studentId} onClick={() => open("student")}>Als leerling</Button>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-line p-3">
+            <label className="text-sm font-medium" htmlFor="view-teacher">Leerkracht</label>
+            <select id="view-teacher" value={teacherId} onChange={(event) => setTeacherId(event.target.value)} className="h-11 w-full min-w-0 max-w-full rounded-xl border border-line bg-surface px-3 text-base font-normal sm:text-sm">
+              {teachers.map((person) => <option key={person.id} value={person.id}>{labelOf(person)}</option>)}
             </select>
-            <Button type="button" variant="outline" loading={busy} disabled={!teacherId} onClick={() => open("teacher")}>Als leerkracht</Button>
-          </label>
-          <label className="flex flex-col gap-2 text-sm font-medium">Ouder
-            <select value={parentId} onChange={(event) => setParentId(event.target.value)} className="h-11 rounded-xl border border-line bg-surface px-3 font-normal">
-              {parents.length === 0 ? <option value="">Nog geen ouder</option> : parents.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.detail}</option>)}
+            <Button type="button" variant="outline" className="w-full" loading={busy} disabled={!teacherId} onClick={() => open("teacher")}>Als leerkracht</Button>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-line p-3">
+            <label className="text-sm font-medium" htmlFor="view-parent">Ouder</label>
+            <select id="view-parent" value={parentId} onChange={(event) => setParentId(event.target.value)} className="h-11 w-full min-w-0 max-w-full rounded-xl border border-line bg-surface px-3 text-base font-normal sm:text-sm">
+              {parents.length === 0 ? <option value="">Nog geen ouder</option> : parents.map((person) => <option key={person.id} value={person.id}>{labelOf(person)}</option>)}
             </select>
-            <Button type="button" variant="outline" loading={busy} disabled={!parentId} onClick={() => open("parent")}>Als ouder</Button>
-          </label>
+            <Button type="button" variant="outline" className="w-full" loading={busy} disabled={!parentId} onClick={() => open("parent")}>Als ouder</Button>
+          </div>
         </div>
       )}
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}

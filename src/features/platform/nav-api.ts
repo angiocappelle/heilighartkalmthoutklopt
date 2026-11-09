@@ -14,7 +14,7 @@ function chosen(raw: string | null | undefined): string[] | null {
 
 export const getNavBar = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ canPin: boolean; pins: string[]; contact: boolean; desk: boolean }> => {
+  .handler(async ({ context }): Promise<{ canPin: boolean; pins: string[]; contact: boolean; desk: boolean; staff: boolean }> => {
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
@@ -25,18 +25,20 @@ export const getNavBar = createServerFn({ method: "GET" })
     const rows = await sql<{ nav_pins: string | null }>`select nav_pins from user_settings where user_id = ${context.userId}`;
     const saved = chosen(rows[0]?.nav_pins);
     const lens = await readLens(sql, context.userId);
-    if (lens?.kind === "student") {
-      return { canPin: false, pins: [...studentPins], contact: false, desk: false };
-    }
-    if (lens?.kind === "parent") return { canPin: false, pins: [...parentPins], contact: true, desk: false };
-    if (lens?.kind === "teacher") return { canPin: false, pins: saved ?? [...teacherPins], contact: true, desk: false };
-    if (canPin) return { canPin: true, pins: saved ?? [...teacherPins], contact: true, desk: realAdmin };
-    const student = await sql<{ id: string }>`select id from students where user_id = ${context.userId} limit 1`;
-    if (student[0]) return { canPin: false, pins: (saved ?? [...studentPins]).filter((id) => id !== "oudercontact"), contact: false, desk: false };
+    const pupil = await sql<{ id: string }>`select id from students where user_id = ${context.userId} limit 1`;
     const parent = await sql<{ id: string }>`select id from guardians where user_id = ${context.userId} limit 1`;
-    if (parent[0]) return { canPin: false, pins: saved ?? [...parentPins], contact: true, desk: false };
-    if (saved) return { canPin: false, pins: saved, contact: false, desk: false };
-    return { canPin: false, pins: [...studentPins], contact: false, desk: false };
+    const staff = lens?.kind === "teacher" || ((Boolean(admin[0]) || Boolean(teacher[0])) && lens?.kind !== "student" && lens?.kind !== "parent");
+    const family = !staff && (lens?.kind === "student" || lens?.kind === "parent" || Boolean(pupil[0] || parent[0]) || !admin[0]);
+    if (lens?.kind === "student" || (!staff && pupil[0] && !parent[0] && !teacher[0])) {
+      return { canPin: false, pins: [...studentPins], contact: false, desk: false, staff: false };
+    }
+    if (lens?.kind === "parent" || (!staff && parent[0] && !teacher[0] && !admin[0])) return { canPin: false, pins: [...parentPins], contact: true, desk: false, staff: false };
+    if (lens?.kind === "teacher") return { canPin: false, pins: saved ?? [...teacherPins], contact: true, desk: false, staff: true };
+    if (canPin) return { canPin: true, pins: saved ?? [...teacherPins], contact: true, desk: realAdmin, staff: true };
+    if (pupil[0]) return { canPin: false, pins: (saved ?? [...studentPins]).filter((id) => id !== "oudercontact"), contact: false, desk: false, staff: false };
+    if (parent[0]) return { canPin: false, pins: saved ?? [...parentPins], contact: true, desk: false, staff: false };
+    if (saved) return { canPin: false, pins: saved.filter((id) => family ? id !== "reservaties" : true), contact: false, desk: false, staff: false };
+    return { canPin: false, pins: [...studentPins], contact: false, desk: false, staff: false };
   });
 
 export const saveNavPins = createServerFn({ method: "POST" })

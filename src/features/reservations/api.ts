@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Bookable, Booking, IctTicket, ReservationDesk, RoomLesson, TicketDesk } from "@/features/reservations/types";
+import { readLens } from "@/features/preview/lens";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
@@ -21,11 +22,32 @@ function day(value: unknown): string {
 }
 
 async function roleOf(sql: Sql, userId: string): Promise<{ admin: boolean; teacher: boolean; name: string }> {
+  const lens = await readLens(sql, userId);
   const users = await sql<{ name: string }>`select name from "user" where id = ${userId} limit 1`;
   const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
   const teacher = await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`;
-  return { admin: Boolean(admin[0]), teacher: Boolean(teacher[0]), name: users[0]?.name ?? "" };
+  const pupil = await sql<{ id: string }>`select id from students where user_id = ${userId} limit 1`;
+  const parent = await sql<{ id: string }>`select id from guardians where user_id = ${userId} limit 1`;
+  const family = lens?.kind === "student" || lens?.kind === "parent" || (!admin[0] && !teacher[0] && Boolean(pupil[0] || parent[0]));
+  if (family || (lens?.kind !== "teacher" && !admin[0] && !teacher[0])) {
+    throw new Response("Forbidden", { status: 403 });
+  }
+  return { admin: Boolean(admin[0]) && lens?.kind !== "teacher", teacher: Boolean(teacher[0]) || lens?.kind === "teacher", name: users[0]?.name ?? "" };
 }
+
+export const assertReservationPage = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    try {
+      await ensureSchoolSchema();
+      const { getSql } = await import("@/lib/db");
+      const sql = await getSql();
+      await roleOf(sql, context.userId);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
 function roomKey(name: string): string {
   const slug = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "");

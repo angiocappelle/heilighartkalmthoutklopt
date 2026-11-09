@@ -1,0 +1,883 @@
+import { n as createServerFn } from "./ssr.mjs";
+import { t as authMiddleware } from "./middleware-BVwO3Car.mjs";
+import { requireAdmin } from "./access-BnRxXLqa.mjs";
+import { n as parentFamily, r as readLens } from "./lens-C9vCe8Yd.mjs";
+import { a as normalizeKind, c as ruleFrom, d as yearTotal, n as defaultRule, r as flag, u as subjectResult } from "./calc-BZNqgwMK.mjs";
+import { t as ensureSchoolSchema } from "./schema-CJp6Dbpn.mjs";
+import { t as createServerRpc } from "./createServerRpc-CN-evIEF.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/api-Di6FdQQF.js
+var kindInput = /* @__PURE__ */ new Set([
+	"quiz",
+	"synthesis",
+	"task",
+	"practice",
+	"exam",
+	"permanent",
+	"test"
+]);
+var statuses = /* @__PURE__ */ new Set([
+	"",
+	"WA",
+	"OA",
+	"VRIJ",
+	"NA"
+]);
+var letters = /* @__PURE__ */ new Set([
+	"",
+	"V",
+	"G",
+	"ONV"
+]);
+function iso(value) {
+	if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Datum is ongeldig.");
+	return value;
+}
+function optionalIso(value) {
+	return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+}
+function plain(value, max) {
+	if (typeof value !== "string") return "";
+	return value.replace(/[<>]/g, "").trim().replace(/\s+/g, " ").slice(0, max);
+}
+function num(value) {
+	const parsed = typeof value === "number" ? value : Number(value ?? NaN);
+	return Number.isFinite(parsed) ? parsed : 0;
+}
+function day(value) {
+	if (!value) return "";
+	if (value instanceof Date) return value.toISOString().slice(0, 10);
+	return String(value).slice(0, 10);
+}
+function todayIso() {
+	return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(/* @__PURE__ */ new Date());
+}
+function scoreOf(value) {
+	if (value === null || value === void 0 || value === "") return null;
+	const parsed = typeof value === "number" ? value : Number(String(value).replace(",", "."));
+	if (!Number.isFinite(parsed)) throw new Error("Geen geldig cijfer.");
+	return Math.round(parsed * 10) / 10;
+}
+function markLabel(score, status, letter) {
+	if (status) return status;
+	if (letter) return letter;
+	if (score === null || score === void 0) return "leeg";
+	return String(score);
+}
+async function linkPeople(sql, userId) {
+	const email = (await sql`select email from "user" where id = ${userId} limit 1`)[0]?.email?.toLowerCase() ?? "";
+	if (!email) return;
+	await sql`update students set user_id = ${userId} where lower(email) = ${email} and (user_id is null or user_id = ${userId})`;
+	await sql`update teachers set user_id = ${userId} where lower(email) = ${email} and (user_id is null or user_id = ${userId})`;
+	await sql`update guardians set user_id = ${userId} where lower(email) = ${email} and (user_id is null or user_id = ${userId})`;
+}
+async function readViewer(sql, userId) {
+	await linkPeople(sql, userId);
+	const admin = await sql`select user_id from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
+	const teachers = await sql`select id from teachers where user_id = ${userId} limit 1`;
+	const students = await sql`select id, class_id from students where user_id = ${userId} limit 1`;
+	const children = await sql`
+    select distinct s.id, s.first_name, s.last_name, s.class_id, c.name as class_name
+    from guardians g
+    join students s on s.id = g.student_id
+    left join school_classes c on c.id = s.class_id
+    where g.user_id = ${userId}
+    order by s.last_name, s.first_name
+  `;
+	const isAdmin = Boolean(admin[0]);
+	const teacherId = teachers[0]?.id ?? null;
+	const student = students[0];
+	const kids = children.map((row) => ({
+		id: row.id,
+		name: `${row.first_name} ${row.last_name}`,
+		classId: row.class_id,
+		className: row.class_name
+	}));
+	const role = isAdmin ? "admin" : teacherId ? "teacher" : student ? "student" : kids.length ? "parent" : "member";
+	const lens = await readLens(sql, userId);
+	if (lens?.kind === "student") return {
+		role: "student",
+		isAdmin: false,
+		teacherId: null,
+		classId: (await sql`select class_id from students where id = ${lens.personId} limit 1`)[0]?.class_id ?? null,
+		studentId: lens.personId,
+		children: []
+	};
+	if (lens?.kind === "teacher") return {
+		role: "teacher",
+		isAdmin: false,
+		teacherId: lens.personId,
+		classId: null,
+		studentId: null,
+		children: []
+	};
+	if (lens?.kind === "parent") return {
+		role: "parent",
+		isAdmin: false,
+		teacherId: null,
+		classId: null,
+		studentId: null,
+		children: (await parentFamily(sql, lens)).map((person) => ({
+			id: person.id,
+			name: `${person.first_name} ${person.last_name}`,
+			classId: person.class_id,
+			className: person.class_name
+		}))
+	};
+	return {
+		role,
+		isAdmin,
+		teacherId,
+		classId: student?.class_id ?? null,
+		studentId: student?.id ?? null,
+		children: kids
+	};
+}
+async function coursesFor(sql, viewer) {
+	return (viewer.isAdmin ? await sql`
+        select class_id, class_name, subject_id, subject_name from (
+          select c.id as class_id, c.name as class_name, s.id as subject_id, s.name as subject_name
+          from teacher_subject_classes tsc
+          join teacher_subjects ts on ts.id = tsc.teacher_subject_id
+          join school_classes c on c.id = tsc.class_id
+          join subjects s on s.id = ts.subject_id
+          union
+          select c.id, c.name, s.id, s.name
+          from assessments a
+          join school_classes c on c.id = a.class_id
+          join subjects s on s.id = a.subject_id
+          union
+          select c.id, c.name, s.id, s.name
+          from schedule_slots sl
+          join school_classes c on c.id = sl.class_id
+          join subjects s on s.id = sl.subject_id
+          where sl.subject_id is not null
+        ) books
+        order by class_name, subject_name
+      ` : viewer.teacherId ? await sql`
+          select distinct c.id as class_id, c.name as class_name, s.id as subject_id, s.name as subject_name
+          from teacher_subject_classes tsc
+          join teacher_subjects ts on ts.id = tsc.teacher_subject_id
+          join school_classes c on c.id = tsc.class_id
+          join subjects s on s.id = ts.subject_id
+          where ts.teacher_id = ${viewer.teacherId}
+          order by c.name, s.name
+        ` : []).map((row) => ({
+		classId: row.class_id,
+		className: row.class_name,
+		subjectId: row.subject_id,
+		subjectName: row.subject_name,
+		done: 0,
+		total: 0
+	}));
+}
+async function mayEdit(sql, viewer, classId, subjectId) {
+	if (viewer.isAdmin) return true;
+	if (!viewer.teacherId) return false;
+	const rows = await sql`
+    select ts.id from teacher_subjects ts
+    join teacher_subject_classes tsc on tsc.teacher_subject_id = ts.id
+    where ts.teacher_id = ${viewer.teacherId} and ts.subject_id = ${subjectId} and tsc.class_id = ${classId}
+    limit 1
+  `;
+	return Boolean(rows[0]);
+}
+async function ruleFor(sql, subjectId, classId = "") {
+	const subjectRows = await sql`
+    select dw_share, no_exam, report_base, round_mode, round_to from score_rules where subject_id = ${subjectId} limit 1
+  `;
+	const subjectRule = ruleFrom(subjectRows[0]);
+	if (classId) {
+		const own = await sql`
+      select dw_share, no_exam, report_base, round_mode, round_to
+      from score_rule_classes
+      where class_id = ${classId} and subject_id = ${subjectId}
+      limit 1
+    `;
+		if (own[0]) return {
+			rule: ruleFrom(own[0]),
+			subjectRule,
+			scope: "klas"
+		};
+	}
+	return {
+		rule: subjectRule,
+		scope: "vak",
+		subjectRule
+	};
+}
+async function assertOpen(sql, periodId, isAdmin) {
+	if (isAdmin || !periodId) return;
+	const rows = await sql`select frozen from evaluation_periods where id = ${periodId} limit 1`;
+	if (flag(rows[0]?.frozen)) throw new Error("Dit puntenboek is bevroren. De directie moet het eerst openen.");
+}
+async function withProgress(sql, periodId, courses) {
+	if (!periodId || courses.length === 0) return courses;
+	const rows = await sql`
+    select a.class_id, a.subject_id,
+      count(distinct a.id) as tests,
+      count(distinct s.id) as pupils,
+      count(case when e.score is not null or coalesce(e.status, '') <> '' or coalesce(e.letter, '') <> '' then 1 end) as filled
+    from assessments a
+    join students s on s.class_id = a.class_id
+    left join score_entries e on e.assessment_id = a.id and e.student_id = s.id
+    where a.period_id = ${periodId}
+      and a.class_id = any(${[...new Set(courses.map((course) => course.classId))]}::text[])
+      and a.subject_id = any(${[...new Set(courses.map((course) => course.subjectId))]}::text[])
+    group by a.class_id, a.subject_id
+  `;
+	const found = new Map(rows.map((row) => [`${row.class_id}|${row.subject_id}`, row]));
+	return courses.map((course) => {
+		const row = found.get(`${course.classId}|${course.subjectId}`);
+		const tests = Number(row?.tests ?? 0);
+		const pupils = Number(row?.pupils ?? 0);
+		return {
+			...course,
+			done: Number(row?.filled ?? 0),
+			total: tests * pupils
+		};
+	});
+}
+var getScoreBook_createServerFn_handler = createServerRpc({
+	id: "0045f6f218c0a5c1436617dc8bce91dbc884abeaaeafe8d5d2095e94063f1828",
+	name: "getScoreBook",
+	filename: "src/features/scores/api.ts"
+}, (opts) => getScoreBook.__executeServer(opts));
+var getScoreBook = createServerFn({ method: "GET" }).middleware([authMiddleware]).validator((input) => ({
+	periodId: typeof input?.periodId === "string" ? input.periodId : "",
+	classId: typeof input?.classId === "string" ? input.classId : "",
+	subjectId: typeof input?.subjectId === "string" ? input.subjectId : "",
+	childId: typeof input?.childId === "string" ? input.childId : ""
+})).handler(getScoreBook_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const { getSql } = await import("./db-BqKj17J0.mjs").then((n) => n.t).then((n) => n.t);
+	const sql = await getSql();
+	const viewer = await readViewer(sql, context.userId);
+	const periods = (await sql`
+      select id, name, starts_on, ends_on, published, frozen, weight from evaluation_periods order by starts_on
+    `).map((row) => ({
+		id: row.id,
+		name: row.name,
+		startsOn: day(row.starts_on),
+		endsOn: day(row.ends_on),
+		published: flag(row.published),
+		frozen: flag(row.frozen),
+		weight: num(row.weight) || 1
+	}));
+	const today = todayIso();
+	const period = periods.find((item) => item.id === data.periodId) ?? periods.find((item) => item.startsOn <= today && today <= item.endsOn) ?? periods[periods.length - 1];
+	const courses = viewer.role === "student" || viewer.role === "parent" || viewer.role === "member" ? [] : await withProgress(sql, period?.id ?? "", await coursesFor(sql, viewer));
+	const child = viewer.children.find((item) => item.id === data.childId) ?? viewer.children[0] ?? null;
+	const course = courses.find((item) => item.classId === data.classId && item.subjectId === data.subjectId) ?? courses[0];
+	const empty = {
+		role: viewer.role,
+		periods,
+		periodId: period?.id ?? "",
+		periodStarts: period?.startsOn ?? "",
+		periodEnds: period?.endsOn ?? "",
+		courses,
+		classId: course?.classId ?? "",
+		subjectId: course?.subjectId ?? "",
+		children: viewer.children.map((item) => ({
+			id: item.id,
+			name: item.name,
+			className: item.className
+		})),
+		childId: child?.id ?? "",
+		students: [],
+		columns: [],
+		cells: [],
+		subjects: [],
+		conduct: "",
+		published: period?.published ?? false,
+		frozen: period?.frozen ?? false,
+		periodWeight: period?.weight ?? 1,
+		hideScores: false,
+		canEdit: false,
+		rule: defaultRule,
+		subjectRule: defaultRule,
+		ruleScope: "vak"
+	};
+	if (!period) return empty;
+	if (viewer.role === "student" || viewer.role === "parent") {
+		const studentId = viewer.role === "student" ? viewer.studentId : child?.id;
+		const classId = viewer.role === "student" ? viewer.classId : child?.classId;
+		if (!studentId || !classId) return empty;
+		const subjects = await resultsFor(sql, studentId, classId, period.id);
+		const cards = await sql`select conduct from report_cards where period_id = ${period.id} and student_id = ${studentId}`;
+		const hidden = await scoresHidden(sql);
+		return {
+			...empty,
+			subjects,
+			conduct: period.published ? cards[0]?.conduct ?? "" : "",
+			hideScores: hidden
+		};
+	}
+	if (!course) return empty;
+	const canEdit = await mayEdit(sql, viewer, course.classId, course.subjectId);
+	const packed = await ruleFor(sql, course.subjectId, course.classId);
+	const rule = packed.rule;
+	const studentRows = await sql`
+      select s.id, s.first_name, s.last_name, r.conduct
+      from students s
+      left join report_cards r on r.student_id = s.id and r.period_id = ${period.id}
+      where s.class_id = ${course.classId}
+      order by s.last_name, s.first_name
+    `;
+	const columns = (await sql`
+      select id, title, kind, max_score, weight, assessed_on, visible_on
+      from assessments
+      where class_id = ${course.classId} and subject_id = ${course.subjectId} and period_id = ${period.id}
+      order by assessed_on, title
+    `).map((row) => ({
+		id: row.id,
+		title: row.title,
+		kind: normalizeKind(row.kind),
+		maxScore: num(row.max_score),
+		weight: num(row.weight),
+		date: day(row.assessed_on),
+		visibleOn: day(row.visible_on)
+	}));
+	const entries = await sql`
+      select e.assessment_id, e.student_id, e.score, e.comment, e.status, e.letter
+      from score_entries e
+      join assessments a on a.id = e.assessment_id
+      where a.class_id = ${course.classId} and a.subject_id = ${course.subjectId} and a.period_id = ${period.id}
+    `;
+	const found = new Map(entries.map((row) => [`${row.assessment_id}|${row.student_id}`, row]));
+	const years = await yearsForClass(sql, course.classId, course.subjectId, rule);
+	const { stilAlerts } = await import("./api-CHdNYZIM.mjs").then((n) => n.n);
+	const alerts = await stilAlerts(sql, studentRows.map((row) => row.id));
+	const students = studentRows.map((row) => ({
+		id: row.id,
+		name: `${row.first_name} ${row.last_name}`,
+		conduct: row.conduct ?? "",
+		year: years.get(row.id) ?? null,
+		alert: alerts.get(row.id) ?? ""
+	}));
+	const cells = [];
+	for (const student of students) for (const column of columns) {
+		const entry = found.get(`${column.id}|${student.id}`);
+		cells.push({
+			assessmentId: column.id,
+			studentId: student.id,
+			score: entry?.score === null || entry?.score === void 0 ? null : num(entry.score),
+			comment: entry?.comment ?? "",
+			status: entry?.status ?? "",
+			letter: entry?.letter ?? ""
+		});
+	}
+	return {
+		...empty,
+		classId: course.classId,
+		subjectId: course.subjectId,
+		students,
+		columns,
+		cells,
+		canEdit: canEdit && (!period.frozen || viewer.isAdmin),
+		published: period.published,
+		frozen: period.frozen,
+		periodWeight: period.weight,
+		hideScores: await scoresHidden(sql),
+		rule,
+		subjectRule: packed.subjectRule,
+		ruleScope: packed.scope
+	};
+});
+async function yearsForClass(sql, classId, subjectId, rule) {
+	const rows = await sql`
+    select a.period_id, p.weight as period_weight, a.kind, a.max_score, a.weight, e.student_id, e.score, e.status, e.letter
+    from assessments a
+    join evaluation_periods p on p.id = a.period_id
+    join score_entries e on e.assessment_id = a.id
+    where a.class_id = ${classId} and a.subject_id = ${subjectId}
+  `;
+	const byStudent = /* @__PURE__ */ new Map();
+	for (const row of rows) {
+		const periods = byStudent.get(row.student_id) ?? /* @__PURE__ */ new Map();
+		const bucket = periods.get(row.period_id) ?? {
+			weight: num(row.period_weight) || 1,
+			marks: []
+		};
+		bucket.marks.push({
+			kind: row.kind,
+			score: row.score === null || row.score === void 0 ? null : num(row.score),
+			max: num(row.max_score),
+			weight: num(row.weight),
+			status: row.status ?? "",
+			letter: row.letter ?? ""
+		});
+		periods.set(row.period_id, bucket);
+		byStudent.set(row.student_id, periods);
+	}
+	const out = /* @__PURE__ */ new Map();
+	for (const [studentId, periods] of byStudent) {
+		const parts = [...periods.values()].map((bucket) => ({
+			value: subjectResult(bucket.marks, rule).total,
+			weight: bucket.weight
+		}));
+		out.set(studentId, parts.filter((part) => part.value !== null).length >= 2 ? yearTotal(parts, rule) : null);
+	}
+	return out;
+}
+async function scoresHidden(sql) {
+	const rows = await sql`select hide_scores from school_flags where id = 'school'`;
+	return Boolean(rows[0]?.hide_scores);
+}
+function concealed(hideAll, visibleOn) {
+	if (hideAll) return true;
+	if (!visibleOn) return false;
+	return visibleOn > new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(/* @__PURE__ */ new Date());
+}
+async function resultsFor(sql, studentId, classId, periodId) {
+	const hideAll = await scoresHidden(sql);
+	const rows = await sql`
+    select p.id as period_id, p.weight as period_weight, sub.id as subject_id, sub.name as subject,
+           a.id, a.title, a.kind, a.max_score, a.weight, a.assessed_on, a.visible_on,
+           e.score, e.comment, e.status, e.letter,
+           coalesce(rc.dw_share, r.dw_share) as dw_share,
+           coalesce(rc.no_exam, r.no_exam) as no_exam,
+           coalesce(rc.report_base, r.report_base) as report_base,
+           coalesce(rc.round_mode, r.round_mode) as round_mode,
+           coalesce(rc.round_to, r.round_to) as round_to
+    from assessments a
+    join evaluation_periods p on p.id = a.period_id
+    join subjects sub on sub.id = a.subject_id
+    left join score_entries e on e.assessment_id = a.id and e.student_id = ${studentId}
+    left join score_rules r on r.subject_id = a.subject_id
+    left join score_rule_classes rc on rc.class_id = a.class_id and rc.subject_id = a.subject_id
+    where a.class_id = ${classId}
+    order by sub.name, a.assessed_on
+  `;
+	const grouped = /* @__PURE__ */ new Map();
+	for (const row of rows) {
+		const rule = ruleFrom(row.dw_share === null || row.dw_share === void 0 ? null : row);
+		let group = grouped.get(row.subject_id);
+		if (!group) {
+			group = {
+				subject: row.subject,
+				rule,
+				items: [],
+				periods: /* @__PURE__ */ new Map()
+			};
+			grouped.set(row.subject_id, group);
+		}
+		const hidden = concealed(hideAll, day(row.visible_on));
+		const mark = {
+			kind: normalizeKind(row.kind),
+			score: hidden || row.score === null || row.score === void 0 ? null : num(row.score),
+			max: num(row.max_score),
+			weight: num(row.weight),
+			status: hidden ? "" : row.status ?? "",
+			letter: hidden ? "" : row.letter ?? ""
+		};
+		let bucket = group.periods.get(row.period_id);
+		if (!bucket) {
+			bucket = {
+				weight: num(row.period_weight) || 1,
+				marks: []
+			};
+			group.periods.set(row.period_id, bucket);
+		}
+		bucket.marks.push(mark);
+		if (row.period_id === periodId) group.items.push({
+			id: row.id,
+			title: row.title,
+			kind: normalizeKind(row.kind),
+			score: mark.score ?? null,
+			maxScore: mark.max,
+			weight: mark.weight,
+			date: day(row.assessed_on),
+			comment: hidden ? "" : row.comment ?? "",
+			hidden,
+			status: mark.status ?? "",
+			letter: mark.letter ?? ""
+		});
+		grouped.set(row.subject_id, group);
+	}
+	const subjects = [];
+	for (const group of grouped.values()) {
+		if (group.items.length === 0) continue;
+		const result = subjectResult(group.periods.get(periodId)?.marks ?? [], group.rule);
+		const parts = [...group.periods.values()].map((bucket) => ({
+			value: subjectResult(bucket.marks, group.rule).total,
+			weight: bucket.weight
+		}));
+		subjects.push({
+			subject: group.subject,
+			average: result.total,
+			base: group.rule.reportBase,
+			dw: result.dw,
+			exam: result.exam,
+			provisional: result.provisional,
+			year: parts.filter((part) => part.value !== null).length >= 2 ? yearTotal(parts, group.rule) : null,
+			dwShare: group.rule.dwShare,
+			noExam: group.rule.noExam,
+			items: group.items
+		});
+	}
+	return subjects;
+}
+var savePeriod_createServerFn_handler = createServerRpc({
+	id: "163d0aa158c11488b2f31d3158cb1d986a2d09e4d8ded90ca856a00dae0741f3",
+	name: "savePeriod",
+	filename: "src/features/scores/api.ts"
+}, (opts) => savePeriod.__executeServer(opts));
+var savePeriod = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const name = plain(input.name, 80);
+	if (name.length < 2) throw new Error("Geef de periode een naam.");
+	const startsOn = iso(input.startsOn);
+	const endsOn = iso(input.endsOn);
+	if (endsOn < startsOn) throw new Error("De einddatum ligt voor de startdatum.");
+	return {
+		name,
+		startsOn,
+		endsOn
+	};
+}).handler(savePeriod_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	const open = await sql`select label from school_years where phase = 'open' limit 1`;
+	await sql`
+      insert into evaluation_periods (id, name, starts_on, ends_on, year_label)
+      values (${crypto.randomUUID()}, ${data.name}, ${data.startsOn}, ${data.endsOn}, ${open[0]?.label ?? ""})
+    `;
+});
+var savePeriodMeta_createServerFn_handler = createServerRpc({
+	id: "65db01d87a1d05838e13cc8d232e70ba22a93909cbaf15f0a1dcc58e3019d6b4",
+	name: "savePeriodMeta",
+	filename: "src/features/scores/api.ts"
+}, (opts) => savePeriodMeta.__executeServer(opts));
+var savePeriodMeta = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const weight = scoreOf(input.weight);
+	if (!weight || weight <= 0 || weight > 100) throw new Error("Het gewicht moet tussen 0,1 en 100 liggen.");
+	const periodId = typeof input.periodId === "string" ? input.periodId : "";
+	if (!periodId) throw new Error("Periode ontbreekt.");
+	return {
+		periodId,
+		weight,
+		frozen: Boolean(input.frozen)
+	};
+}).handler(savePeriodMeta_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	await sql`update evaluation_periods set weight = ${data.weight}, frozen = ${data.frozen} where id = ${data.periodId}`;
+	const { recordAudit } = await import("./log-BGFVQZg7.mjs");
+	await recordAudit(sql, {
+		actorId: context.userId,
+		area: "punten",
+		action: "periode",
+		target: "puntenboek",
+		detail: data.frozen ? `bevroren, gewicht ${data.weight}` : `open, gewicht ${data.weight}`
+	});
+});
+var deletePeriod_createServerFn_handler = createServerRpc({
+	id: "c685a95b2855105500a0077cdcf88286679f186c25afe258b377ca2c208d6040",
+	name: "deletePeriod",
+	filename: "src/features/scores/api.ts"
+}, (opts) => deletePeriod.__executeServer(opts));
+var deletePeriod = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const periodId = typeof input.periodId === "string" ? input.periodId.trim() : "";
+	const confirm = typeof input.confirm === "string" ? input.confirm.trim() : "";
+	if (!periodId) throw new Error("Periode ontbreekt.");
+	if (confirm !== "WISSEN") throw new Error("Typ WISSEN om deze periode te verwijderen.");
+	return { periodId };
+}).handler(deletePeriod_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const sql = await requireAdmin(context.userId);
+	const rows = await sql`select name from evaluation_periods where id = ${data.periodId} limit 1`;
+	if (!rows[0]) throw new Error("Die periode bestaat niet meer.");
+	await sql`delete from deliberations where period_id = ${data.periodId}`;
+	await sql`delete from evaluation_periods where id = ${data.periodId}`;
+	const { recordAudit } = await import("./log-BGFVQZg7.mjs");
+	await recordAudit(sql, {
+		actorId: context.userId,
+		area: "punten",
+		action: "periode weg",
+		target: rows[0].name,
+		detail: "punten, commentaar en rapport van deze periode"
+	});
+});
+var publishPeriod_createServerFn_handler = createServerRpc({
+	id: "f810c58d509f56695e003e8a25d435cf6f840de835f8d324e35a703950151845",
+	name: "publishPeriod",
+	filename: "src/features/scores/api.ts"
+}, (opts) => publishPeriod.__executeServer(opts));
+var publishPeriod = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => ({
+	periodId: typeof input.periodId === "string" ? input.periodId : "",
+	published: Boolean(input.published)
+})).handler(publishPeriod_createServerFn_handler, async ({ context, data }) => {
+	if (!data.periodId) throw new Error("Periode ontbreekt.");
+	await ensureSchoolSchema();
+	await (await requireAdmin(context.userId))`
+      update evaluation_periods
+      set published = ${data.published}, approved_at = ${data.published ? (/* @__PURE__ */ new Date()).toISOString() : null}
+      where id = ${data.periodId}
+    `;
+});
+var saveScoreRule_createServerFn_handler = createServerRpc({
+	id: "05a1aeceb8531eef4280b0e0736fa460536d2d024e19781775f448d381dc9b47",
+	name: "saveScoreRule",
+	filename: "src/features/scores/api.ts"
+}, (opts) => saveScoreRule.__executeServer(opts));
+var saveScoreRule = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const subjectId = typeof input.subjectId === "string" ? input.subjectId : "";
+	if (subjectId.length < 4) throw new Error("Vak ontbreekt.");
+	const dwShare = Math.round(Number(input.dwShare));
+	if (!Number.isFinite(dwShare) || dwShare < 0 || dwShare > 100) throw new Error("Dagelijks werk moet tussen 0 en 100 procent liggen.");
+	const reportBase = Number(input.reportBase) === 100 ? 100 : 20;
+	const roundMode = input.roundMode === "up" || input.roundMode === "down" ? input.roundMode : "math";
+	const roundTo = input.roundTo === "whole" ? "whole" : "tenth";
+	return {
+		subjectId,
+		dwShare,
+		noExam: Boolean(input.noExam),
+		reportBase,
+		roundMode,
+		roundTo
+	};
+}).handler(saveScoreRule_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	await (await requireAdmin(context.userId))`
+      insert into score_rules (subject_id, dw_share, no_exam, report_base, round_mode, round_to)
+      values (${data.subjectId}, ${data.dwShare}, ${data.noExam}, ${data.reportBase}, ${data.roundMode}, ${data.roundTo})
+      on conflict (subject_id) do update set
+        dw_share = excluded.dw_share,
+        no_exam = excluded.no_exam,
+        report_base = excluded.report_base,
+        round_mode = excluded.round_mode,
+        round_to = excluded.round_to
+    `;
+});
+var saveAssessment_createServerFn_handler = createServerRpc({
+	id: "c00a6b4e7f020024d68f782976d3a7fe366613712bc0e5116af5ab4d6a894730",
+	name: "saveAssessment",
+	filename: "src/features/scores/api.ts"
+}, (opts) => saveAssessment.__executeServer(opts));
+var saveAssessment = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	const title = plain(input.title, 120);
+	if (title.length < 2) throw new Error("Geef de toets een titel.");
+	if (!kindInput.has(input.kind)) throw new Error("Kies een soort evaluatie.");
+	const maxScore = scoreOf(input.maxScore);
+	const weight = scoreOf(input.weight);
+	if (maxScore === null || maxScore <= 0 || maxScore > 1e3) throw new Error("Maximum moet tussen 1 en 1000 liggen.");
+	if (weight === null || weight <= 0 || weight > 100) throw new Error("Weging moet tussen 0,1 en 100 liggen.");
+	return {
+		periodId: input.periodId,
+		classId: input.classId,
+		subjectId: input.subjectId,
+		title,
+		kind: normalizeKind(input.kind),
+		maxScore,
+		weight,
+		date: iso(input.date),
+		visibleOn: optionalIso(input.visibleOn),
+		goalIds: Array.isArray(input.goalIds) ? input.goalIds.filter((id) => typeof id === "string").slice(0, 24) : []
+	};
+}).handler(saveAssessment_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const { getSql } = await import("./db-BqKj17J0.mjs").then((n) => n.t).then((n) => n.t);
+	const sql = await getSql();
+	const viewer = await readViewer(sql, context.userId);
+	if (!await mayEdit(sql, viewer, data.classId, data.subjectId)) throw new Error("Je geeft dit vak niet in deze klas.");
+	await assertOpen(sql, data.periodId, viewer.isAdmin);
+	if ((await ruleFor(sql, data.subjectId, data.classId)).rule.noExam && data.kind === "exam") throw new Error("Dit vak heeft geen examen. Kies een soort dagelijks werk.");
+	const id = crypto.randomUUID();
+	await sql`
+      insert into assessments (id, class_id, subject_id, teacher_id, period_id, title, kind, max_score, weight, assessed_on, visible_on)
+      values (${id}, ${data.classId}, ${data.subjectId}, ${viewer.teacherId}, ${data.periodId}, ${data.title}, ${data.kind}, ${data.maxScore}, ${data.weight}, ${data.date}, ${data.visibleOn || null})
+    `;
+	for (const goalId of data.goalIds) await sql`insert into item_goals (item_id, goal_id) values (${id}, ${goalId}) on conflict do nothing`;
+});
+async function mailFreshMarks(sql, actorId, assessmentId, studentIds) {
+	const ids = [...new Set(studentIds.filter((id) => id.length > 0))];
+	if (ids.length === 0) return;
+	const hidden = await scoresHidden(sql);
+	const test = (await sql`
+    select a.title, sub.name as subject, a.visible_on, a.max_score
+    from assessments a
+    join subjects sub on sub.id = a.subject_id
+    where a.id = ${assessmentId}
+    limit 1
+  `)[0];
+	if (!test || concealed(hidden, day(test.visible_on))) return;
+	const notes = (await sql`
+    select s.id, s.first_name, e.score, e.status, e.letter
+    from students s
+    join score_entries e on e.student_id = s.id and e.assessment_id = ${assessmentId}
+    where s.id = any(${ids}::text[])
+  `).flatMap((row) => {
+		const label = markLabel(row.score === null || row.score === void 0 ? null : num(row.score), row.status ?? "", row.letter ?? "");
+		if (label === "leeg") return [];
+		return [{
+			studentId: row.id,
+			child: row.first_name,
+			label,
+			title: test.title,
+			subjectName: test.subject,
+			max: String(num(test.max_score))
+		}];
+	});
+	if (notes.length === 0) return;
+	const { notifyGrades } = await import("./notify-Br4d6zJY.mjs");
+	await notifyGrades(sql, actorId, notes);
+}
+var setScoreRelease_createServerFn_handler = createServerRpc({
+	id: "5ca605c5c329e9a2279c95e5483c48526c3dbc956dd2a70da7f36295e51b2673",
+	name: "setScoreRelease",
+	filename: "src/features/scores/api.ts"
+}, (opts) => setScoreRelease.__executeServer(opts));
+var setScoreRelease = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => ({
+	id: typeof input.id === "string" ? input.id : "",
+	visibleOn: optionalIso(input.visibleOn)
+})).handler(setScoreRelease_createServerFn_handler, async ({ context, data }) => {
+	if (data.id.length < 8) throw new Error("Toets ontbreekt.");
+	await ensureSchoolSchema();
+	const { getSql } = await import("./db-BqKj17J0.mjs").then((n) => n.t).then((n) => n.t);
+	const sql = await getSql();
+	const viewer = await readViewer(sql, context.userId);
+	const rows = await sql`select class_id, subject_id, period_id, visible_on from assessments where id = ${data.id} limit 1`;
+	if (!rows[0] || !await mayEdit(sql, viewer, rows[0].class_id, rows[0].subject_id)) throw new Error("Je mag deze toets niet wijzigen.");
+	await assertOpen(sql, rows[0].period_id, viewer.isAdmin);
+	const wasHidden = concealed(await scoresHidden(sql), day(rows[0].visible_on));
+	await sql`update assessments set visible_on = ${data.visibleOn || null} where id = ${data.id}`;
+	const nowHidden = concealed(await scoresHidden(sql), data.visibleOn);
+	if (wasHidden && !nowHidden) try {
+		const marks = await sql`select student_id from score_entries where assessment_id = ${data.id}`;
+		await mailFreshMarks(sql, context.userId, data.id, marks.map((row) => row.student_id));
+	} catch {}
+});
+var setScoreBlackout_createServerFn_handler = createServerRpc({
+	id: "9265f41cec117ac4955984a4aa6a7f1e6ceac348c6356a98a95fbc346ec336cc",
+	name: "setScoreBlackout",
+	filename: "src/features/scores/api.ts"
+}, (opts) => setScoreBlackout.__executeServer(opts));
+var setScoreBlackout = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((hide) => Boolean(hide)).handler(setScoreBlackout_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	await (await requireAdmin(context.userId))`
+      insert into school_flags (id, hide_scores) values ('school', ${data})
+      on conflict (id) do update set hide_scores = excluded.hide_scores
+    `;
+});
+var deleteAssessment_createServerFn_handler = createServerRpc({
+	id: "451745a56bfa869ac6fd766038bdf29860b19c63a87d4597c7745b97860164ec",
+	name: "deleteAssessment",
+	filename: "src/features/scores/api.ts"
+}, (opts) => deleteAssessment.__executeServer(opts));
+var deleteAssessment = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((id) => {
+	if (typeof id !== "string" || id.length < 8) throw new Error("Toets ontbreekt.");
+	return id;
+}).handler(deleteAssessment_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const { getSql } = await import("./db-BqKj17J0.mjs").then((n) => n.t).then((n) => n.t);
+	const sql = await getSql();
+	const viewer = await readViewer(sql, context.userId);
+	const rows = await sql`select class_id, subject_id, period_id from assessments where id = ${data} limit 1`;
+	if (!rows[0] || !await mayEdit(sql, viewer, rows[0].class_id, rows[0].subject_id)) throw new Error("Je mag deze toets niet schrappen.");
+	await assertOpen(sql, rows[0].period_id, viewer.isAdmin);
+	await sql`delete from assessments where id = ${data}`;
+});
+var saveScores_createServerFn_handler = createServerRpc({
+	id: "695d163d824779d8937a31d981f2d56c8f50b5e1e3cc7c4ae2d09b923eafc098",
+	name: "saveScores",
+	filename: "src/features/scores/api.ts"
+}, (opts) => saveScores.__executeServer(opts));
+var saveScores = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+	if (typeof input?.assessmentId !== "string" || !Array.isArray(input.marks) || input.marks.length === 0 || input.marks.length > 80) throw new Error("Cijfers ontbreken.");
+	return {
+		assessmentId: input.assessmentId,
+		marks: input.marks.map((mark) => {
+			const status = typeof mark.status === "string" ? mark.status.trim().toUpperCase() : "";
+			const letter = typeof mark.letter === "string" ? mark.letter.trim().toUpperCase() : "";
+			if (!statuses.has(status)) throw new Error("Die code ken ik niet. Gebruik WA, OA, VRIJ of NA.");
+			if (!letters.has(letter)) throw new Error("Die letter ken ik niet. Gebruik V, G of ONV.");
+			const scored = status || letter ? null : scoreOf(mark.score);
+			return {
+				studentId: typeof mark.studentId === "string" ? mark.studentId : "",
+				score: scored,
+				comment: plain(mark.comment, 240),
+				status,
+				letter: status ? "" : letter
+			};
+		})
+	};
+}).handler(saveScores_createServerFn_handler, async ({ context, data }) => {
+	await ensureSchoolSchema();
+	const { getSql } = await import("./db-BqKj17J0.mjs").then((n) => n.t).then((n) => n.t);
+	const sql = await getSql();
+	const viewer = await readViewer(sql, context.userId);
+	const test = (await sql`
+      select class_id, subject_id, period_id, max_score from assessments where id = ${data.assessmentId} limit 1
+    `)[0];
+	if (!test || !await mayEdit(sql, viewer, test.class_id, test.subject_id)) throw new Error("Je mag deze punten niet invullen.");
+	await assertOpen(sql, test.period_id, viewer.isAdmin);
+	const maxScore = num(test.max_score);
+	const allowed = new Set((await sql`select id from students where class_id = ${test.class_id}`).map((row) => row.id));
+	const names = new Map((await sql`
+      select id, first_name, last_name from students where class_id = ${test.class_id}
+    `).map((row) => [row.id, `${row.first_name} ${row.last_name}`]));
+	const previous = new Map((await sql`
+      select student_id, score, status, letter from score_entries where assessment_id = ${data.assessmentId}
+    `).map((row) => [row.student_id, row]));
+	const title = (await sql`select title from assessments where id = ${data.assessmentId} limit 1`)[0]?.title ?? "Toets";
+	const { recordAudit } = await import("./log-BGFVQZg7.mjs");
+	const changed = [];
+	for (const mark of data.marks) {
+		if (!allowed.has(mark.studentId)) continue;
+		if (mark.score !== null && (mark.score < 0 || mark.score > maxScore)) throw new Error(`Een cijfer moet tussen 0 en ${maxScore} liggen.`);
+		const before = previous.get(mark.studentId);
+		await sql`
+        insert into score_entries (id, assessment_id, student_id, score, comment, status, letter)
+        values (${crypto.randomUUID()}, ${data.assessmentId}, ${mark.studentId}, ${mark.score}, ${mark.comment}, ${mark.status}, ${mark.letter})
+        on conflict (assessment_id, student_id) do update set score = excluded.score, comment = excluded.comment, status = excluded.status, letter = excluded.letter
+      `;
+		const from = before ? markLabel(before.score === null || before.score === void 0 ? null : num(before.score), before.status ?? "", before.letter ?? "") : "leeg";
+		const to = markLabel(mark.score, mark.status, mark.letter);
+		if (from === to) continue;
+		if (from === "leeg" && to === "leeg") continue;
+		if (to !== "leeg") changed.push(mark.studentId);
+		await recordAudit(sql, {
+			actorId: context.userId,
+			area: "punten",
+			action: "cijfer",
+			target: names.get(mark.studentId) ?? "leerling",
+			detail: `${title}: ${from} → ${to}/${maxScore}`
+		});
+	}
+	try {
+		await mailFreshMarks(sql, context.userId, data.assessmentId, changed);
+	} catch {}
+});
+var saveConduct_createServerFn_handler = createServerRpc({
+	id: "ce5011cb5aab6512681a36891d437b181b71bc05692ef506c06cb89efb42170b",
+	name: "saveConduct",
+	filename: "src/features/scores/api.ts"
+}, (opts) => saveConduct.__executeServer(opts));
+var saveConduct = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => ({
+	periodId: typeof input.periodId === "string" ? input.periodId : "",
+	studentId: typeof input.studentId === "string" ? input.studentId : "",
+	conduct: plain(input.conduct, 400)
+})).handler(saveConduct_createServerFn_handler, async ({ context, data }) => {
+	if (!data.periodId || !data.studentId) throw new Error("Leerling ontbreekt.");
+	await ensureSchoolSchema();
+	const { getSql } = await import("./db-BqKj17J0.mjs").then((n) => n.t).then((n) => n.t);
+	const sql = await getSql();
+	const viewer = await readViewer(sql, context.userId);
+	await assertOpen(sql, data.periodId, viewer.isAdmin);
+	const classId = (await sql`select class_id from students where id = ${data.studentId} limit 1`)[0]?.class_id;
+	if (!classId) throw new Error("Deze leerling zit in geen klas.");
+	if (!viewer.isAdmin) {
+		if (!(await sql`
+        select ts.id from teacher_subjects ts
+        join teacher_subject_classes tsc on tsc.teacher_subject_id = ts.id
+        where ts.teacher_id = ${viewer.teacherId} and tsc.class_id = ${classId}
+        limit 1
+      `)[0]) throw new Error("Je geeft geen les aan deze klas.");
+	}
+	await sql`
+      insert into report_cards (period_id, student_id, conduct)
+      values (${data.periodId}, ${data.studentId}, ${data.conduct})
+      on conflict (period_id, student_id) do update set conduct = excluded.conduct
+    `;
+});
+//#endregion
+export { deleteAssessment_createServerFn_handler, deletePeriod_createServerFn_handler, getScoreBook_createServerFn_handler, publishPeriod_createServerFn_handler, saveAssessment_createServerFn_handler, saveConduct_createServerFn_handler, savePeriodMeta_createServerFn_handler, savePeriod_createServerFn_handler, saveScoreRule_createServerFn_handler, saveScores_createServerFn_handler, setScoreBlackout_createServerFn_handler, setScoreRelease_createServerFn_handler };

@@ -31,7 +31,7 @@ var fallbackLayout = {
   tutorLabel: "Handtekening klassenleraar",
   parentLabel: "Handtekening ouders",
   preset: "classic",
-  blocks: "header,vakken,totaal,noot,klassenraad,handtekeningen,voet",
+  blocks: "header,vakken,totaal,afwezig,noot,klassenraad,handtekeningen,voet",
   logo: ""
 };
 function logoOf(value: unknown) {
@@ -46,6 +46,7 @@ var blockIds = [
   "header",
   "vakken",
   "totaal",
+  "afwezig",
   "noot",
   "klassenraad",
   "handtekeningen",
@@ -54,6 +55,10 @@ var blockIds = [
 function blocksOf(value: unknown) {
   const kept = (typeof value === "string" ? value.split(",").map((item) => item.trim()) : []).filter((item) => blockIds.includes(item));
   for (const id of ["vakken", "totaal"]) if (!kept.includes(id)) kept.push(id);
+  if (!kept.includes("afwezig")) {
+    const after = kept.indexOf("totaal");
+    kept.splice(after === -1 ? kept.length : after + 1, 0, "afwezig");
+  }
   return kept.join(",");
 }
 function reportOn(value: unknown): boolean {
@@ -176,7 +181,7 @@ async function layoutOf(sql: any) {
     tutorLabel: row.tutor_label || fallbackLayout.tutorLabel,
     parentLabel: row.parent_label || fallbackLayout.parentLabel,
     preset: row.preset === "compact" ? "compact" : "classic",
-    blocks: row.blocks || fallbackLayout.blocks,
+    blocks: blocksOf(row.blocks || fallbackLayout.blocks),
     logo: typeof row.logo === "string" && row.logo.startsWith("data:image/") ? row.logo : ""
   };
 }
@@ -231,6 +236,10 @@ async function subjectsOf(sql: any, classId: string, periodId: string, teacherId
       join teacher_subjects s on s.id = c.teacher_subject_id
       where c.class_id = ${classId}
     )
+    and not exists (
+      select 1 from report_subject_flags f
+      where f.class_id = ${classId} and f.subject_id = sub.id and f.show = 'nee'
+    )
     order by sub.name
   `;
   const editable = /* @__PURE__ */ new Set();
@@ -269,10 +278,15 @@ async function studentsOf(sql: any, classId: string, periodId: string, subjects:
   `;
   const marks = await sql`
     select a.subject_id, e.student_id, a.kind, e.score, a.max_score, a.weight, e.status, e.letter,
-           r.dw_share, r.no_exam, r.report_base, r.round_mode, r.round_to
+           coalesce(rc.dw_share, r.dw_share) as dw_share,
+           coalesce(rc.no_exam, r.no_exam) as no_exam,
+           coalesce(rc.report_base, r.report_base) as report_base,
+           coalesce(rc.round_mode, r.round_mode) as round_mode,
+           coalesce(rc.round_to, r.round_to) as round_to
     from assessments a
     left join score_entries e on e.assessment_id = a.id
     left join score_rules r on r.subject_id = a.subject_id
+    left join score_rule_classes rc on rc.class_id = a.class_id and rc.subject_id = a.subject_id
     where a.class_id = ${classId} and a.period_id = ${periodId}
   `;
   const comments = await sql`
@@ -282,12 +296,34 @@ async function studentsOf(sql: any, classId: string, periodId: string, subjects:
     where m.period_id = ${periodId} and s.class_id = ${classId}
   `;
   const commentOf = new Map(comments.map((row) => [`${row.student_id}|${row.subject_id}`, row.body]));
+  const rolls = await sql<{ student_id: string; status: string; n: number | string }>`
+    select m.student_id, m.status, count(*) as n
+    from attendance_marks m
+    join attendance_rolls r on r.id = m.roll_id
+    join evaluation_periods p on p.id = ${periodId}
+    where r.class_id = ${classId}
+      and r.occurs_on >= p.starts_on and r.occurs_on <= p.ends_on
+      and m.status in ('absent', 'excused', 'late')
+      and (${onlyStudent}::text is null or m.student_id = ${onlyStudent})
+    group by m.student_id, m.status
+  `;
+  const absenceOf = new Map<string, { unexcused: number; excused: number; late: number }>();
+  for (const row of rolls) {
+    const current = absenceOf.get(row.student_id) ?? { unexcused: 0, excused: 0, late: 0 };
+    const count = Number(row.n) || 0;
+    if (row.status === "absent") current.unexcused = count;
+    else if (row.status === "excused") current.excused = count;
+    else if (row.status === "late") current.late = count;
+    absenceOf.set(row.student_id, current);
+  }
+  const emptyAbsences = { unexcused: 0, excused: 0, late: 0 };
   return people.map((person) => ({
     id: person.id,
     name: `${person.first_name} ${person.last_name}`,
     classId,
     className: person.class_name,
     council: revealCouncil ? person.conduct ?? "" : "",
+    absences: absenceOf.get(person.id) ?? emptyAbsences,
     scores: subjects.map((subject) => {
       const mine = marks.filter((mark) => mark.subject_id === subject.id && mark.student_id === person.id);
       const sample = marks.find((mark) => mark.subject_id === subject.id);

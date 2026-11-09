@@ -35,22 +35,22 @@ export function TodayBoard() {
 
 function StudentToday({ board }: { board: Extract<TodayBoard, { role: "student" }> }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-      <p className="text-sm font-medium text-ihh-blue">Vandaag · {board.name}</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="rounded-xl bg-ihh-blue-soft p-3">
-          <h2 className="text-sm font-semibold">Volgende les</h2>
+    <section>
+      <p className="px-1 text-sm font-semibold text-ink">Vandaag · {board.name}</p>
+      <div className="mt-2 flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible xl:grid-cols-4">
+        <article className="w-44 shrink-0 rounded-2xl bg-ihh-blue p-3 text-on-primary shadow-soft sm:w-auto">
+          <h2 className="text-sm font-semibold text-white/80">Volgende les</h2>
           {board.next ? (
             <>
               <p className="mt-1 text-base font-semibold">{board.next.subject}</p>
-              <p className="text-sm text-muted">Uur {board.next.period}{board.next.room ? ` · lokaal ${board.next.room}` : ""}</p>
+              <p className="text-sm text-white/80">Uur {board.next.period}{board.next.room ? ` · lokaal ${board.next.room}` : ""}</p>
             </>
-          ) : <p className="mt-1 text-sm text-muted">Geen les meer op het rooster.</p>}
-          <Link to="/planner" className="mt-2 inline-block text-sm font-semibold text-ihh-blue">Agenda</Link>
+          ) : <p className="mt-1 text-sm text-white/80">Geen les meer op het rooster.</p>}
+          <Link to="/planner" className="mt-2 inline-block text-sm font-semibold text-white">Agenda</Link>
         </article>
-        <article className="rounded-xl bg-page p-3">
+        <article className="w-44 shrink-0 rounded-2xl border border-line bg-surface p-3 shadow-soft sm:w-auto">
           <h2 className="text-sm font-semibold">Taken en toetsen</h2>
-          {board.tasks.length === 0 ? <p className="mt-1 text-sm text-muted">Niets deze week.</p> : (
+          {board.tasks.length === 0 ? <p className="mt-1 text-sm text-muted">Niets meer deze week.</p> : (
             <ul className="mt-1 flex flex-col gap-1 text-sm">
               {board.tasks.slice(0, 4).map((task) => (
                 <li key={`${task.date}-${task.title}`}><span className={task.kind === "test" ? "font-semibold text-danger" : "font-semibold text-ihh-orange-ink"}>{task.kind === "test" ? "Toets" : "Taak"}</span> {task.title} <span className="text-muted">{nice(task.date)}</span></li>
@@ -58,7 +58,7 @@ function StudentToday({ board }: { board: Extract<TodayBoard, { role: "student" 
             </ul>
           )}
         </article>
-        <article className="rounded-xl bg-page p-3">
+        <article className="w-44 shrink-0 rounded-2xl border border-line bg-surface p-3 shadow-soft sm:w-auto">
           <h2 className="text-sm font-semibold">Nieuwe punten</h2>
           {board.grades.length === 0 ? <p className="mt-1 text-sm text-muted">Nog niets zichtbaar.</p> : (
             <ul className="mt-1 flex flex-col gap-1 text-sm">
@@ -67,7 +67,7 @@ function StudentToday({ board }: { board: Extract<TodayBoard, { role: "student" 
           )}
           <Link to="/punten" search={{ klas: "", vak: "" }} className="mt-2 inline-block text-sm font-semibold text-ihh-blue">Punten</Link>
         </article>
-        <article className="rounded-xl bg-page p-3">
+        <article className="w-44 shrink-0 rounded-2xl border border-line bg-surface p-3 shadow-soft sm:w-auto">
           <h2 className="text-sm font-semibold">Berichten</h2>
           <p className="mt-1 text-2xl font-semibold">{board.unread}</p>
           <p className="text-sm text-muted">ongelezen</p>
@@ -80,15 +80,15 @@ function StudentToday({ board }: { board: Extract<TodayBoard, { role: "student" 
 
 function TeacherToday({ board }: { board: Extract<TodayBoard, { role: "teacher" }> }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-      <p className="text-sm font-medium text-ihh-blue">Vandaag · {board.name}</p>
+    <section>
+      <p className="px-1 text-sm font-semibold text-ink">Vandaag · {board.name}</p>
       <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,1fr)]">
         <div>
           <h2 className="text-sm font-semibold">Mijn lessen</h2>
           {board.lessons.length === 0 ? <p className="mt-1 text-sm text-muted">Geen les op dit rooster vandaag.</p> : (
             <ul className="mt-2 flex flex-col gap-2">
               {board.lessons.map((lesson) => (
-                <li key={lesson.slotId} className="flex flex-col gap-2 rounded-xl bg-page px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <li key={lesson.slotId} className="flex flex-col gap-2 rounded-2xl border border-line bg-surface px-3 py-3 shadow-soft sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-sm"><span className="font-semibold">Uur {lesson.period}</span> {lesson.subject} · {lesson.className}{lesson.room ? ` · ${lesson.room}` : ""}</span>
                   <Link to="/afwezigheden" search={{ slot: lesson.slotId, date: lesson.date }} className="inline-flex h-11 items-center justify-center rounded-xl bg-ihh-blue px-3 text-sm font-semibold text-on-primary">Aanwezigheden opnemen</Link>
                 </li>
@@ -120,8 +120,8 @@ function ParentToday({ board }: { board: Extract<TodayBoard, { role: "parent" }>
   const child = board.children.find((item) => item.id === childId) ?? board.children[0] ?? null;
   const grades = board.grades.filter((item) => item.childId === child?.id).slice(0, 3);
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-      <p className="text-sm font-medium text-ihh-blue">Vandaag · {board.name}</p>
+    <section>
+      <p className="px-1 text-sm font-semibold text-ink">Vandaag · {board.name}</p>
       {board.children.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-2">
           {board.children.map((item) => (
@@ -136,8 +136,8 @@ function ParentToday({ board }: { board: Extract<TodayBoard, { role: "parent" }>
 
 function ChildCards({ child, grades, unread }: { child: TodayChild; grades: { subject: string; score: string; max: string }[]; unread: number }) {
   return (
-    <div className="mt-3 grid gap-3 sm:grid-cols-3">
-      <article className="rounded-xl bg-page p-3">
+    <div className="mt-3 flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible">
+      <article className="w-44 shrink-0 rounded-2xl border border-line bg-surface p-3 shadow-soft sm:w-auto">
         <h2 className="text-sm font-semibold">Recente punten</h2>
         <p className="text-xs text-muted">{child.name}{child.className ? ` · ${child.className}` : ""}</p>
         {grades.length === 0 ? <p className="mt-1 text-sm text-muted">Nog niets zichtbaar.</p> : (
@@ -145,12 +145,12 @@ function ChildCards({ child, grades, unread }: { child: TodayChild; grades: { su
         )}
         <Link to="/punten" search={{ klas: "", vak: "" }} className="mt-2 inline-block text-sm font-semibold text-ihh-blue">Alle punten</Link>
       </article>
-      <article className="rounded-xl bg-page p-3">
+      <article className="w-44 shrink-0 rounded-2xl border border-line bg-surface p-3 shadow-soft sm:w-auto">
         <h2 className="text-sm font-semibold">Afwezigheden</h2>
         <p className="mt-1 text-sm text-muted">Een attest of een melding voor {child.name.split(" ")[0]}.</p>
         <Link to="/afwezigheden" search={{ slot: "", date: "" }} className="mt-2 inline-block text-sm font-semibold text-ihh-blue">Melden</Link>
       </article>
-      <article className="rounded-xl bg-page p-3">
+      <article className="w-44 shrink-0 rounded-2xl border border-line bg-surface p-3 shadow-soft sm:w-auto">
         <h2 className="text-sm font-semibold">Berichten</h2>
         <p className="mt-1 text-2xl font-semibold">{unread}</p>
         <Link to="/berichten" className="mt-2 inline-block text-sm font-semibold text-ihh-blue">Openen</Link>

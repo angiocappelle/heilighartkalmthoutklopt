@@ -67,13 +67,17 @@ function num(value: number | string | null): number {
   return typeof value === "number" ? value : Number(value ?? 0);
 }
 
+const linkedUsers = new Set<string>();
+
 async function linkPeople(sql: Sql, userId: string) {
+  if (linkedUsers.has(userId)) return;
   const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
   const email = users[0]?.email?.toLowerCase() ?? "";
   if (!email) return;
   await sql`update students set user_id = ${userId} where lower(email) = ${email} and (user_id is null or user_id = ${userId})`;
   await sql`update teachers set user_id = ${userId} where lower(email) = ${email} and (user_id is null or user_id = ${userId})`;
   await sql`update guardians set user_id = ${userId} where lower(email) = ${email} and (user_id is null or user_id = ${userId})`;
+  linkedUsers.add(userId);
 }
 
 async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
@@ -170,6 +174,16 @@ export const refreshFeed = createServerFn({ method: "POST" })
     return `/api/planner/${token}`;
   });
 
+let rosterCache: { at: number; classes: { id: string; name: string }[]; teachers: { id: string; first_name: string; last_name: string }[] } | null = null;
+
+async function staffRoster(sql: Sql) {
+  if (rosterCache && Date.now() - rosterCache.at < 60_000) return rosterCache;
+  const classes = await sql<{ id: string; name: string }>`select id, name from school_classes where closed_on = '' order by name`;
+  const teachers = await sql<{ id: string; first_name: string; last_name: string }>`select id, first_name, last_name from teachers order by last_name, first_name`;
+  rosterCache = { at: Date.now(), classes, teachers };
+  return rosterCache;
+}
+
 export const getPlannerWeek = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: { weekStart?: string; childId?: string; classId?: string; teacherId?: string } | undefined) => ({
@@ -184,12 +198,9 @@ export const getPlannerWeek = createServerFn({ method: "GET" })
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
     const staff = viewer.role === "admin" || viewer.role === "teacher";
-    const classes = staff
-      ? await sql<{ id: string; name: string }>`select id, name from school_classes where closed_on = '' order by name`
-      : [];
-    const teachers = staff
-      ? await sql<{ id: string; first_name: string; last_name: string }>`select id, first_name, last_name from teachers order by last_name, first_name`
-      : [];
+    const roster = staff ? await staffRoster(sql) : { classes: [], teachers: [] };
+    const classes = roster.classes;
+    const teachers = roster.teachers;
     const child = viewer.children.find((item) => item.id === data.childId) ?? viewer.children[0] ?? null;
     let classId = "";
     let browseTeacher = "";
@@ -218,12 +229,14 @@ export const getPlannerWeek = createServerFn({ method: "GET" })
         : [];
 
     const end = addDays(data.weekStart, 4);
-    const items = slots.length
+    const slotIds = slots.map((slot) => slot.id);
+    const items = slotIds.length
       ? await sql<ItemRow>`
           select p.id, p.kind, p.scale, p.slot_id, p.title, p.body, p.topic, p.homework, p.link_url, p.occurs_on::text as occurs_on,
             (select f.name from planner_files f where f.item_id = p.id limit 1) as file_name
           from planner_items p
           where p.occurs_on between ${data.weekStart} and ${end}
+            and p.slot_id = any(${slotIds}::text[])
         `
       : [];
     const bySlot = new Map<string, ItemRow[]>();
@@ -270,6 +283,22 @@ export const getPlannerWeek = createServerFn({ method: "GET" })
         marks,
       };
     });
+    if (slots.length > 0) {
+      const briefs = await sql<{ slot_id: string; occurs_on: string; pupil_text: string }>`
+        select slot_id, occurs_on::text as occurs_on, pupil_text
+        from lesson_briefs
+        where occurs_on between ${data.weekStart} and ${end}
+          and slot_id = any(${slots.map((slot) => slot.id)})
+          and pupil_text <> ''
+      `;
+      const byBrief = new Map(briefs.map((row) => [`${row.slot_id}|${String(row.occurs_on).slice(0, 10)}`, row.pupil_text]));
+      for (const cell of cells) {
+        if (cell.topic.trim()) continue;
+        const text = byBrief.get(`${cell.slotId}|${addDays(data.weekStart, cell.day - 1)}`);
+        const line = text?.split("\n").map((part) => part.trim()).find(Boolean) ?? "";
+        if (line) cell.topic = line.slice(0, 200);
+      }
+    }
     const hourRows = classId
       ? await sql<{ class_name: string; subject_label: string; hours: number | string }>`
           select c.name as class_name, s.subject_label, count(*) as hours
@@ -695,7 +724,7 @@ export const saveLesson = createServerFn({ method: "POST" })
 
 export const saveAssessment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { slotId: string; occursOn: string; kind: string; scale?: string; title: string; body: string; linkUrl: string; fileName?: string; fileMime?: string; fileBase64?: string }) => {
+  .validator((input: { slotId: string; occursOn: string; kind: string; scale?: string; title: string; body: string; linkUrl: string; fileName?: string; fileMime?: string; fileBase64?: string; goalIds?: string[] }) => {
     if (input.kind !== "task" && input.kind !== "test") throw new Error("Kies een taak of een toets.");
     const scale = scaleOf(typeof input.scale === "string" ? input.scale : "");
     if ((scale === "small" || scale === "large" || scale === "exam") && input.kind !== "test") throw new Error("Kies de soort opnieuw.");
@@ -711,6 +740,7 @@ export const saveAssessment = createServerFn({ method: "POST" })
       body: plain(input.body, 2000),
       linkUrl: linkOf(input.linkUrl),
       file: fileOf(input.fileName, input.fileMime, input.fileBase64),
+      goalIds: Array.isArray(input.goalIds) ? input.goalIds.filter((id) => typeof id === "string").slice(0, 24) : [],
     };
   })
   .handler(async ({ context, data }) => {
@@ -725,19 +755,12 @@ export const saveAssessment = createServerFn({ method: "POST" })
       values (${id}, ${slot.class_id}, ${data.title}, ${data.body}, ${data.occursOn}, ${context.userId}, ${data.kind}, ${data.scale}, ${data.slotId}, ${data.occursOn}, '', ${data.body}, ${data.linkUrl}, ${slot.teacher_id})
     `;
     if (data.file) await storeFile(sql, id, data.file);
-    try {
-      const { notifyAgenda } = await import("@/features/profile/notify");
-      await notifyAgenda(sql, {
-        classId: slot.class_id,
-        actorId: context.userId,
-        kind: data.kind === "test" ? "test" : "task",
-        title: data.title,
-        subjectLabel: slot.subject_label,
-        date: data.occursOn,
-      });
-    } catch {
-      /* de agenda blijft staan, ook als de mail niet vertrekt */
+    for (const goalId of data.goalIds) {
+      const found = await sql<{ id: string }>`select id from curriculum_goals where id = ${goalId} limit 1`;
+      if (!found[0]) continue;
+      await sql`insert into item_goals (item_id, goal_id) values (${id}, ${goalId}) on conflict do nothing`;
     }
+    return { id };
   });
 
 function fileOf(name: unknown, mime: unknown, content: unknown): { name: string; mime: string; content: string } | null {

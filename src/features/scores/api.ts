@@ -127,12 +127,25 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
 async function coursesFor(sql: Sql, viewer: Viewer): Promise<ScoreCourse[]> {
   const rows = viewer.isAdmin
     ? await sql<{ class_id: string; class_name: string; subject_id: string; subject_name: string }>`
-        select distinct c.id as class_id, c.name as class_name, s.id as subject_id, s.name as subject_name
-        from teacher_subject_classes tsc
-        join teacher_subjects ts on ts.id = tsc.teacher_subject_id
-        join school_classes c on c.id = tsc.class_id
-        join subjects s on s.id = ts.subject_id
-        order by c.name, s.name
+        select class_id, class_name, subject_id, subject_name from (
+          select c.id as class_id, c.name as class_name, s.id as subject_id, s.name as subject_name
+          from teacher_subject_classes tsc
+          join teacher_subjects ts on ts.id = tsc.teacher_subject_id
+          join school_classes c on c.id = tsc.class_id
+          join subjects s on s.id = ts.subject_id
+          union
+          select c.id, c.name, s.id, s.name
+          from assessments a
+          join school_classes c on c.id = a.class_id
+          join subjects s on s.id = a.subject_id
+          union
+          select c.id, c.name, s.id, s.name
+          from schedule_slots sl
+          join school_classes c on c.id = sl.class_id
+          join subjects s on s.id = sl.subject_id
+          where sl.subject_id is not null
+        ) books
+        order by class_name, subject_name
       `
     : viewer.teacherId
       ? await sql<{ class_id: string; class_name: string; subject_id: string; subject_name: string }>`
@@ -145,7 +158,7 @@ async function coursesFor(sql: Sql, viewer: Viewer): Promise<ScoreCourse[]> {
           order by c.name, s.name
         `
       : [];
-  return rows.map((row) => ({ classId: row.class_id, className: row.class_name, subjectId: row.subject_id, subjectName: row.subject_name }));
+  return rows.map((row) => ({ classId: row.class_id, className: row.class_name, subjectId: row.subject_id, subjectName: row.subject_name, done: 0, total: 0 }));
 }
 
 async function mayEdit(sql: Sql, viewer: Viewer, classId: string, subjectId: string): Promise<boolean> {
@@ -160,17 +173,53 @@ async function mayEdit(sql: Sql, viewer: Viewer, classId: string, subjectId: str
   return Boolean(rows[0]);
 }
 
-async function ruleFor(sql: Sql, subjectId: string): Promise<ScoreRule> {
-  const rows = await sql<{ dw_share: number | string; no_exam: unknown; report_base: number | string; round_mode: string; round_to: string }>`
+async function ruleFor(sql: Sql, subjectId: string, classId = ""): Promise<{ rule: ScoreRule; subjectRule: ScoreRule; scope: "klas" | "vak" }> {
+  const subjectRows = await sql<{ dw_share: number | string; no_exam: unknown; report_base: number | string; round_mode: string; round_to: string }>`
     select dw_share, no_exam, report_base, round_mode, round_to from score_rules where subject_id = ${subjectId} limit 1
   `;
-  return ruleFrom(rows[0]);
+  const subjectRule = ruleFrom(subjectRows[0]);
+  if (classId) {
+    const own = await sql<{ dw_share: number | string; no_exam: unknown; report_base: number | string; round_mode: string; round_to: string }>`
+      select dw_share, no_exam, report_base, round_mode, round_to
+      from score_rule_classes
+      where class_id = ${classId} and subject_id = ${subjectId}
+      limit 1
+    `;
+    if (own[0]) return { rule: ruleFrom(own[0]), subjectRule, scope: "klas" };
+  }
+  return { rule: subjectRule, scope: "vak", subjectRule };
 }
 
 async function assertOpen(sql: Sql, periodId: string, isAdmin: boolean) {
   if (isAdmin || !periodId) return;
   const rows = await sql<{ frozen: unknown }>`select frozen from evaluation_periods where id = ${periodId} limit 1`;
   if (flag(rows[0]?.frozen)) throw new Error("Dit puntenboek is bevroren. De directie moet het eerst openen.");
+}
+
+async function withProgress(sql: Sql, periodId: string, courses: ScoreCourse[]): Promise<ScoreCourse[]> {
+  if (!periodId || courses.length === 0) return courses;
+  const classIds = [...new Set(courses.map((course) => course.classId))];
+  const subjectIds = [...new Set(courses.map((course) => course.subjectId))];
+  const rows = await sql<{ class_id: string; subject_id: string; tests: number | string; pupils: number | string; filled: number | string }>`
+    select a.class_id, a.subject_id,
+      count(distinct a.id) as tests,
+      count(distinct s.id) as pupils,
+      count(case when e.score is not null or coalesce(e.status, '') <> '' or coalesce(e.letter, '') <> '' then 1 end) as filled
+    from assessments a
+    join students s on s.class_id = a.class_id
+    left join score_entries e on e.assessment_id = a.id and e.student_id = s.id
+    where a.period_id = ${periodId}
+      and a.class_id = any(${classIds}::text[])
+      and a.subject_id = any(${subjectIds}::text[])
+    group by a.class_id, a.subject_id
+  `;
+  const found = new Map(rows.map((row) => [`${row.class_id}|${row.subject_id}`, row]));
+  return courses.map((course) => {
+    const row = found.get(`${course.classId}|${course.subjectId}`);
+    const tests = Number(row?.tests ?? 0);
+    const pupils = Number(row?.pupils ?? 0);
+    return { ...course, done: Number(row?.filled ?? 0), total: tests * pupils };
+  });
 }
 
 export const getScoreBook = createServerFn({ method: "GET" })
@@ -202,7 +251,7 @@ export const getScoreBook = createServerFn({ method: "GET" })
     const period = periods.find((item) => item.id === data.periodId)
       ?? periods.find((item) => item.startsOn <= today && today <= item.endsOn)
       ?? periods[periods.length - 1];
-    const courses = viewer.role === "student" || viewer.role === "parent" || viewer.role === "member" ? [] : await coursesFor(sql, viewer);
+    const courses = viewer.role === "student" || viewer.role === "parent" || viewer.role === "member" ? [] : await withProgress(sql, period?.id ?? "", await coursesFor(sql, viewer));
     const child = viewer.children.find((item) => item.id === data.childId) ?? viewer.children[0] ?? null;
     const course = courses.find((item) => item.classId === data.classId && item.subjectId === data.subjectId) ?? courses[0];
     const empty: ScoreBook = {
@@ -227,6 +276,8 @@ export const getScoreBook = createServerFn({ method: "GET" })
       hideScores: false,
       canEdit: false,
       rule: defaultRule,
+      subjectRule: defaultRule,
+      ruleScope: "vak",
     };
     if (!period) return empty;
 
@@ -242,7 +293,8 @@ export const getScoreBook = createServerFn({ method: "GET" })
 
     if (!course) return empty;
     const canEdit = await mayEdit(sql, viewer, course.classId, course.subjectId);
-    const rule = await ruleFor(sql, course.subjectId);
+    const packed = await ruleFor(sql, course.subjectId, course.classId);
+    const rule = packed.rule;
     const studentRows = await sql<{ id: string; first_name: string; last_name: string; conduct: string | null }>`
       select s.id, s.first_name, s.last_name, r.conduct
       from students s
@@ -309,6 +361,8 @@ export const getScoreBook = createServerFn({ method: "GET" })
       periodWeight: period.weight,
       hideScores: await scoresHidden(sql),
       rule,
+      subjectRule: packed.subjectRule,
+      ruleScope: packed.scope,
     };
   });
 
@@ -366,12 +420,17 @@ async function resultsFor(sql: Sql, studentId: string, classId: string, periodId
     select p.id as period_id, p.weight as period_weight, sub.id as subject_id, sub.name as subject,
            a.id, a.title, a.kind, a.max_score, a.weight, a.assessed_on, a.visible_on,
            e.score, e.comment, e.status, e.letter,
-           r.dw_share, r.no_exam, r.report_base, r.round_mode, r.round_to
+           coalesce(rc.dw_share, r.dw_share) as dw_share,
+           coalesce(rc.no_exam, r.no_exam) as no_exam,
+           coalesce(rc.report_base, r.report_base) as report_base,
+           coalesce(rc.round_mode, r.round_mode) as round_mode,
+           coalesce(rc.round_to, r.round_to) as round_to
     from assessments a
     join evaluation_periods p on p.id = a.period_id
     join subjects sub on sub.id = a.subject_id
     left join score_entries e on e.assessment_id = a.id and e.student_id = ${studentId}
     left join score_rules r on r.subject_id = a.subject_id
+    left join score_rule_classes rc on rc.class_id = a.class_id and rc.subject_id = a.subject_id
     where a.class_id = ${classId}
     order by sub.name, a.assessed_on
   `;
@@ -551,7 +610,7 @@ export const saveScoreRule = createServerFn({ method: "POST" })
 
 export const saveAssessment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { periodId: string; classId: string; subjectId: string; title: string; kind: string; maxScore: number; weight: number; date: string; visibleOn?: string }) => {
+  .validator((input: { periodId: string; classId: string; subjectId: string; title: string; kind: string; maxScore: number; weight: number; date: string; visibleOn?: string; goalIds?: string[] }) => {
     const title = plain(input.title, 120);
     if (title.length < 2) throw new Error("Geef de toets een titel.");
     if (!kindInput.has(input.kind)) throw new Error("Kies een soort evaluatie.");
@@ -569,6 +628,7 @@ export const saveAssessment = createServerFn({ method: "POST" })
       weight,
       date: iso(input.date),
       visibleOn: optionalIso(input.visibleOn),
+      goalIds: Array.isArray(input.goalIds) ? input.goalIds.filter((id) => typeof id === "string").slice(0, 24) : [],
     };
   })
   .handler(async ({ context, data }) => {
@@ -578,12 +638,16 @@ export const saveAssessment = createServerFn({ method: "POST" })
     const viewer = await readViewer(sql, context.userId);
     if (!(await mayEdit(sql, viewer, data.classId, data.subjectId))) throw new Error("Je geeft dit vak niet in deze klas.");
     await assertOpen(sql, data.periodId, viewer.isAdmin);
-    const rule = await ruleFor(sql, data.subjectId);
+    const rule = (await ruleFor(sql, data.subjectId, data.classId)).rule;
     if (rule.noExam && data.kind === "exam") throw new Error("Dit vak heeft geen examen. Kies een soort dagelijks werk.");
+    const id = crypto.randomUUID();
     await sql`
       insert into assessments (id, class_id, subject_id, teacher_id, period_id, title, kind, max_score, weight, assessed_on, visible_on)
-      values (${crypto.randomUUID()}, ${data.classId}, ${data.subjectId}, ${viewer.teacherId}, ${data.periodId}, ${data.title}, ${data.kind}, ${data.maxScore}, ${data.weight}, ${data.date}, ${data.visibleOn || null})
+      values (${id}, ${data.classId}, ${data.subjectId}, ${viewer.teacherId}, ${data.periodId}, ${data.title}, ${data.kind}, ${data.maxScore}, ${data.weight}, ${data.date}, ${data.visibleOn || null})
     `;
+    for (const goalId of data.goalIds) {
+      await sql`insert into item_goals (item_id, goal_id) values (${id}, ${goalId}) on conflict do nothing`;
+    }
   });
 
 async function mailFreshMarks(sql: Sql, actorId: string, assessmentId: string, studentIds: string[]) {

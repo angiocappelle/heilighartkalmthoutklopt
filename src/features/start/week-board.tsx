@@ -35,8 +35,8 @@ export function WeekBoard({
   return (
     <section id="weekkalender" className="scroll-mt-20">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-ihh-blue">
-          <CalendarRange className="size-5" aria-hidden />
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-ink">
+          <CalendarRange className="size-5 text-ihh-blue" aria-hidden />
           Weekkalender
         </h2>
         {onEditBoard ? (
@@ -52,9 +52,7 @@ export function WeekBoard({
       <div className="mt-3 hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-soft lg:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-            <caption className="px-3 py-3 text-center text-sm font-semibold tracking-wide text-ink">
-              WEEKKALENDER
-            </caption>
+            <caption className="sr-only">Weekkalender</caption>
             <thead>
               <tr className="bg-ihh-blue-soft">
                 {duties.map((duty) => (
@@ -109,22 +107,22 @@ function PhoneWeek({
   if (cells.length === 0) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="px-1 text-sm font-semibold text-ihh-blue">{title}</h3>
+      <h3 className="px-1 text-sm font-semibold text-ink">{title}</h3>
       {note && (note.heading || note.detail) ? (
         <p className="rounded-xl bg-ihh-blue-soft px-3 py-2 text-sm">
           {note.heading ? <span className="font-semibold">{note.heading}</span> : null}
           {lines(note.detail).map((line) => <span key={line} className="mt-0.5 block">{line}</span>)}
         </p>
       ) : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
         {cells.map((cell) => {
           const active = cellMatchesDay(cell.dayLabel, selectedIso);
           return (
-            <li key={`${cell.weekIndex}-${cell.dayIndex}`} className={`rounded-2xl border px-3 py-3 ${active ? "border-ihh-orange bg-ihh-orange-soft" : "border-line bg-surface"}`}>
+            <li key={`${cell.weekIndex}-${cell.dayIndex}`} className={`border-t border-line px-3 py-3 first:border-t-0 ${active ? "bg-ihh-orange-soft" : ""}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold">{cell.dayLabel}</p>
-                  {lines(cell.body).map((line) => <p key={line} className="text-sm leading-relaxed">{line}</p>)}
+                  {lines(cell.body).map((line) => <p key={line} className="text-sm leading-relaxed text-muted">{line}</p>)}
                 </div>
                 {onEdit ? <EditButton label="Dag aanpassen" onClick={() => onEdit(cell)} /> : null}
               </div>

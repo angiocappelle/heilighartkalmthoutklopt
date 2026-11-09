@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
 import { deleteLessonNote, getLessonNotes, getPlannerFile, getPlannerTodos, getPlannerWeek, importUntis, removeOwnPlan, saveAssessment, saveExtraLesson, saveLesson, saveLessonNote, saveMeeting, saveOwnPlan, saveSubjectColor, searchPlanner } from "@/features/planner/api";
-import type { ImportReport, PlanCell, PlanDayItem, PlanFilter, PlanScale, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
+import type { ImportReport, PlanCell, PlanDayItem, PlanFilter, PlanMark, PlanScale, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { SignInGate } from "@/lib/auth/gates";
 import { rememberedChild, rememberChild } from "@/features/profile/child";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
+import { GoalPicker, LessonPack } from "@/features/lessons/panel";
 
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
@@ -50,6 +51,8 @@ function SignedOut() {
   );
 }
 
+type PlanChoice = "todo" | "remind" | "lesson" | "meeting";
+
 function Board() {
   const [weekStart, setWeekStart] = useState("");
   const [classId, setClassId] = useState("");
@@ -62,7 +65,13 @@ function Board() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Awaited<ReturnType<typeof searchPlanner>> | null>(null);
   const [todoTick, setTodoTick] = useState(0);
-  const [plan, setPlan] = useState<{ date: string; period: number } | null>(null);
+  const [plan, setPlan] = useState<{ date: string; period: number; mode: PlanChoice } | null>(null);
+  const [spot, setSpot] = useState<{ date: string; period: number; x: number; y: number } | null>(null);
+
+  function paint(slotId: string, map: (cell: PlanCell) => PlanCell) {
+    setWeek((current) => current ? { ...current, cells: current.cells.map((cell) => cell.slotId === slotId ? map(cell) : cell) } : current);
+    setSelected((current) => current?.slotId === slotId ? map(current) : current);
+  }
 
   async function load(next?: { weekStart?: string; classId?: string; teacherId?: string; childId?: string; keep?: string }) {
     const data = await getPlannerWeek({
@@ -99,76 +108,74 @@ function Board() {
     return () => window.clearTimeout(timer);
   }, [query, week?.role]);
 
-  const visible = (week?.cells ?? []).filter((cell) => {
-    if (filter === "lessons") return true;
-    if (filter === "tasks") return cell.marks.some((mark) => mark.kind === "task");
-    if (filter === "tests") return cell.marks.some((mark) => mark.kind === "test");
-    return true;
-  });
-
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4 sm:px-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-ihh-blue">Planner</p>
-          <h1 className="text-2xl font-semibold tracking-tight">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-ihh-blue">Agenda</p>
+          <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl">
             {week?.viewName ? week.viewName : week?.ownsLessons && !classId ? "Mijn lessen" : week?.role === "parent" ? "Agenda van je kind" : "Klassenrooster"}
           </h1>
         </div>
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" onClick={() => load({ weekStart: shiftWeek(weekStart, -1) }).catch((caught) => setError(errorText(caught)))}>Vorige</Button>
-          <Button type="button" variant="outline" onClick={() => load({ weekStart: shiftWeek(weekStart, 1) }).catch((caught) => setError(errorText(caught)))}>Volgende</Button>
-        </div>
-      </header>
-
-      {error ? <p className="text-sm text-ihh-orange">{error}</p> : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {(["all", "lessons", "tasks", "tests"] as const).map((item) => (
-          <button key={item} type="button" onClick={() => setFilter(item)} className={`h-9 rounded-full px-3 text-sm font-medium ${filter === item ? "bg-ihh-blue text-on-primary" : "border border-line bg-surface"}`}>
-            {item === "all" ? "Alles" : item === "lessons" ? "Lessen" : item === "tasks" ? "Taken" : "Toetsen"}
-          </button>
-        ))}
-        {week && week.children.length > 0 && week.role === "parent" ? (
-          <select value={childId} onChange={(event) => { rememberChild(event.target.value); setChildId(event.target.value); void load({ childId: event.target.value }); }} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm">
-            {week.children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
-          </select>
-        ) : null}
-        {week && (week.role === "admin" || week.role === "teacher") ? (
-          <>
-            <select value={classId} onChange={(event) => { const value = event.target.value; setClassId(value); setTeacherId(""); void load({ classId: value, teacherId: "" }); }} className="h-9 rounded-xl border border-line bg-surface px-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          {week && week.children.length > 0 && week.role === "parent" ? (
+            <select value={childId} onChange={(event) => { rememberChild(event.target.value); setChildId(event.target.value); void load({ childId: event.target.value }); }} className="h-10 max-w-full rounded-xl border border-line bg-surface px-2 text-base sm:text-sm">
+              {week.children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
+            </select>
+          ) : null}
+          {week && (week.role === "admin" || week.role === "teacher") ? (
+            <select value={classId} onChange={(event) => { const value = event.target.value; setClassId(value); setTeacherId(""); void load({ classId: value, teacherId: "" }); }} className="h-10 max-w-[14rem] rounded-xl border border-line bg-surface px-2 text-base sm:text-sm">
               <option value="">{week.ownsLessons ? "Mijn lessen" : "Kies een klas"}</option>
               {week.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-            {teacherId ? (
-              <button type="button" className="h-9 rounded-full border border-line bg-surface px-3 text-sm" onClick={() => { setTeacherId(""); void load({ teacherId: "", classId: "" }); }}>
-                {week.viewName || "Collega"} · terug
-              </button>
-            ) : null}
-            <div className="relative min-w-48 flex-1">
-              <Input label="Zoek leerling, klas of collega" value={query} onChange={(event) => setQuery(event.target.value)} />
-              {hits && (hits.students.length + hits.classes.length + hits.teachers.length > 0) ? (
-                <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-card">
-                  {hits.students.map((item) => (
-                    <li key={item.id}><button type="button" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-ihh-blue-soft" onClick={() => { setQuery(""); setHits(null); void load({ classId: item.classId, teacherId: "" }); }}>{item.name} <span className="text-muted">leerling · {item.className}</span></button></li>
-                  ))}
-                  {hits.classes.map((item) => (
-                    <li key={item.id}><button type="button" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-ihh-blue-soft" onClick={() => { setQuery(""); setHits(null); void load({ classId: item.id, teacherId: "" }); }}>{item.name} <span className="text-muted">klas</span></button></li>
-                  ))}
-                  {hits.teachers.map((item) => (
-                    <li key={item.id}><button type="button" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-ihh-blue-soft" onClick={() => { setQuery(""); setHits(null); void load({ teacherId: item.id, classId: "" }); }}>{item.name} <span className="text-muted">leerkracht</span></button></li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          </>
+          ) : null}
+          {teacherId ? (
+            <button type="button" className="h-10 rounded-full bg-ihh-blue-soft px-3 text-sm font-semibold text-ihh-blue" onClick={() => { setTeacherId(""); void load({ teacherId: "", classId: "" }); }}>
+              {week?.viewName || "Collega"} · terug
+            </button>
+          ) : null}
+        </div>
+      </header>
+      <div className="flex items-center gap-2">
+        <button type="button" aria-label="Vorige week" className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-lg font-semibold" onClick={() => load({ weekStart: shiftWeek(weekStart, -1) }).catch((caught) => setError(errorText(caught)))}>‹</button>
+        <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{weekStart ? `${nlShort(weekStart)} – ${nlShort(addIso(weekStart, 4))}` : "Deze week"}</p>
+        {weekStart && weekStart !== mondayOf() ? (
+          <button type="button" className="h-11 shrink-0 rounded-xl px-2 text-sm font-semibold text-ihh-blue" onClick={() => load({ weekStart: mondayOf() }).catch((caught) => setError(errorText(caught)))}>Vandaag</button>
         ) : null}
+        <button type="button" aria-label="Volgende week" className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-lg font-semibold" onClick={() => load({ weekStart: shiftWeek(weekStart, 1) }).catch((caught) => setError(errorText(caught)))}>›</button>
       </div>
 
+      {error ? <p className="text-sm text-ihh-orange">{error}</p> : null}
+
+      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-chip p-1" role="tablist" aria-label="Filter">
+        {(["all", "lessons", "tasks", "tests"] as const).map((item) => (
+          <button key={item} type="button" role="tab" aria-selected={filter === item} onClick={() => setFilter(item)} className={`h-10 shrink-0 rounded-xl px-3 text-sm font-semibold ${filter === item ? "bg-surface text-ink shadow-soft" : "text-muted"}`}>
+            {item === "all" ? "Alles" : item === "lessons" ? "Lessen" : item === "tasks" ? "Taken" : "Toetsen"}
+          </button>
+        ))}
+      </div>
+      {week && (week.role === "admin" || week.role === "teacher") ? (
+        <div className="relative">
+          <Input label="Zoek op naam, klas of vak" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam, klas of vak" />
+          {query.trim().length >= 2 ? <p className="mt-1 text-xs text-muted">{hits ? `${hits.students.length + hits.classes.length + hits.teachers.length} resultaten` : "Zoeken…"}</p> : null}
+          {hits && (hits.students.length + hits.classes.length + hits.teachers.length > 0) ? (
+            <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-card">
+              {hits.students.map((item) => (
+                <li key={item.id}><button type="button" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-ihh-blue-soft" onClick={() => { setQuery(""); setHits(null); void load({ classId: item.classId, teacherId: "" }); }}>{item.name} <span className="text-muted">leerling · {item.className}</span></button></li>
+              ))}
+              {hits.classes.map((item) => (
+                <li key={item.id}><button type="button" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-ihh-blue-soft" onClick={() => { setQuery(""); setHits(null); void load({ classId: item.id, teacherId: "" }); }}>{item.name} <span className="text-muted">klas</span></button></li>
+              ))}
+              {hits.teachers.map((item) => (
+                <li key={item.id}><button type="button" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-ihh-blue-soft" onClick={() => { setQuery(""); setHits(null); void load({ teacherId: item.id, classId: "" }); }}>{item.name} <span className="text-muted">leerkracht</span></button></li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
       {week && week.hours.length > 0 ? (
-        <p className="text-sm text-muted">
-          Uren per week: {week.hours.map((hour) => `${hour.className} ${hour.subject} ${hour.hours}u`).join(" · ")}
-        </p>
+        <p className="text-xs text-muted">Uren deze week: {week.hours.map((hour) => `${hour.className} ${hour.subject} ${hour.hours}u`).join(" · ")}</p>
       ) : null}
 
       {!week ? <div className="h-64 animate-pulse rounded-2xl bg-chip" /> : (
@@ -185,9 +192,9 @@ function Board() {
             ) : null}
             <WeekGrid
               week={week}
-              visible={visible}
+              filter={filter}
               onOpen={setSelected}
-              onPlan={(date, period) => setPlan({ date, period })}
+              onPlan={(date, period, event) => setSpot({ date, period, x: event.clientX, y: event.clientY })}
             />
             {week.role === "student" || week.role === "teacher" || week.role === "admin" ? (
               <ColorBar
@@ -224,7 +231,27 @@ function Board() {
           staff={week.role === "admin" || week.role === "teacher"}
           date={week.days.find((day) => day.day === selected.day)?.date ?? week.weekStart}
           onClose={() => setSelected(null)}
+          onLesson={(topic, homework) => paint(selected.slotId, (cell) => ({ ...cell, topic, homework }))}
+          onMark={(mark) => {
+            paint(selected.slotId, (cell) => ({ ...cell, marks: [...cell.marks, mark] }));
+            setTodoTick((value) => value + 1);
+          }}
           onSaved={() => load({ keep: selected.slotId }).catch((caught) => setError(errorText(caught)))}
+        />
+      ) : null}
+
+      {spot && week ? (
+        <PlanMenu
+          date={spot.date}
+          period={spot.period}
+          x={spot.x}
+          y={spot.y}
+          staff={week.role === "admin" || week.role === "teacher"}
+          onClose={() => setSpot(null)}
+          onPick={(mode) => {
+            setPlan({ date: spot.date, period: spot.period, mode });
+            setSpot(null);
+          }}
         />
       ) : null}
 
@@ -232,6 +259,7 @@ function Board() {
         <PlanDialog
           date={plan.date}
           period={plan.period}
+          mode={plan.mode}
           role={week.role}
           classes={week.classes}
           teachers={week.teachers}
@@ -262,16 +290,61 @@ function edgeColor(subject: string, colors: SubjectColor[]): string {
   return colors.find((item) => item.subject === subjectKey(subject))?.color ?? "";
 }
 
+/** Gewone lesdag op school. Het lesuurnummer uit Untis blijft leidend. */
+const bells: Record<number, { start: string; end: string }> = {
+  1: { start: "08:25", end: "09:15" },
+  2: { start: "09:15", end: "10:05" },
+  3: { start: "10:20", end: "11:10" },
+  4: { start: "11:10", end: "12:00" },
+  5: { start: "12:00", end: "12:50" },
+  6: { start: "12:50", end: "13:40" },
+  7: { start: "13:40", end: "14:30" },
+  8: { start: "14:30", end: "15:20" },
+  9: { start: "15:20", end: "16:10" },
+};
+
+function addIso(iso: string, days: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function mondayOf(now = new Date()): string {
+  const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(now);
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const weekday = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() - (weekday - 1));
+  return date.toISOString().slice(0, 10);
+}
+
+function nlShort(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("nl-BE", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function shortName(value: string): string {
+  const clean = value.trim();
+  if (!clean) return "";
+  if (!clean.includes(" ") && clean.length <= 4) return clean.toUpperCase();
+  return clean.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+}
+
+function focusMatch(cell: PlanCell, filter: PlanFilter): boolean {
+  if (filter === "tasks") return cell.marks.some((mark) => mark.kind === "task");
+  if (filter === "tests") return cell.marks.some((mark) => mark.kind === "test");
+  return true;
+}
+
 function WeekGrid({
   week,
-  visible,
+  filter,
   onOpen,
   onPlan,
 }: {
   week: PlannerWeek;
-  visible: PlanCell[];
+  filter: PlanFilter;
   onOpen: (cell: PlanCell) => void;
-  onPlan: (date: string, period: number) => void;
+  onPlan: (date: string, period: number, event: { clientX: number; clientY: number }) => void;
 }) {
   const rows = [0, ...week.periods];
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
@@ -281,52 +354,88 @@ function WeekGrid({
     if (index >= 0) setDayIndex(index);
   }, [week.weekStart, today, week.days]);
   const chosen = week.days[Math.min(dayIndex, Math.max(week.days.length - 1, 0))];
+  const touch = useRef<{ x: number; y: number } | null>(null);
   return (
     <>
       {chosen ? (
-        <div className="lg:hidden">
-          <div className="mb-2 grid grid-cols-5 gap-1">
-            {week.days.map((day, index) => (
-              <button key={day.date} type="button" onClick={() => setDayIndex(index)} className={`flex h-14 flex-col items-center justify-center rounded-xl text-sm ${index === dayIndex ? "bg-ihh-blue font-semibold text-on-primary" : "border border-line bg-surface"}`}>
-                <span className="text-[11px] uppercase">{day.label.slice(0, 2)}</span>
-                <span>{Number(day.date.slice(8))}</span>
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-col gap-2">
-            {rows.map((period) => {
-              const pause = period === 3 || period === 5;
+        <div
+          className="lg:hidden"
+          onTouchStart={(event) => {
+            const point = event.changedTouches[0];
+            if (point) touch.current = { x: point.clientX, y: point.clientY };
+          }}
+          onTouchEnd={(event) => {
+            const start = touch.current;
+            const point = event.changedTouches[0];
+            touch.current = null;
+            if (!start || !point) return;
+            const dx = point.clientX - start.x;
+            const dy = point.clientY - start.y;
+            if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy)) return;
+            setDayIndex((index) => dx < 0 ? Math.min(week.days.length - 1, index + 1) : Math.max(0, index - 1));
+          }}
+        >
+          <div className="mb-2 grid grid-cols-5 gap-1 rounded-2xl bg-chip p-1">
+            {week.days.map((day, index) => {
+              const isToday = day.date === today;
               return (
-                <div key={period}>
-                  {pause ? <p className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{period === 3 ? "Na de speeltijd" : "Na de middag"}</p> : null}
-                  <PhoneSlot week={week} day={chosen} period={period} visible={visible} onOpen={onOpen} onPlan={onPlan} />
-                </div>
+                <button key={day.date} type="button" onClick={() => setDayIndex(index)} className={`flex h-12 flex-col items-center justify-center rounded-xl text-sm ${index === dayIndex ? "bg-surface font-semibold text-ink shadow-soft" : isToday ? "font-semibold text-ihh-blue" : "text-muted"}`}>
+                  <span className="text-[11px] uppercase">{day.label}</span>
+                  <span>{Number(day.date.slice(8))}</span>
+                </button>
               );
             })}
           </div>
+          <div className="flex flex-col gap-2">
+            {rows.map((period) => (
+              <div key={period}>
+                {period === 3 ? <p className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Speeltijd · 10:05–10:20</p> : null}
+                <PhoneSlot week={week} day={chosen} period={period} filter={filter} onOpen={onOpen} onPlan={onPlan} />
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
-      <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface lg:block">
-        <table className="w-full min-w-[46rem] border-collapse text-sm">
+      <div className="hidden overflow-x-auto lg:block">
+        <table className="w-full min-w-[52rem] border-separate border-spacing-1 text-sm">
           <thead>
-            <tr className="border-b border-line text-left text-xs text-muted">
-              <th className="w-12 px-1.5 py-1 font-medium">Uur</th>
-              {week.days.map((day) => <th key={day.date} className="px-1.5 py-1 font-medium">{day.label} {day.date.slice(8)}</th>)}
+            <tr className="text-left">
+              <th className="w-16 px-1 py-1 text-xs font-medium text-muted">Uur</th>
+              {week.days.map((day) => {
+                const isToday = day.date === today;
+                return (
+                  <th key={day.date} className={`rounded-xl px-2 py-1.5 font-medium ${isToday ? "bg-ihh-blue text-on-primary" : "text-muted"}`}>
+                    <span className="block text-[11px] uppercase tracking-wide">{day.label}</span>
+                    <span className={`block text-base font-semibold ${isToday ? "text-on-primary" : "text-ink"}`}>{Number(day.date.slice(8))}</span>
+                    {isToday ? <span className="text-[10px] font-semibold uppercase tracking-wide text-on-primary/80">Vandaag</span> : <span className="block text-[10px]">&nbsp;</span>}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
-            {rows.map((period) => {
-              const pause = period === 3 || period === 5;
-              return (
-                <tr key={period} className={`align-top ${pause ? "border-t-2 border-ihh-blue/30" : "border-t border-line"}`}>
-                  <td className="px-1.5 py-1 text-xs text-muted">{period === 0 ? "Dag" : period}</td>
+            {rows.flatMap((period) => {
+              const clock = bells[period];
+              const lesson = (
+                <tr key={period} className="align-top">
+                  <td className="px-1 py-1 text-xs text-muted">
+                    <span className="block font-semibold text-ink">{period === 0 ? "Dag" : period}</span>
+                    {clock ? <span className="block leading-tight">{clock.start}</span> : null}
+                  </td>
                   {week.days.map((day) => (
-                    <td key={day.date} className="px-0.5 py-0.5">
-                      <Slot week={week} day={day} period={period} visible={visible} onOpen={onOpen} onPlan={onPlan} compact />
+                    <td key={day.date} className="rounded-xl px-0.5 py-0.5">
+                      <Slot week={week} day={day} period={period} filter={filter} onOpen={onOpen} onPlan={onPlan} compact />
                     </td>
                   ))}
                 </tr>
               );
+              if (period !== 3) return [lesson];
+              return [
+                <tr key="break">
+                  <td colSpan={6} className="px-2 py-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase">Speeltijd · 10:05–10:20</td>
+                </tr>,
+                lesson,
+              ];
             })}
           </tbody>
         </table>
@@ -339,26 +448,29 @@ function PhoneSlot({
   week,
   day,
   period,
-  visible,
+  filter,
   onOpen,
   onPlan,
 }: {
   week: PlannerWeek;
   day: { day: number; date: string; label: string };
   period: number;
-  visible: PlanCell[];
+  filter: PlanFilter;
   onOpen: (cell: PlanCell) => void;
-  onPlan: (date: string, period: number) => void;
+  onPlan: (date: string, period: number, event: { clientX: number; clientY: number }) => void;
 }) {
-  const cell = period === 0 ? undefined : visible.find((item) => item.day === day.day && item.period === period);
-  const hidden = period > 0 && week.cells.some((item) => item.day === day.day && item.period === period) && !cell;
+  const cell = period === 0 ? undefined : week.cells.find((item) => item.day === day.day && item.period === period);
   const chips = week.dayItems.filter((item) => item.date === day.date && item.period === period);
-  if ((!cell || hidden) && chips.length === 0 && !week.canPlan) return null;
+  if (!cell && chips.length === 0 && !week.canPlan) return null;
+  const clock = bells[period];
   return (
     <div className="flex gap-2">
-      <span className="w-8 shrink-0 pt-3 text-xs font-semibold text-muted">{period === 0 ? "Dag" : period}</span>
+      <span className="w-12 shrink-0 pt-3 text-xs font-semibold text-muted">
+        <span className="block text-ink">{period === 0 ? "Dag" : period}</span>
+        {clock ? <span className="block font-normal">{clock.start}</span> : null}
+      </span>
       <div className="min-w-0 flex-1">
-        <Slot week={week} day={day} period={period} visible={visible} onOpen={onOpen} onPlan={onPlan} compact={false} />
+        <Slot week={week} day={day} period={period} filter={filter} onOpen={onOpen} onPlan={onPlan} compact={false} />
       </div>
     </div>
   );
@@ -368,7 +480,7 @@ function Slot({
   week,
   day,
   period,
-  visible,
+  filter,
   onOpen,
   onPlan,
   compact,
@@ -376,31 +488,42 @@ function Slot({
   week: PlannerWeek;
   day: { day: number; date: string; label: string };
   period: number;
-  visible: PlanCell[];
+  filter: PlanFilter;
   onOpen: (cell: PlanCell) => void;
-  onPlan: (date: string, period: number) => void;
+  onPlan: (date: string, period: number, event: { clientX: number; clientY: number }) => void;
   compact: boolean;
 }) {
-  const cell = period === 0 ? undefined : visible.find((item) => item.day === day.day && item.period === period);
-  const hidden = period > 0 && week.cells.some((item) => item.day === day.day && item.period === period) && !cell;
+  const cell = period === 0 ? undefined : week.cells.find((item) => item.day === day.day && item.period === period);
   const chips = week.dayItems.filter((item) => item.date === day.date && item.period === period);
-  const color = cell ? edgeColor(cell.subject, week.colors) : "";
+  const picked = cell ? edgeColor(cell.subject, week.colors) : "";
+  const stripe = picked || "#327E9E";
+  const quiet = Boolean(cell && filter !== "all" && filter !== "lessons" && !focusMatch(cell, filter));
+  const shownMarks = cell ? cell.marks.slice(0, compact ? 2 : 4) : [];
   return (
-    <div className="flex flex-col gap-1">
-      {cell && !hidden ? (
-        <button type="button" onClick={() => onOpen(cell)} style={color ? { borderLeftColor: color } : undefined} className={`flex w-full flex-col gap-0.5 rounded-xl border border-line border-l-4 ${color ? "" : "border-l-ihh-blue"} bg-page text-left hover:bg-ihh-blue-soft ${compact ? "px-1.5 py-1" : "px-3 py-2.5"}`}>
-          <span className={`font-semibold leading-tight ${compact ? "text-sm" : "text-base"}`}>{cell.subject}</span>
-          <span className="text-xs leading-tight text-muted">{cell.className}{cell.room ? ` · ${cell.room}` : ""}{cell.teacher ? ` · ${cell.teacher}` : ""}</span>
-          {cell.topic ? <span className="text-xs leading-tight">{cell.topic}</span> : null}
-          {cell.marks.map((mark) => (
-            <span key={mark.id} className={`block rounded px-1.5 py-0.5 text-xs font-semibold leading-tight ${markBar(mark)}`}>{markLabel(mark.scale, mark.kind)} · {mark.title}</span>
+    <div className={`flex flex-col gap-1 ${quiet ? "opacity-40" : ""}`}>
+      {cell ? (
+        <button
+          type="button"
+          onClick={() => onOpen(cell)}
+          style={{ borderTopColor: stripe, background: picked ? `${picked}18` : undefined }}
+          className={`flex w-full flex-col gap-0.5 rounded-xl border border-line border-t-[3px] bg-surface text-left hover:border-ihh-blue ${compact ? "min-h-16 px-1.5 py-1" : "px-3 py-2.5"}`}
+        >
+          <span className="flex items-start justify-between gap-1">
+            <span className={`font-semibold leading-tight ${compact ? "text-[13px]" : "text-base"}`}>{cell.subject}</span>
+            {cell.teacher ? <span className="shrink-0 rounded-full border border-line bg-white px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink">{shortName(cell.teacher)}</span> : null}
+          </span>
+          <span className="text-[11px] leading-tight text-muted">{cell.className}{cell.room ? ` · ${cell.room}` : ""}</span>
+          {cell.topic ? <span className="line-clamp-2 text-xs leading-tight">{cell.topic}</span> : null}
+          {shownMarks.map((mark) => (
+            <span key={mark.id} className={`block truncate rounded px-1.5 py-0.5 text-[11px] font-semibold leading-tight ${markBar(mark)}`}>{markLabel(mark.scale, mark.kind)} · {mark.title}</span>
           ))}
+          {cell.marks.length > shownMarks.length ? <span className="text-[11px] text-muted">+{cell.marks.length - shownMarks.length}</span> : null}
         </button>
       ) : null}
       {chips.map((item) => <DayChip key={item.id} item={item} />)}
-      {week.canPlan ? (
-        <button type="button" aria-label={period === 0 ? `Iets inplannen op ${day.label}, hele dag` : `Iets inplannen op ${day.label} uur ${period}`} onClick={() => onPlan(day.date, period)} className={`rounded-xl text-left text-muted hover:bg-ihh-blue-soft ${cell ? "px-2 py-1 text-xs" : compact ? "flex min-h-7 items-center justify-center border border-dashed border-line px-1 text-[11px]" : "flex h-11 items-center justify-center border border-dashed border-line text-sm"}`}>
-          {cell || compact ? "+" : `Uur ${period === 0 ? "hele dag" : period} · iets plannen`}
+      {week.canPlan || week.role === "student" ? (
+        <button type="button" aria-label={period === 0 ? `Iets inplannen op ${day.label}, hele dag` : `Iets inplannen op ${day.label} uur ${period}`} onClick={(event) => onPlan(day.date, period, event)} className={`rounded-xl text-muted hover:bg-ihh-blue-soft hover:text-ihh-blue ${cell ? "flex h-8 items-center justify-center text-xs" : compact ? "flex min-h-10 items-center justify-center border border-dashed border-line px-1 text-sm" : "flex h-10 items-center justify-center border border-dashed border-line text-sm"}`}>
+          +
         </button>
       ) : !cell && chips.length === 0 && compact ? <span className="block h-6" /> : null}
     </div>
@@ -461,9 +584,79 @@ function ColorBar({
   );
 }
 
+function PlanMenu({
+  date,
+  period,
+  x,
+  y,
+  staff,
+  onPick,
+  onClose,
+}: {
+  date: string;
+  period: number;
+  x: number;
+  y: number;
+  staff: boolean;
+  onPick: (mode: PlanChoice) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const choices: { id: PlanChoice; label: string; hint: string }[] = [
+    { id: "todo", label: "To do", hint: "Alleen in jouw agenda" },
+    { id: "remind", label: "Niet vergeten", hint: "Een herinnering op dit uur" },
+  ];
+  if (staff) {
+    choices.push(
+      { id: "lesson", label: "Les", hint: period > 0 ? "Een extra les op dit uur" : "Komt op het eerste uur" },
+      { id: "meeting", label: "Vergadering", hint: "Met één of meer collega's" },
+    );
+  }
+  const phone = typeof window !== "undefined" && window.innerWidth < 640;
+  const clock = bells[period];
+  const list = (
+    <>
+      <p className="px-2 py-1 text-xs text-muted">{period > 0 ? `Uur ${period}` : "Hele dag"}{clock ? ` · ${clock.start}` : ""} · {date}</p>
+      {choices.map((item) => (
+        <button key={item.id} type="button" role="menuitem" className={`flex w-full flex-col rounded-xl px-3 text-left hover:bg-ihh-blue-soft ${phone ? "py-3" : "px-2 py-1.5"}`} onClick={() => onPick(item.id)}>
+          <span className="text-base font-semibold">{item.label}</span>
+          <span className="text-xs text-muted">{item.hint}</span>
+        </button>
+      ))}
+    </>
+  );
+  if (phone) {
+    return overlay(
+      <div className="fixed inset-0 z-[80] flex items-end bg-ink/30" onMouseDown={onClose}>
+        <div role="menu" aria-label="Inplannen" className="w-full rounded-t-3xl bg-surface p-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft" onMouseDown={(event) => event.stopPropagation()}>
+          {list}
+        </div>
+      </div>,
+    );
+  }
+  const width = typeof window === "undefined" ? 800 : window.innerWidth;
+  const height = typeof window === "undefined" ? 700 : window.innerHeight;
+  const left = Math.max(8, Math.min(x, width - 248));
+  const top = Math.max(8, Math.min(y, height - (choices.length * 52 + 40)));
+  return overlay(
+    <div className="fixed inset-0 z-[80]" onMouseDown={onClose}>
+      <div role="menu" aria-label="Inplannen" className="absolute w-60 rounded-2xl border border-line bg-surface p-1.5 shadow-soft" style={{ left, top }} onMouseDown={(event) => event.stopPropagation()}>
+        {list}
+      </div>
+    </div>
+  );
+}
+
 function PlanDialog({
   date,
   period,
+  mode: initial,
   role,
   classes,
   teachers,
@@ -475,6 +668,7 @@ function PlanDialog({
 }: {
   date: string;
   period: number;
+  mode: PlanChoice;
   role: PlannerWeek["role"];
   classes: { id: string; name: string }[];
   teachers: { id: string; name: string }[];
@@ -485,9 +679,9 @@ function PlanDialog({
   onError: (value: string) => void;
 }) {
   const canStaff = role === "teacher" || role === "admin";
-  const [mode, setMode] = useState<"todo" | "lesson" | "meeting">(canStaff && period > 0 ? "lesson" : "todo");
+  const [mode, setMode] = useState<"todo" | "lesson" | "meeting">(initial === "lesson" || initial === "meeting" ? initial : "todo");
   const [title, setTitle] = useState("");
-  const [remind, setRemind] = useState(false);
+  const [remind, setRemind] = useState(initial === "remind");
   const [lessonClass, setLessonClass] = useState(classId);
   const [topic, setTopic] = useState("");
   const [homework, setHomework] = useState("");
@@ -513,8 +707,8 @@ function PlanDialog({
   }
 
   return overlay(
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Inplannen">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface p-4 shadow-soft">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/30 sm:items-center sm:p-3" role="dialog" aria-modal="true" aria-label="Inplannen">
+      <div className="max-h-[100dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft sm:max-h-[90vh] sm:max-w-lg sm:rounded-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm text-muted">{date}{period > 0 ? ` · uur ${period}` : " · hele dag"}</p>
@@ -587,9 +781,7 @@ function PlanDialog({
 }
 
 function timeForPeriod(period: number): string {
-  if (period < 1) return "12:30";
-  const hour = Math.min(18, 7 + period);
-  return `${String(hour).padStart(2, "0")}:30`;
+  return bells[period]?.start ?? "12:30";
 }
 
 function ColleagueField({
@@ -603,9 +795,10 @@ function ColleagueField({
 }) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const hits = needle.length < 1
+  const found = needle.length < 1
     ? []
-    : teachers.filter((teacher) => !picked.includes(teacher.id) && teacher.name.toLowerCase().includes(needle)).slice(0, 8);
+    : teachers.filter((teacher) => !picked.includes(teacher.id) && teacher.name.toLowerCase().includes(needle));
+  const hits = found.slice(0, 8);
   const names = new Map(teachers.map((teacher) => [teacher.id, teacher.name]));
   return (
     <div className="flex flex-col gap-2">
@@ -618,7 +811,8 @@ function ColleagueField({
           ))}
         </div>
       ) : null}
-      <Input label="Zoek een collega" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Typ een naam" />
+      <Input label="Zoek een collega" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam" />
+      {needle.length >= 1 ? <p className="text-xs text-muted">{found.length} resultaten</p> : <p className="text-xs text-muted">Zoek op naam.</p>}
       {hits.length > 0 ? (
         <ul className="max-h-48 overflow-y-auto rounded-xl border border-line bg-page p-1">
           {hits.map((teacher) => (
@@ -630,7 +824,6 @@ function ColleagueField({
           ))}
         </ul>
       ) : null}
-      {needle.length >= 1 && hits.length === 0 ? <p className="text-xs text-muted">Geen collega met die naam.</p> : <p className="text-xs text-muted">Typ om een collega te zoeken. Je hoeft niet door de hele lijst.</p>}
     </div>
   );
 }
@@ -704,16 +897,18 @@ function markBar(mark: { kind: "task" | "test"; scale: PlanScale }): string {
   return "bg-chip text-ink";
 }
 
-function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff: boolean; date: string; onClose: () => void; onSaved: () => void }) {
+function Editor({ cell, staff, date, onClose, onLesson, onMark, onSaved }: { cell: PlanCell; staff: boolean; date: string; onClose: () => void; onLesson: (topic: string, homework: string) => void; onMark: (mark: PlanMark) => void; onSaved: () => void }) {
   const [topic, setTopic] = useState(cell.topic);
   const [homework, setHomework] = useState(cell.homework);
-  const [linkUrl, setLinkUrl] = useState(cell.linkUrl);
+  const [linkUrl] = useState(cell.linkUrl);
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
   const [sort, setSort] = useState(sorts[0].id);
+  const [goalIds, setGoalIds] = useState<string[]>([]);
   const [file, setFile] = useState<{ fileName: string; fileMime: string; fileBase64: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [lessonBusy, setLessonBusy] = useState(false);
+  const [markBusy, setMarkBusy] = useState(false);
   const chosen = sorts.find((item) => item.id === sort) ?? sorts[0];
 
   async function readFile(list: FileList | null) {
@@ -730,8 +925,8 @@ function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff
   const jump = "inline-flex h-11 items-center rounded-full border border-line bg-page px-3 text-sm font-semibold text-ihh-blue";
 
   return overlay(
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Lesuur">
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/30 sm:items-center sm:p-3" role="dialog" aria-modal="true" aria-label="Lesuur">
+      <div className="h-[100dvh] max-h-[100dvh] w-full overflow-y-auto bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:h-auto sm:max-h-[90vh] sm:max-w-3xl sm:rounded-2xl sm:shadow-soft">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm text-muted">{date} · uur {cell.period}{cell.room ? ` · ${cell.room}` : ""}</p>
@@ -764,28 +959,37 @@ function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <form className="flex flex-col gap-3 rounded-2xl bg-page p-3" onSubmit={(event) => {
               event.preventDefault();
-              setBusy(true);
+              setLessonBusy(true);
               saveLesson({ data: { slotId: cell.slotId, occursOn: date, topic, homework, linkUrl, ...file } })
-                .then(onSaved)
+                .then(() => { if (file) onSaved(); else onLesson(topic, homework); })
                 .catch((caught) => setError(errorText(caught)))
-                .finally(() => setBusy(false));
+                .finally(() => setLessonBusy(false));
             }}>
               <h3 className="font-semibold">Deze les</h3>
               <Input label="Lesonderwerp" value={topic} onChange={(event) => setTopic(event.target.value)} />
+              <p className="text-xs text-muted">Dit staat kort op het rooster. Uitleg, links en leerplandoelen zet je bij Lesinhoud. De eerste regel daarvan vult een leeg lesonderwerp.</p>
               <label className="flex flex-col gap-1.5 text-sm font-medium">Leerstof of huistaak
                 <textarea value={homework} onChange={(event) => setHomework(event.target.value)} className="min-h-24 rounded-xl border border-line bg-surface px-3 py-2 font-normal" />
               </label>
-              <Input label="Link" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} placeholder="https://" />
               <input type="file" onChange={(event) => void readFile(event.target.files)} className="text-sm" />
-              <Button type="submit" loading={busy}>Les bewaren</Button>
+              <Button type="submit" loading={lessonBusy}>Les bewaren</Button>
             </form>
             <form className="flex flex-col gap-3 rounded-2xl bg-page p-3" onSubmit={(event) => {
               event.preventDefault();
-              setBusy(true);
-              saveAssessment({ data: { slotId: cell.slotId, occursOn: date, kind: chosen.kind, scale: chosen.scale, title, body: note, linkUrl, ...file } })
-                .then(() => { setTitle(""); setNote(""); onSaved(); })
+              setMarkBusy(true);
+              const markTitle = title;
+              const markNote = note;
+              const markKind = chosen.kind;
+              const markScale = chosen.scale;
+              saveAssessment({ data: { slotId: cell.slotId, occursOn: date, kind: markKind, scale: markScale, title: markTitle, body: markNote, linkUrl, goalIds, ...file } })
+                .then((saved) => {
+                  setTitle("");
+                  setNote("");
+                  setGoalIds([]);
+                  onMark({ id: saved.id, kind: markKind, scale: markScale, title: markTitle, body: markNote, linkUrl, fileName: file?.fileName ?? null });
+                })
                 .catch((caught) => setError(errorText(caught)))
-                .finally(() => setBusy(false));
+                .finally(() => setMarkBusy(false));
             }}>
               <h3 className="font-semibold">Taak of toets</h3>
               <div className="flex flex-wrap gap-1.5">
@@ -794,10 +998,11 @@ function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff
                 ))}
               </div>
               <Input label="Naam" value={title} onChange={(event) => setTitle(event.target.value)} required />
+              <GoalPicker selected={goalIds} onChange={setGoalIds} subject={cell.subject} />
               <label className="flex flex-col gap-1.5 text-sm font-medium">Korte uitleg
                 <textarea value={note} onChange={(event) => setNote(event.target.value)} className="min-h-16 rounded-xl border border-line bg-surface px-3 py-2 font-normal" />
               </label>
-              <Button type="submit" variant="secondary" loading={busy}>In de agenda zetten</Button>
+              <Button type="submit" variant="secondary" loading={markBusy}>In de agenda zetten</Button>
               {cell.marks.length > 0 ? (
                 <ul className="flex flex-col gap-1 text-sm">
                   {cell.marks.map((mark) => <li key={mark.id}><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${markTone(mark.scale, mark.kind)}`}>{markLabel(mark.scale, mark.kind)}</span> {mark.title}</li>)}
@@ -806,11 +1011,24 @@ function Editor({ cell, staff, date, onClose, onSaved }: { cell: PlanCell; staff
             </form>
           </div>
         )}
-        <LessonNotes slotId={cell.slotId} date={date} />
+        <LessonPack slotId={cell.slotId} date={date} subject={cell.subject} marks={cell.marks.map((mark) => ({ id: mark.id, title: mark.title }))} onSaved={onSaved} />
+        {cell.canEdit ? <RemarkFold slotId={cell.slotId} date={date} /> : <LessonNotes slotId={cell.slotId} date={date} />}
         <FileLinks cell={cell} />
       </div>
     </div>
   );
+}
+
+function RemarkFold({ slotId, date }: { slotId: string; date: string }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button type="button" className="mt-4 text-sm font-semibold text-ihh-blue" onClick={() => setOpen(true)}>
+        Opmerking bij een leerling
+      </button>
+    );
+  }
+  return <LessonNotes slotId={slotId} date={date} />;
 }
 
 function LessonNotes({ slotId, date }: { slotId: string; date: string }) {

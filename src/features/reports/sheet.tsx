@@ -96,6 +96,31 @@ export function ReportSheet({
             </table>
           );
         }
+        if (block === "afwezig") {
+          const absences = student.absences ?? { unexcused: 0, excused: 0, late: 0 };
+          return (
+            <section key={block} className="mt-4 text-sm">
+              <p className="font-semibold">Afwezigheden</p>
+              <table className="mt-1 w-full max-w-md border-collapse">
+                <tbody>
+                  <tr>
+                    <td className="border border-ink px-2 py-1">Ongewettigd</td>
+                    <td className="w-28 border border-ink px-2 py-1">{absences.unexcused} lesuren</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-ink px-2 py-1">Gewettigd</td>
+                    <td className="border border-ink px-2 py-1">{absences.excused} lesuren</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-ink px-2 py-1">Te laat</td>
+                    <td className="border border-ink px-2 py-1">{absences.late}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="mt-1 text-[11px] text-muted">Lesuren in deze periode. Gewettigd is een afwezigheid met attest of code Z, B of R.</p>
+            </section>
+          );
+        }
         if (block === "noot") return <p key={block} className="mt-2 text-center text-[11px] text-muted">Gedetailleerde punten staan bij Punten.</p>;
         if (block === "voet") return <div key={block}>{foot}</div>;
         if (block === "klassenraad") {

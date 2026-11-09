@@ -131,6 +131,8 @@ async function readAccount(sql: Sql, userId: string): Promise<MyAccount> {
   const user = users[0];
   if (!user) throw new Error("Account niet gevonden.");
   await linkIdentity(sql, userId, user.email);
+  const { claimOwner } = await import("@/lib/owner.server");
+  await claimOwner(sql, userId);
   await sql`
     insert into mailbox (user_id, message_id, folder, owner_kind, owner_id)
     select g.user_id, r.message_id, 'inbox', 'parent', g.id

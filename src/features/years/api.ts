@@ -359,17 +359,29 @@ export const getArchive = createServerFn({ method: "GET" })
          or (year_label = '' and starts_on >= ${stamp(year.starts_on)} and starts_on <= ${stamp(year.ends_on)})
       order by starts_on
     `;
+    const classId = membership[0]?.class_id ?? "";
     const packed = [];
     for (const period of periods) {
       const marks = await sql<{ subject_id: string; subject: string; kind: string; score: number | string | null; max_score: number | string; weight: number | string; status: string | null; letter: string | null; comment: string | null; dw_share: number | string | null; no_exam: unknown; report_base: number | string | null; round_mode: string | null; round_to: string | null }>`
         select s.id as subject_id, s.name as subject, a.kind, e.score, a.max_score, a.weight, e.status, e.letter, m.body as comment,
-               r.dw_share, r.no_exam, r.report_base, r.round_mode, r.round_to
+               coalesce(rc.dw_share, r.dw_share) as dw_share,
+               coalesce(rc.no_exam, r.no_exam) as no_exam,
+               coalesce(rc.report_base, r.report_base) as report_base,
+               coalesce(rc.round_mode, r.round_mode) as round_mode,
+               coalesce(rc.round_to, r.round_to) as round_to
         from assessments a
         join subjects s on s.id = a.subject_id
         left join score_entries e on e.assessment_id = a.id and e.student_id = ${studentId}
         left join subject_comments m on m.period_id = a.period_id and m.student_id = ${studentId} and m.subject_id = a.subject_id
         left join score_rules r on r.subject_id = a.subject_id
+        left join score_rule_classes rc on rc.class_id = a.class_id and rc.subject_id = a.subject_id
         where a.period_id = ${period.id}
+          and (${classId} = '' or a.class_id = ${classId})
+          and (e.student_id is not null or m.body is not null)
+          and not exists (
+            select 1 from report_subject_flags f
+            where f.class_id = a.class_id and f.subject_id = a.subject_id and f.show = 'nee'
+          )
       `;
       const bySubject = new Map<string, { name: string; items: MarkItem[]; rule: ReturnType<typeof ruleFrom>; comment: string }>();
       for (const mark of marks) {

@@ -123,14 +123,15 @@ function Desk() {
         </div>
         {desk && desk.role !== "family" && desk.role !== "none" ? (
           <form onSubmit={(event) => { event.preventDefault(); void load({ query }).catch((caught) => setError(errorText(caught))); }}>
-            <Input label="Zoek een leerling" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam" />
+            <Input label="Zoek een leerling" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam of klas" />
+            {query.trim() ? <p className="mt-1 text-xs text-muted">{desk?.students.length ?? 0} resultaten</p> : null}
           </form>
         ) : null}
-        <div className="flex max-h-[32rem] flex-col gap-1 overflow-auto pr-1">
+        <div className="flex max-h-[32rem] flex-col overflow-auto rounded-2xl border border-line bg-surface shadow-soft">
           {groups(desk?.students ?? []).map(([className, people]) => {
             const open = query.trim().length > 0 || openClass === className;
             return (
-              <div key={className} className="rounded-xl border border-line bg-surface">
+              <div key={className} className="border-t border-line first:border-t-0">
                 <button type="button" onClick={() => setOpenClass(open && openClass === className && !query.trim() ? "" : className)} className="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-semibold">
                   <span>{className}</span>
                   <span className="text-xs font-medium text-muted">{people.length}</span>
@@ -265,24 +266,24 @@ function File({
       ) : (
         <>
       <div className="grid gap-3 lg:grid-cols-2">
-        <section className="rounded-2xl border border-line bg-surface p-4">
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
           <h3 className="font-semibold">Gezondheid</h3>
           <p className="mt-1 text-sm text-muted">Allergie, medicatie of een andere medische notitie.</p>
           <ul className="mt-3 flex flex-col gap-2">
             {file.notes.filter((note) => note.category === "medical").length === 0 ? <li className="text-sm text-muted">Niets ingevuld.</li> : file.notes.filter((note) => note.category === "medical").map((note) => (
-              <li key={note.id} className="rounded-xl bg-page px-3 py-2 text-sm">
+              <li key={note.id} className="text-sm">
                 <p className="font-medium">{note.title}</p>
                 {note.body ? <p className="text-muted">{note.body}</p> : null}
               </li>
             ))}
           </ul>
         </section>
-        <section className="rounded-2xl border border-line bg-ihh-orange-soft/40 p-4">
-          <h3 className="font-semibold">Ondersteuning</h3>
-          <p className="mt-1 text-sm text-muted">Afspraken die in de klas gelden, zoals extra tijd of een aangepaste taak.</p>
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
+          <h3 className="font-semibold">Wat nu geldt</h3>
+          <p className="mt-1 text-sm text-muted">Actieve afspraken voor de klas, zoals extra tijd.</p>
           <ul className="mt-3 flex flex-col gap-2">
             {file.measures.filter((measure) => measure.active).length === 0 ? <li className="text-sm text-muted">Nog geen actieve afspraak.</li> : file.measures.filter((measure) => measure.active).map((measure) => (
-              <li key={measure.id} className="rounded-xl bg-surface px-3 py-2 text-sm">
+              <li key={measure.id} className="text-sm">
                 <p className="text-xs font-medium text-muted">{kindLabel[measure.kind]}</p>
                 <p className="font-medium">{measure.title}</p>
               </li>
@@ -291,19 +292,6 @@ function File({
         </section>
       </div>
       <Incidents file={file} canWrite={file.canWrite && !family} onChanged={onChanged} />
-      <section className="rounded-2xl border border-line bg-surface p-4">
-        <h3 className="font-semibold">Klassenraad en oudercontact</h3>
-        <p className="mt-1 text-sm text-muted">Notities van een gesprek of de klassenraad. Zet ze op enkel leerkrachten als ouders en leerlingen ze niet mogen zien.</p>
-        <ul className="mt-3 flex flex-col gap-2">
-          {file.notes.filter((note) => note.category === "council" || note.category === "parents").length === 0 ? <li className="text-sm text-muted">Nog niets genoteerd.</li> : file.notes.filter((note) => note.category === "council" || note.category === "parents").map((note) => (
-            <li key={note.id} className="rounded-xl bg-page px-3 py-2 text-sm">
-              <p className="text-xs font-medium text-muted">{categoryLabel[note.category]} · {audienceLabel[note.audience]}</p>
-              <p className="font-medium">{note.title}</p>
-              {note.body ? <p className="text-muted">{note.body}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
       <Measures file={file} onChanged={onChanged} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Notities</h3>
@@ -319,15 +307,16 @@ function File({
       {!family && file.notes.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {counts.map((item) => (
-            <button key={item.id} type="button" onClick={() => onFilter({ category: category === item.id ? "" : item.id })} className={`rounded-full border px-3 py-1 text-sm ${category === item.id ? "border-ihh-blue bg-ihh-blue-soft text-ihh-blue" : "border-line bg-surface"}`}>
+            <button key={item.id} type="button" onClick={() => onFilter({ category: category === item.id ? "" : item.id })} className={`rounded-full px-3 py-1 text-sm font-medium ${category === item.id ? "bg-ihh-blue text-on-primary" : "bg-chip text-muted"}`}>
               {item.label} · {item.count}
             </button>
           ))}
         </div>
       ) : null}
-      <ol className="flex flex-col gap-3">
-        {file.notes.length === 0 ? <p className="rounded-2xl border border-dashed border-line bg-surface p-4 text-sm text-muted">{family ? "Er staan nog geen notities voor jou." : "Nog geen notities in deze selectie."}</p> : file.notes.map((note) => (
-          <li key={note.id} className="rounded-2xl border border-line bg-surface p-4">
+      {file.notes.length === 0 ? <p className="text-sm text-muted">{family ? "Er staan nog geen notities voor jou." : "Nog geen notities in deze selectie."}</p> : (
+      <ol className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
+        {file.notes.map((note) => (
+          <li key={note.id} className="border-t border-line p-4 first:border-t-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <time className="font-medium text-muted">{note.notedOn.slice(8)}/{note.notedOn.slice(5, 7)}/{note.notedOn.slice(0, 4)}</time>
               <span className={`rounded-full px-2 py-0.5 font-medium ${note.category === "discipline" ? "bg-ihh-orange-soft text-ihh-orange-ink" : note.category === "medical" ? "bg-danger-soft text-danger" : note.category === "parents" ? "bg-chip text-muted" : "bg-ihh-blue-soft text-ihh-blue"}`}>
@@ -344,6 +333,7 @@ function File({
           </li>
         ))}
       </ol>
+      )}
         </>
       )}
     </>

@@ -166,3 +166,24 @@ export async function parseRosterFile(file: File): Promise<ParsedRoster> {
 export function rosterTemplate(): string {
   return "voornaam;achternaam;klas;leerlingnummer\n";
 }
+
+export function rosterDuplicateWarnings(rows: ImportRow[]): string[] {
+  const warnings: string[] = [];
+  const numbers = new Map<string, string>();
+  const names = new Map<string, { label: string; count: number }>();
+  for (const row of rows) {
+    const label = `${row.firstName} ${row.lastName}`.trim();
+    if (row.studentNumber) {
+      const previous = numbers.get(row.studentNumber);
+      if (previous && previous !== label) warnings.push(`Leerlingnummer ${row.studentNumber} staat bij ${previous} en bij ${label}.`);
+      numbers.set(row.studentNumber, label);
+    }
+    const key = `${row.firstName}|${row.lastName}|${row.className}`.toLowerCase();
+    const current = names.get(key);
+    names.set(key, { label: `${label}${row.className ? ` in ${row.className}` : ""}`, count: (current?.count ?? 0) + 1 });
+  }
+  for (const item of names.values()) {
+    if (item.count > 1) warnings.push(`${item.label} staat ${item.count} keer in het bestand.`);
+  }
+  return warnings;
+}

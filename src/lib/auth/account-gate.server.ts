@@ -27,6 +27,9 @@ async function microsoftSession(sql: Sql, sessionId: string): Promise<boolean> {
 }
 
 async function needsMfa(sql: Sql, userId: string, email: string): Promise<boolean> {
+  const secrets = await sql<{ enabled: boolean | string }>`select enabled from mfa_secrets where user_id = ${userId}`;
+  const enabled = secrets[0]?.enabled;
+  if (!(enabled === true || enabled === "t" || enabled === "true")) return false;
   const { ownerEmail } = await import("@/lib/owner.server");
   if (email && email === ownerEmail()) return true;
   const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} limit 1`;

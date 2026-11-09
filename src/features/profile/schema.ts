@@ -598,6 +598,26 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`
+    create table if not exists score_rule_classes (
+      class_id text not null references school_classes (id) on delete cascade,
+      subject_id text not null references subjects (id) on delete cascade,
+      dw_share integer not null default 50,
+      no_exam boolean not null default false,
+      report_base integer not null default 20,
+      round_mode text not null default 'math',
+      round_to text not null default 'tenth',
+      primary key (class_id, subject_id)
+    )
+  `;
+  await sql`
+    create table if not exists report_subject_flags (
+      class_id text not null references school_classes (id) on delete cascade,
+      subject_id text not null references subjects (id) on delete cascade,
+      show text not null default 'ja',
+      primary key (class_id, subject_id)
+    )
+  `;
+  await sql`
     create table if not exists school_flags (
       id text primary key,
       hide_scores boolean not null default false
@@ -787,6 +807,9 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`alter table planner_items add column if not exists period smallint not null default 0`;
+  await sql`create index if not exists planner_items_slot_day_idx on planner_items (slot_id, occurs_on)`;
+  await sql`create index if not exists planner_items_day_kind_idx on planner_items (occurs_on, kind)`;
+  await sql`create index if not exists planner_files_item_idx on planner_files (item_id)`;
   await sql`
     create table if not exists subject_colors (
       user_id text not null,
@@ -906,6 +929,103 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`create index if not exists login_attempts_email_idx on login_attempts (email, tried_at)`;
+  await sql`
+    create table if not exists curriculum_goals (
+      id text primary key,
+      llinkid text not null unique,
+      leerplan_code text not null default '',
+      doel_code text not null default '',
+      titel text not null default '',
+      omschrijving text not null default '',
+      vak text not null default '',
+      graad text not null default '',
+      sleutelcompetentie text not null default '',
+      is_minimumdoel boolean not null default true
+    )
+  `;
+  await sql`create index if not exists curriculum_goals_vak_idx on curriculum_goals (vak, graad)`;
+  await sql`create index if not exists curriculum_goals_llinkid_idx on curriculum_goals (llinkid)`;
+  await sql`
+    create table if not exists lesson_briefs (
+      slot_id text not null,
+      occurs_on date not null,
+      pupil_text text not null default '',
+      teacher_note text not null default '',
+      sheet_id text not null default '',
+      primary key (slot_id, occurs_on)
+    )
+  `;
+  await sql`
+    create table if not exists lesson_links (
+      id text primary key,
+      slot_id text not null,
+      occurs_on date not null,
+      kind text not null default 'andere',
+      title text not null default '',
+      url text not null default '',
+      code text not null default '',
+      audience text not null default 'class',
+      sort smallint not null default 0
+    )
+  `;
+  await sql`create index if not exists lesson_links_slot_idx on lesson_links (slot_id, occurs_on, sort)`;
+  await sql`
+    create table if not exists lesson_goals (
+      slot_id text not null,
+      occurs_on date not null,
+      goal_id text not null references curriculum_goals (id) on delete cascade,
+      primary key (slot_id, occurs_on, goal_id)
+    )
+  `;
+  await sql`
+    create table if not exists item_goals (
+      item_id text not null,
+      goal_id text not null references curriculum_goals (id) on delete cascade,
+      primary key (item_id, goal_id)
+    )
+  `;
+  await sql`
+    create table if not exists lesson_sheets (
+      id text primary key,
+      subject_label text not null default '',
+      title text not null,
+      theme text not null default '',
+      duration text not null default '1',
+      start_note text not null default '',
+      material text not null default '',
+      instap text not null default '',
+      instap_min smallint not null default 5,
+      kern text not null default '',
+      kern_min smallint not null default 30,
+      slot_text text not null default '',
+      slot_min smallint not null default 10,
+      differentiation text not null default '',
+      pupil_text text not null default '',
+      teacher_note text not null default '',
+      attachments text not null default '',
+      owner_id text not null default '',
+      created_at timestamptz not null default now()
+    )
+  `;
+  await sql`
+    create table if not exists sheet_links (
+      id text primary key,
+      sheet_id text not null references lesson_sheets (id) on delete cascade,
+      kind text not null default 'andere',
+      title text not null default '',
+      url text not null default '',
+      code text not null default '',
+      audience text not null default 'class',
+      sort smallint not null default 0
+    )
+  `;
+  await sql`
+    create table if not exists sheet_goals (
+      sheet_id text not null references lesson_sheets (id) on delete cascade,
+      goal_id text not null references curriculum_goals (id) on delete cascade,
+      primary key (sheet_id, goal_id)
+    )
+  `;
   const { ownerEmail, ensureOwnerAccount } = await import("@/lib/owner.server");
   const owner = ownerEmail();
   if (owner) {

@@ -51,12 +51,19 @@ export type ReportScore = {
   comment: string;
 };
 
+export type ReportAbsences = {
+  unexcused: number;
+  excused: number;
+  late: number;
+};
+
 export type ReportStudent = {
   id: string;
   name: string;
   classId: string;
   className: string;
   council: string;
+  absences: ReportAbsences;
   scores: ReportScore[];
 };
 

@@ -56,6 +56,7 @@ export function MyProfile() {
   const [account, setAccount] = useState<MyAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [part, setPart] = useState<"gegevens" | "aanmelden" | "school">("gegevens");
 
   useEffect(() => {
     let active = true;
@@ -64,6 +65,10 @@ export function MyProfile() {
       .catch((caught) => { if (active) setError(errorText(caught)); });
     return () => { active = false; };
   }, [tick]);
+
+  useEffect(() => {
+    if (window.location.hash === "#tweestaps") setPart("aanmelden");
+  }, [account?.email]);
 
   if (!account) {
     return (
@@ -75,21 +80,26 @@ export function MyProfile() {
 
   const viewing = account.viewing;
   const ownAdmin = account.role === "admin" && !viewing;
+  const tabs = ownAdmin
+    ? ([["gegevens", "Gegevens"], ["aanmelden", "Aanmelden"], ["school", "School"]] as const)
+    : ([["gegevens", "Gegevens"], ["aanmelden", "Aanmelden"]] as const);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+    <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4 overflow-x-clip px-3 py-5 sm:px-4">
+      <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <p className="text-sm font-medium text-ihh-blue">Profiel</p>
-          <h1 className="text-2xl font-semibold tracking-tight">{viewing ? `Profiel van ${account.name}` : "Mijn profiel"}</h1>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{viewing ? `Profiel van ${account.name}` : "Mijn profiel"}</h1>
           <p className="mt-1 text-sm text-muted">
             {viewing
               ? "Je bekijkt iemand anders. Het postvak blijft van jouw account."
-              : "Dit is jouw account. Telefoon, taal en berichten regel je hier."}
+              : ownAdmin
+                ? "Gegevens, aanmelden en de school staan apart."
+                : "Gegevens en aanmelden staan apart."}
           </p>
         </div>
         {ownAdmin ? (
-          <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className="inline-flex h-11 items-center rounded-xl border border-line bg-surface px-4 text-sm font-semibold">
+          <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-semibold sm:w-auto">
             Naar de administratie
           </Link>
         ) : null}
@@ -97,16 +107,19 @@ export function MyProfile() {
 
       {viewing ? (
         <p className="rounded-xl border border-ihh-orange/40 bg-ihh-orange-soft px-3 py-2 text-sm text-ihh-orange-ink">
-          Je bekijkt {viewing.name}. {viewing.kind === "parent" ? "Dit is een voorbeeld. Vanuit dit account wijzig je die gegevens niet." : "Wat je hier wijzigt, geldt voor die persoon, niet voor jouw account."}
+          Je bekijkt {viewing.name}. De oranje balk bovenaan blijft staan tot je stopt.
         </p>
-      ) : null}
+      ) : (
+        <div className={`grid gap-1 rounded-2xl bg-chip p-1 ${ownAdmin ? "grid-cols-3" : "grid-cols-2"}`} role="tablist" aria-label="Profiel">
+          {tabs.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={part === id} onClick={() => setPart(id)} className={`h-11 rounded-xl text-sm font-semibold ${part === id ? "bg-surface text-ink shadow-soft" : "text-muted"}`}>{label}</button>
+          ))}
+        </div>
+      )}
 
-      {ownAdmin ? <ViewAs /> : null}
-
-      <ProfileCard account={account} onSaved={() => setTick((value) => value + 1)} />
-
-      {!viewing ? <PasswordForm /> : null}
-      {!viewing ? <MfaSetup /> : null}
+      {viewing || part === "gegevens" ? <ProfileCard account={account} onSaved={() => setTick((value) => value + 1)} /> : null}
+      {!viewing && part === "aanmelden" ? <PasswordForm /> : null}
+      {!viewing && part === "aanmelden" ? <MfaSetup /> : null}
 
       {viewing && account.personId && account.personKind ? (
         <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
@@ -131,7 +144,12 @@ export function MyProfile() {
         </section>
       ) : null}
 
-      {ownAdmin ? <SchoolForm /> : null}
+      {ownAdmin && part === "school" ? (
+        <>
+          <ViewAs />
+          <SchoolForm />
+        </>
+      ) : null}
     </div>
   );
 }
@@ -162,7 +180,7 @@ function ProfileCard({ account, onSaved }: { account: MyAccount; onSaved: () => 
   const initials = `${account.firstName.slice(0, 1)}${account.lastName.slice(0, 1)}`.toUpperCase() || account.name.slice(0, 1);
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+    <section className="min-w-0 max-w-full overflow-x-clip rounded-2xl border border-line bg-surface p-4 shadow-card">
       <div className="flex flex-wrap items-center gap-4">
         <div className="relative size-20 overflow-hidden rounded-full bg-ihh-blue-soft">
           {account.photo ? <img src={account.photo} alt="" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-xl font-semibold text-ihh-blue">{initials}</span>}
@@ -222,7 +240,7 @@ function ProfileCard({ account, onSaved }: { account: MyAccount; onSaved: () => 
         </div>
         <Input label="Telefoon" value={phone} onChange={(event) => setPhone(event.target.value)} disabled={locked} />
         <label className="flex flex-col gap-1.5 text-sm font-medium">Taal
-          <select value={language} disabled={locked} onChange={(event) => setLanguage(event.target.value as Language)} className="h-11 rounded-xl border border-line bg-surface px-3 font-normal">
+          <select value={language} disabled={locked} onChange={(event) => setLanguage(event.target.value as Language)} className="h-11 w-full min-w-0 max-w-full rounded-xl border border-line bg-surface px-3 font-normal">
             <option value="nl">Nederlands</option>
             <option value="fr">Frans</option>
             <option value="en">Engels</option>

@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1645,
+      "bodyTextHash": "b44087bd8fa3c1c2d90e1cd50b9ed7b5ec437cfc969b61f9ba91cc7121b51c63",
+      "bodyTextPrefix": "Start Vakken Berichten Agenda Menu Mededelingen MYRO Beste ouder",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-dev.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1576,
+      "bodyTextHash": "faf1f5c9f99827172874e88656b08dad700a94ff354ed875e446ab2666969fac",
+      "bodyTextPrefix": "Start Agenda Punten Berichten Meer Mededelingen MYRO Beste ouder",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-dev-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-dev.json"
+}

@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1655,
+      "bodyTextHash": "000cc945a28b2ff2387131842724fbd84363f876061754abea4e9b78f2df7b18",
+      "bodyTextPrefix": "Start Vakken Berichten Agenda Menu Aanmelden Mededelingen MYRO B",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/puntenboeken-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Klopt — schoolplatform",
+      "hasCanvas": false,
+      "bodyTextLen": 1586,
+      "bodyTextHash": "6a2a3a4a586f0fc8b6f38f1ac4fc0c5ea58402fc63da7b58da3a4be5fe09e3ab",
+      "bodyTextPrefix": "Aanmelden Start Agenda Punten Berichten Meer Mededelingen MYRO B",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/puntenboeken-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/puntenboeken-preview.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

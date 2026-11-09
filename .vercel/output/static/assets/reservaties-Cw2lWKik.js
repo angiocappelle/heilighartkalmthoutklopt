@@ -1,0 +1,1 @@
+import{t as e}from"./page-Cs6nAxy_.js";var t=e;export{t as component};

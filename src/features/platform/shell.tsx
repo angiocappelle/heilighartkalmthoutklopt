@@ -49,7 +49,7 @@ const menuItem =
 
 type Hit = { id: string; title: string; detail: string; href: string };
 
-function searchHits(data: StartDashboard | undefined, query: string, path: string): Hit[] {
+function searchHits(data: StartDashboard | undefined, query: string, path: string, staff: boolean): Hit[] {
   const needle = query.trim().toLowerCase();
   const pages: Hit[] = [
     { id: "start", title: "Start", detail: "Na het aanmelden", href: "/" },
@@ -58,7 +58,7 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
     { id: "oudercontact", title: "Oudercontact", detail: "Zelf een uur kiezen", href: "/oudercontact" },
     { id: "punten", title: "Punten", detail: "Resultaten", href: "/punten" },
     { id: "rapporten", title: "Rapporten", detail: "Commentaar en afdrukken", href: "/rapporten" },
-    { id: "reservaties", title: "Reservaties", detail: "Lokalen, karren en ICT", href: "/reservaties" },
+    ...(staff ? [{ id: "reservaties", title: "Reservaties", detail: "Lokalen, karren en ICT", href: "/reservaties" }] : []),
     { id: "afwezigheden", title: "Afwezigheden", detail: "Aanwezig, te laat of afwezig", href: "/afwezigheden" },
     { id: "zorg", title: "Zorg", detail: "Leerlingvolgsysteem", href: "/zorg" },
     { id: "vakken", title: "Vakken", detail: "Lesmateriaal en opdrachten", href: "/vakken" },
@@ -102,17 +102,22 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
     getViewState().then((state) => setViewing(state.viewing)).catch(() => setViewing(null));
   }, [signedIn.user?.id]);
   return (
-    <div className="min-h-screen bg-page pb-[calc(4.25rem+env(safe-area-inset-bottom))] lg:pb-0">
+    <div className="min-h-screen max-w-full bg-page pb-[calc(4.25rem+env(safe-area-inset-bottom))] lg:pb-0">
       <MfaGate
         chrome={
           <>
             {viewing ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-ihh-orange px-3 py-2 text-sm text-white">
-                <p>Je bekijkt de site als {viewing.kind === "student" ? "leerling" : viewing.kind === "parent" ? "ouder" : "leerkracht"} <span className="font-semibold">{viewing.name}</span>{viewing.detail ? ` · ${viewing.detail}` : ""}. Berichten blijven van jouw account.</p>
-                <button type="button" className="rounded-full bg-white/15 px-3 py-1 font-semibold" onClick={() => { clearView().then(() => window.location.assign("/profiel")); }}>Terug naar mijn account</button>
+              <div className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-2 bg-ihh-orange px-3 py-3 text-sm text-white">
+                <p>
+                  <span className="font-semibold">Meekijken als {viewing.kind === "student" ? "leerling" : viewing.kind === "parent" ? "ouder" : "leerkracht"}</span>
+                  {" · "}
+                  {viewing.name}
+                  {viewing.detail ? ` · ${viewing.detail}` : ""}. Het postvak blijft van jou.
+                </p>
+                <button type="button" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ihh-orange-ink" onClick={() => { clearView().then(() => window.location.assign("/profiel")); }}>Stoppen en terug naar mijn account</button>
               </div>
             ) : null}
-            <header className="sticky top-0 z-30 bg-ihh-blue text-on-primary">
+            <header className="sticky top-0 z-30 border-b-[3px] border-ihh-orange bg-ihh-blue text-on-primary">
               <div className="flex h-14 items-center gap-1 px-2 sm:gap-2 sm:px-3">
                 <Link to="/" aria-label="Instituut Heilig Hart" className="flex h-10 shrink-0 items-center rounded-lg bg-white px-1.5">
                   <img src="/logo-ihh-mark.png" alt="" className="h-8 w-auto" />
@@ -130,7 +135,7 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
           </>
         }
       >
-        {children}
+        <div className="min-w-0 max-w-full">{children}</div>
       </MfaGate>
     </div>
   );
@@ -196,8 +201,28 @@ function ProfileBubble({ path, viewing }: { path: string; viewing: { name: strin
 
 function BottomBar({ path }: { path: string }) {
   const items = ["start", "planner", "punten", "berichten"] as const;
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    function sync(event: Event) {
+      const node = event.target;
+      const tag = node instanceof HTMLElement ? node.tagName : "";
+      setTyping(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT");
+    }
+    function clear() {
+      window.setTimeout(() => {
+        const tag = document.activeElement?.tagName;
+        setTyping(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT");
+      }, 0);
+    }
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", clear);
+    return () => {
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", clear);
+    };
+  }, []);
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-ihh-blue text-on-primary lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="Snelmenu">
+    <nav className={`fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-ihh-blue text-on-primary lg:hidden ${typing ? "hidden" : ""}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="Snelmenu">
       <div className="flex h-16 items-stretch">
         {items.map((id) => <ModuleLink key={id} id={id} path={path} bottom />)}
         <MoreSheet path={path} />
@@ -212,16 +237,18 @@ function MoreSheet({ path }: { path: string }) {
   const [contact, setContact] = useState(cached?.contact ?? true);
   const [desk, setDesk] = useState(cached?.desk ?? false);
   const [canPin, setCanPin] = useState(cached?.canPin ?? false);
+  const [staff, setStaff] = useState(cached?.staff ?? false);
   useEffect(() => {
     if (isPending || !user) return;
     getNavBar().then((bar) => {
       setContact(bar.contact);
       setDesk(bar.desk);
       setCanPin(bar.canPin);
+      setStaff(bar.staff);
     }).catch(() => undefined);
   }, [user?.id, isPending]);
   const moreActive = ["/vakken", "/vak/", "/afwezigheden", "/rapporten", "/reservaties", "/zorg", "/oudercontact", "/admin", "/profiel", "/handleiding", "/mijn-vakken"].some((item) => path === item || path.startsWith(item));
-  const extra = ["vakken", "afwezigheden", "rapporten", "reservaties", "zorg", ...(contact ? ["oudercontact"] : [])];
+  const extra = ["vakken", "afwezigheden", "rapporten", ...(staff ? ["reservaties"] : []), "zorg", ...(contact ? ["oudercontact"] : [])];
   return (
     <Dialog.Root>
       <Dialog.Trigger className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-semibold ${moreActive ? "text-white" : "text-on-primary/70"}`} aria-label="Meer">
@@ -267,7 +294,7 @@ function moduleLabel(id: string): string {
   return primaryModules.find((item) => item.id === id)?.label ?? id;
 }
 
-type NavSnap = { pins: string[]; canPin: boolean; contact: boolean; desk: boolean };
+type NavSnap = { pins: string[]; canPin: boolean; contact: boolean; desk: boolean; staff: boolean };
 let navSnap: NavSnap | null = null;
 const navKey = "klopt-nav";
 
@@ -279,7 +306,7 @@ function readNavSnap(): NavSnap | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as NavSnap;
     if (!parsed || !Array.isArray(parsed.pins)) return null;
-    navSnap = { pins: parsed.pins.filter((id) => typeof id === "string"), canPin: Boolean(parsed.canPin), contact: Boolean(parsed.contact), desk: Boolean(parsed.desk) };
+    navSnap = { pins: parsed.pins.filter((id) => typeof id === "string"), canPin: Boolean(parsed.canPin), contact: Boolean(parsed.contact), desk: Boolean(parsed.desk), staff: parsed.staff === true };
     return navSnap;
   } catch {
     return null;
@@ -302,6 +329,7 @@ function Bar({ data, path }: { data?: StartDashboard; path: string }) {
   const [canPin, setCanPin] = useState(cached?.canPin ?? false);
   const [contact, setContact] = useState(cached?.contact ?? true);
   const [desk, setDesk] = useState(cached?.desk ?? false);
+  const [staff, setStaff] = useState(cached?.staff ?? false);
   useEffect(() => {
     if (isPending) return;
     if (!user) {
@@ -309,15 +337,17 @@ function Bar({ data, path }: { data?: StartDashboard; path: string }) {
       setCanPin(false);
       setContact(true);
       setDesk(false);
+      setStaff(false);
       return;
     }
     getNavBar().then((bar) => {
-      const next = { pins: bar.pins, canPin: bar.canPin, contact: bar.contact, desk: bar.desk };
+      const next = { pins: bar.pins, canPin: bar.canPin, contact: bar.contact, desk: bar.desk, staff: bar.staff };
       writeNavSnap(next);
       setPins(next.pins);
       setCanPin(next.canPin);
       setContact(next.contact);
       setDesk(next.desk);
+      setStaff(next.staff);
     }).catch(() => {
       if (!readNavSnap()) {
         setPins([]);
@@ -334,7 +364,7 @@ function Bar({ data, path }: { data?: StartDashboard; path: string }) {
       <ModuleLink id="berichten" path={path} />
       {user && !canPin && pins.includes("punten") ? <ModuleLink id="punten" path={path} /> : null}
       <ModuleLink id="planner" path={path} />
-      <MainMenu data={data} path={path} pins={pins} canPin={canPin} contact={contact} desk={desk} onPins={setPins} />
+      <MainMenu data={data} path={path} pins={pins} canPin={canPin} contact={contact} desk={desk} staff={staff} onPins={setPins} />
     </>
   );
 }
@@ -378,6 +408,7 @@ function MainMenu({
   canPin,
   contact,
   desk,
+  staff,
   onPins,
 }: {
   data?: StartDashboard;
@@ -386,11 +417,12 @@ function MainMenu({
   canPin: boolean;
   contact: boolean;
   desk: boolean;
+  staff: boolean;
   onPins: (pins: string[]) => void;
 }) {
   const [note, setNote] = useState<string | null>(null);
   const links = (data?.links ?? []).filter((link): link is typeof link & { url: string } => Boolean(link.showInMenu && link.url));
-  const daily = ["berichten", "planner", "afwezigheden", "punten", "reservaties"];
+  const daily = ["berichten", "planner", "afwezigheden", "punten", ...(staff ? ["reservaties"] : [])];
 
   function toggle(id: string) {
     const next = pins.includes(id) ? pins.filter((item) => item !== id) : [...pins, id];
@@ -443,7 +475,7 @@ function MainMenu({
               <p className="text-xs font-semibold tracking-wide text-muted uppercase">Vast in de balk</p>
               <p className="mt-1 text-xs text-muted">Vink aan wat in de balk blijft. Start blijft altijd staan.</p>
               <ul className="mt-2 flex flex-col gap-1">
-                {pinChoices.filter((id) => id !== "oudercontact" || contact).map((id) => (
+                {pinChoices.filter((id) => (id !== "oudercontact" || contact) && (id !== "reservaties" || staff)).map((id) => (
                   <li key={id}>
                     <label
                       className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-sm hover:bg-ihh-blue-soft"
@@ -490,9 +522,10 @@ function CoursesMenu({ path, canPin }: { path: string; canPin: boolean }) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => event.stopPropagation()}
-              placeholder="Zoek een vak"
+              placeholder="Naam of vak"
               className="h-10 w-full rounded-xl border border-line px-3 text-sm focus:border-ihh-blue focus:outline-none"
             />
+            {needle ? <p className="px-1 pt-1 text-xs text-muted">{list.length} resultaten</p> : null}
           </div>
           <div className="mt-1 max-h-80 overflow-y-auto">
             {list.length === 0 ? <p className="px-3 py-3 text-sm text-muted">{courses ? "Geen vak met die naam." : "Vakken laden…"}</p> : list.map((course) => (
@@ -625,18 +658,20 @@ function Count({ value }: { value: number }) {
 function SearchDialog({ data, path }: { data?: StartDashboard; path: string }) {
   const [query, setQuery] = useState("");
   const [contact, setContact] = useState(false);
+  const [staff, setStaff] = useState(false);
   const { user, isPending } = useCurrentUserState();
   useEffect(() => {
     if (isPending) return;
     if (!user) {
       setContact(true);
+      setStaff(false);
       return;
     }
-    getNavBar().then((bar) => setContact(bar.contact)).catch(() => setContact(false));
+    getNavBar().then((bar) => { setContact(bar.contact); setStaff(bar.staff); }).catch(() => { setContact(false); setStaff(false); });
   }, [user?.id, isPending]);
   const hits = useMemo(
-    () => searchHits(data, query, path).filter((hit) => contact || (hit.id !== "oudercontact" && !hit.id.endsWith("-oudercontact") && hit.href !== "/oudercontact")),
-    [data, query, path, contact],
+    () => searchHits(data, query, path, staff).filter((hit) => contact || (hit.id !== "oudercontact" && !hit.id.endsWith("-oudercontact") && hit.href !== "/oudercontact")),
+    [data, query, path, contact, staff],
   );
 
   return (
@@ -655,8 +690,9 @@ function SearchDialog({ data, path }: { data?: StartDashboard; path: string }) {
             className="mt-3 h-11 w-full rounded-xl border border-line px-3 text-sm focus:border-ihh-blue focus:ring-2 focus:ring-ihh-blue focus:outline-none"
             autoFocus
           />
+          {query.trim() ? <p className="mt-2 text-xs text-muted">{hits.length} resultaten</p> : <p className="mt-2 text-xs text-muted">Zoek een pagina, de handleiding of een mededeling.</p>}
           <ul className="mt-3 flex max-h-80 flex-col gap-1 overflow-auto">
-            {hits.length === 0 ? <li className="px-2 py-3 text-sm text-muted">Niets gevonden.</li> : null}
+            {query.trim() && hits.length === 0 ? <li className="px-2 py-3 text-sm text-muted">Niets gevonden.</li> : null}
             {hits.map((hit) => (
               <li key={hit.id}>
                 <Dialog.Close asChild>

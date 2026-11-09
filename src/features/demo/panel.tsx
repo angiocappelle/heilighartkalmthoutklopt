@@ -48,7 +48,7 @@ export function DemoPanel({ onChanged }: { onChanged: () => void }) {
         <div>
           <h2 className="font-semibold">Voorbeeldschool</h2>
           <p className="mt-1 max-w-xl text-sm text-muted">
-            Tien klassen van het eerste tot het zesde jaar, vijftig leerlingen, twintig leerkrachten, een volledig weekrooster en vijf toetsen per klas. Alles draagt het kenmerk voorbeeld. Echte klassen blijven staan.
+            Voorbeeld zetten voegt testgegevens toe: tien klassen, vijftig leerlingen, twintig leerkrachten, een weekrooster en vijf toetsen per klas. Dat zijn geen echte leerlingen. Alles draagt het kenmerk voorbeeld. Klassen die je zelf maakte blijven staan.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

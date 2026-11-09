@@ -5,6 +5,10 @@ import { SchoolFiles } from "@/features/intake/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+function groupKind(id: string): "Automatisch" | "Handmatig" {
+  return /^(klas|vak|jaar|graad)-/.test(id) ? "Automatisch" : "Handmatig";
+}
+
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
   return "Er ging iets mis. Probeer opnieuw.";
@@ -87,9 +91,12 @@ export function MailGroupsAdmin() {
         {groups.length === 0 ? <li className="text-sm text-muted">Nog geen groepen.</li> : null}
         {groups.map((group) => (
           <li key={group.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2">
-            <div>
+            <div className="min-w-0">
               <p className="font-medium">{group.name}</p>
-              <p className="text-xs text-muted">{group.members.length} {group.members.length === 1 ? "persoon" : "personen"}</p>
+              <p className="text-xs text-muted">{groupKind(group.id)} · {group.members.length} {group.members.length === 1 ? "lid" : "leden"}</p>
+              {group.members.length > 0 ? (
+                <p className="mt-1 text-xs text-muted">{group.members.slice(0, 12).map((member) => member.name).join(", ")}{group.members.length > 12 ? ` en ${group.members.length - 12} anderen` : ""}</p>
+              ) : null}
             </div>
             <Button type="button" variant="outline" onClick={() => openGroup(group)}>Aanpassen</Button>
           </li>
@@ -134,10 +141,11 @@ export function MailGroupsAdmin() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Naam"
+              placeholder="Naam, klas of vak"
               className="mt-1 h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink"
             />
           </label>
+          {query.trim().length >= 2 ? <p className="text-xs text-muted">{matches.length} resultaten</p> : null}
           {matches.length > 0 ? (
             <ul className="rounded-xl border border-line">
               {matches.map((person) => (

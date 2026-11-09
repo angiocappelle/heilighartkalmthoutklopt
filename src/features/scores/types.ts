@@ -17,6 +17,8 @@ export type ScoreCourse = {
   className: string;
   subjectId: string;
   subjectName: string;
+  done: number;
+  total: number;
 };
 
 export type ScoreColumn = {
@@ -93,4 +95,6 @@ export type ScoreBook = {
   hideScores: boolean;
   canEdit: boolean;
   rule: ScoreRule;
+  subjectRule: ScoreRule;
+  ruleScope: "klas" | "vak";
 };

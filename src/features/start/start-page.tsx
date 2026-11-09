@@ -11,6 +11,14 @@ import { TodayBoard } from "@/features/start/today-board";
 import type { DutyColumn, Notice, StartDashboard, WeekCell } from "@/features/start/types";
 import { WeekBoard } from "@/features/start/week-board";
 
+function emptyForVisitor(notice: Notice): boolean {
+  const body = notice.body.trim();
+  const image = notice.image.trim();
+  const buttons = notice.actions.filter((action) => action.label.trim());
+  if (notice.layout === "card" && !body && !image && buttons.length === 0) return true;
+  return /info of knop/i.test(notice.title) && !body && !image && buttons.length === 0;
+}
+
 type Draft = { kind: "frame"; notice: Notice } | { kind: "duty"; duty: DutyColumn } | { kind: "cell"; cell: WeekCell } | { kind: "links" } | { kind: "calendar" } | { kind: "card"; notice: Notice | null; region: "left" | "right" };
 
 export function StartPage({ data }: { data: StartDashboard }) {
@@ -19,9 +27,10 @@ export function StartPage({ data }: { data: StartDashboard }) {
   const [selectedIso, setSelectedIso] = useState(data.today);
   const [canEdit, setCanEdit] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const left = data.notices.filter((notice) => notice.region === "left");
-  const center = data.notices.filter((notice) => notice.region === "center");
-  const right = data.notices.filter((notice) => notice.region === "right");
+  const [pane, setPane] = useState<"week" | "nieuws" | "school">("week");
+  const left = data.notices.filter((notice) => notice.region === "left" && (canEdit || !emptyForVisitor(notice)));
+  const center = data.notices.filter((notice) => notice.region === "center" && (canEdit || !emptyForVisitor(notice)));
+  const right = data.notices.filter((notice) => notice.region === "right" && (canEdit || !emptyForVisitor(notice)));
   const menuLinks = data.links.filter((link) => link.showInMenu && link.url);
 
   useEffect(() => {
@@ -42,11 +51,16 @@ export function StartPage({ data }: { data: StartDashboard }) {
     <PlatformShell data={data}>
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4">
         {user ? <TodayBoard /> : null}
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-chip p-1 lg:hidden" role="tablist" aria-label="Startpagina">
+          {([["week", "Week"], ["nieuws", "Nieuws"], ["school", "School"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={pane === id} onClick={() => setPane(id)} className={`h-11 rounded-xl text-sm font-semibold ${pane === id ? "bg-surface text-ink shadow-soft" : "text-muted"}`}>{label}</button>
+          ))}
+        </div>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)_minmax(240px,300px)]">
-        <aside id="mededelingen" className="order-2 flex scroll-mt-20 flex-col gap-3 lg:order-1">
+        <aside id="mededelingen" className={`${pane === "nieuws" ? "flex" : "hidden"} order-2 scroll-mt-20 flex-col gap-3 lg:order-1 lg:flex`}>
           <div className="flex items-center justify-between gap-2 px-1">
-            <h1 className="flex items-center gap-2 text-lg font-semibold text-ihh-blue">
-              <Megaphone className="size-5" aria-hidden />
+            <h1 className="flex items-center gap-2 text-lg font-semibold text-ink">
+              <Megaphone className="size-5 text-ihh-blue" aria-hidden />
               Mededelingen
             </h1>
             {canEdit ? (
@@ -60,7 +74,7 @@ export function StartPage({ data }: { data: StartDashboard }) {
             <NoticeBlock key={notice.id} notice={notice} links={data.links} onEdit={canEdit ? () => editNotice(notice, "left") : undefined} />
           ))}
         </aside>
-        <div className="order-1 flex min-w-0 flex-col gap-4 lg:order-2">
+        <div className={`${pane === "week" ? "flex" : "hidden"} order-1 min-w-0 flex-col gap-4 lg:order-2 lg:flex`}>
           <WeekBoard
             duties={data.duties}
             weeks={data.weeks}
@@ -73,7 +87,7 @@ export function StartPage({ data }: { data: StartDashboard }) {
             <NoticeBlock key={notice.id} notice={notice} links={data.links} onEdit={canEdit ? () => editNotice(notice, "center") : undefined} />
           ))}
         </div>
-        <aside className="order-3 flex flex-col gap-3">
+        <aside className={`${pane === "school" ? "flex" : "hidden"} order-3 flex-col gap-3 lg:flex`}>
           {canEdit ? (
             <div className="flex justify-end px-1">
               <button type="button" onClick={() => setDraft({ kind: "card", notice: null, region: "right" })} className="inline-flex h-9 items-center gap-1 rounded-xl border border-line bg-surface px-2 text-sm font-medium text-ihh-blue hover:bg-ihh-blue-soft">
@@ -82,14 +96,14 @@ export function StartPage({ data }: { data: StartDashboard }) {
               </button>
             </div>
           ) : null}
-          <MonthCalendar today={data.today} selectedIso={selectedIso} onSelect={setSelectedIso} />
+          <MonthCalendar today={data.today} selectedIso={selectedIso} onSelect={(iso) => { setSelectedIso(iso); setPane("week"); }} />
           {right.map((notice) => (
             <NoticeBlock key={notice.id} notice={notice} links={data.links} onEdit={canEdit ? () => editNotice(notice, "right") : undefined} />
           ))}
           <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-semibold text-ihh-blue">
-                <Link2 className="size-4" aria-hidden />
+              <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                <Link2 className="size-4 text-ihh-blue" aria-hidden />
                 Links
               </h2>
               {canEdit ? <EditButton label="Links aanpassen" onClick={() => setDraft({ kind: "links" })} /> : null}

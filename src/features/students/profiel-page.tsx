@@ -12,7 +12,7 @@ import {
   importStudents,
   saveStudent,
 } from "@/features/students/api";
-import { parseRosterFile, rosterTemplate, type ParsedRoster } from "@/features/students/parse-roster";
+import { parseRosterFile, rosterDuplicateWarnings, rosterTemplate, type ParsedRoster } from "@/features/students/parse-roster";
 import type { Roster, Student } from "@/features/students/types";
 import { SchoolFiles } from "@/features/intake/panel";
 import { LeerkrachtenAdmin } from "@/features/teachers/admin-page";
@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { SignInGate } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
+import { MfaReminder } from "@/features/mfa/gate";
 import { MyProfile } from "@/features/profile/page";
 import { DemoPanel } from "@/features/demo/panel";
 import { getViewState } from "@/features/preview/api";
@@ -34,6 +35,8 @@ import { LinksEditor } from "@/features/start/editor";
 import { getStartDashboard } from "@/features/start/api";
 import type { ExternalLink } from "@/features/start/types";
 import { GuardianPicker } from "@/features/profile/guardians";
+import { GoalsDesk } from "@/features/lessons/panel";
+import { GradeBooksDesk } from "@/features/scores/books-desk";
 import { getAuditLog, type AuditLine } from "@/features/audit/api";
 import { HelpNote } from "@/components/ui/help-note";
 import { RoomsAdmin } from "@/features/reservations/page";
@@ -89,8 +92,10 @@ export const adminTabs = [
   { id: "start", label: "Startpagina", group: "Inhoud" },
   { id: "links", label: "Links", group: "Inhoud" },
   { id: "rapporten", label: "Rapportopmaak", group: "Inhoud" },
+  { id: "puntenboeken", label: "Puntenboeken", group: "Inhoud" },
   { id: "groepen", label: "Mailgroepen", group: "Inhoud" },
   { id: "lokalen", label: "Lokalen", group: "Inhoud" },
+  { id: "doelen", label: "Leerplandoelen (Llinkid)", group: "Inhoud" },
   { id: "rechten", label: "Rechten", group: "Techniek en veiligheid" },
   { id: "beveiliging", label: "Beveiliging en 2FA", group: "Techniek en veiligheid" },
   { id: "toolbox", label: "Toolbox-koppeling", group: "Techniek en veiligheid" },
@@ -167,12 +172,14 @@ function AdminDesk({ tab }: { tab: AdminTab | null }) {
           <h1 className="text-2xl font-semibold tracking-tight">{adminTabs.find((item) => item.id === tab)?.label ?? "Administratie"}</h1>
           <Badge variant="blue">Beheerder</Badge>
         </header>
+        <MfaReminder />
         {tab === null ? <p className="text-sm text-muted">Die bladzijde bestaat niet. Kies iets in het menu.</p> : null}
         {tab === "leerlingen" ? <DemoPanel onChanged={() => setTick((value) => value + 1)} /> : null}
         {tab === "leerlingen" ? <LeerlingenAdmin key={tick} /> : null}
         {tab === "leerkrachten" ? <LeerkrachtenAdmin key={tick} /> : null}
         {tab === "titularissen" ? <TitularissenAdmin key={tick} /> : null}
         {tab === "rapporten" ? <RapportAdmin key={tick} /> : null}
+        {tab === "puntenboeken" ? <GradeBooksDesk key={tick} /> : null}
         {tab === "schooljaar" ? <YearPanel /> : null}
         {tab === "links" ? <LinksAdmin key={tick} /> : null}
         {tab === "groepen" ? <MailGroupsAdmin key={tick} /> : null}
@@ -182,6 +189,7 @@ function AdminDesk({ tab }: { tab: AdminTab | null }) {
         {tab === "ouders" ? <OudersAdmin /> : null}
         {tab === "start" ? <StartAdmin /> : null}
         {tab === "lokalen" ? <RoomsAdmin /> : null}
+        {tab === "doelen" ? <GoalsDesk /> : null}
         {tab === "audit" ? <AuditAdmin /> : null}
       </div>
     </div>
@@ -317,6 +325,7 @@ function LeerlingenAdmin() {
       return !needle || blob.includes(needle);
     });
   }, [roster, selected, poolQuery]);
+  const importWarnings = importOpen ? rosterDuplicateWarnings(importOpen.rows) : [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -400,6 +409,7 @@ function LeerlingenAdmin() {
                 </div>
                 <div className="mt-4">
                   <Input label="Zoek" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder="Naam, klas of nummer" />
+                  {listQuery.trim() ? <p className="mt-1 text-xs text-muted">{listed.length} resultaten</p> : null}
                 </div>
                 <StudentList
                   students={listed}
@@ -438,8 +448,9 @@ function LeerlingenAdmin() {
                   label="Zoek een leerling"
                   value={poolQuery}
                   onChange={(event) => setPoolQuery(event.target.value)}
-                  placeholder="Naam"
+                  placeholder="Naam of klas"
                 />
+                {poolQuery.trim() ? <p className="mt-1 text-xs text-muted">{pool.length} resultaten</p> : null}
                 <ul className="mt-3 flex max-h-80 flex-col gap-2 overflow-auto">
                   {pool.length === 0 ? <li className="text-sm text-muted">Geen leerlingen buiten deze klas.</li> : null}
                   {pool.map((student) => (
@@ -528,7 +539,7 @@ function LeerlingenAdmin() {
           <Dialog.Content className="fixed top-16 left-1/2 z-50 max-h-[80vh] w-[min(40rem,calc(100%-1.5rem))] -translate-x-1/2 overflow-auto rounded-3xl border border-line bg-surface p-5 shadow-card">
             <Dialog.Title className="text-base font-semibold">Importeren</Dialog.Title>
             <Dialog.Description className="mt-1 text-sm text-muted">
-              Kolommen: voornaam, achternaam, klas, leerlingnummer. Een nieuwe klas wordt een map.
+              Kolommen: voornaam, achternaam, klas, leerlingnummer. Nog niets is overgenomen. Kijk eerst het voorbeeld, de fouten en de dubbels na.
             </Dialog.Description>
             <button
               type="button"
@@ -577,6 +588,11 @@ function LeerlingenAdmin() {
                     </tbody>
                   </table>
                 </div>
+                {importWarnings.length > 0 ? (
+                  <ul className="mt-2 list-disc pl-5 text-sm text-ihh-orange-ink">
+                    {importWarnings.slice(0, 8).map((item) => <li key={item}>{item}</li>)}
+                  </ul>
+                ) : null}
                 <Button
                   className="mt-4"
                   loading={busy}

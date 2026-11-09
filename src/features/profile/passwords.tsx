@@ -112,11 +112,11 @@ export function PasswordDesk() {
     reload().catch((caught) => setError(errorText(caught)));
   }, []);
 
-  const shown = useMemo(() => {
+  const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const pool = needle ? people.filter((person) => `${person.name} ${person.email} ${person.detail}`.toLowerCase().includes(needle)) : people;
-    return pool.slice(0, 12);
+    return needle ? people.filter((person) => `${person.name} ${person.email} ${person.detail}`.toLowerCase().includes(needle)) : people;
   }, [people, query]);
+  const shown = filtered.slice(0, 12);
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4">
@@ -127,7 +127,8 @@ export function PasswordDesk() {
         </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <Input label="Zoek een leerling, leerkracht of ouder" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam of e-mail" />
+      <Input label="Zoek een leerling, leerkracht of ouder" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam, klas of e-mail" />
+      {query.trim() ? <p className="text-xs text-muted">{filtered.length} resultaten{filtered.length > 12 ? ", de eerste 12 staan hier" : ""}</p> : null}
       <ul className="flex flex-col gap-2">
         {shown.length === 0 ? <li className="text-sm text-muted">Niemand met een e-mailadres gevonden.</li> : null}
         {shown.map((person) => (

@@ -170,7 +170,7 @@ export const getTodayBoard = createServerFn({ method: "GET" })
         role: "student",
         name: pupil[0] ? `${pupil[0].first_name} ${pupil[0].last_name}` : lens?.name ?? ownName,
         next,
-        tasks: classId ? await tasksFor(sql, classId, weekStart, weekEnd) : [],
+        tasks: classId && today <= weekEnd ? await tasksFor(sql, classId, today < weekStart ? weekStart : today, weekEnd) : [],
         grades,
         unread,
       };

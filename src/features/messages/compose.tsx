@@ -131,6 +131,8 @@ export function ComposeLetter({
     });
   }
 
+  const audience = useMemo(() => [...expand("to", to), ...expand("cc", cc), ...expand("bcc", bcc)], [to, cc, bcc, groupChips, groups]);
+
   function letter(): LetterFields {
     return {
       id: initial.id,
@@ -161,11 +163,17 @@ export function ComposeLetter({
           <input type="checkbox" checked={ack} onChange={(event) => setAck(event.target.checked)} />
           Voor kennisname
         </label>
-        <span className="ml-auto flex flex-wrap gap-2">
+        <span className="ml-auto flex flex-wrap items-center gap-2">
           <CountPill value={counts.students} label="leerlingen" />
           <CountPill value={counts.teachers} label="leerkrachten" />
           {counts.parents > 0 ? <CountPill value={counts.parents} label="ouders" /> : null}
         </span>
+        {audience.length > 0 ? (
+          <p className="w-full text-xs text-muted">
+            Ontvangers vóór verzending: {audience.slice(0, 12).map((person) => person.name).join(", ")}
+            {audience.length > 12 ? ` en ${audience.length - 12} anderen` : ""}.
+          </p>
+        ) : null}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
         <div className="rounded-2xl border border-line bg-surface px-3 shadow-soft">
@@ -349,6 +357,10 @@ function initials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
 }
 
+function groupKind(id: string): "Automatisch" | "Handmatig" {
+  return /^(klas|vak|jaar|graad)-/.test(id) ? "Automatisch" : "Handmatig";
+}
+
 function GroupAdd({ groups, onPick }: { groups: MailGroup[]; onPick: (group: MailGroup) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -363,7 +375,8 @@ function GroupAdd({ groups, onPick }: { groups: MailGroup[]; onPick: (group: Mai
   }, [open]);
   if (groups.length === 0) return null;
   const needle = query.trim().toLowerCase();
-  const shown = groups.filter((group) => group.name.toLowerCase().includes(needle)).slice(0, 8);
+  const found = groups.filter((group) => group.name.toLowerCase().includes(needle));
+  const shown = found.slice(0, 8);
   return (
     <span className="relative" ref={boxRef}>
       <button
@@ -380,10 +393,11 @@ function GroupAdd({ groups, onPick }: { groups: MailGroup[]; onPick: (group: Mai
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Zoek een klas, vak of graad"
+            placeholder="Naam, klas of vak"
             className="h-9 w-full rounded-lg border border-line px-2 text-sm"
             autoFocus
           />
+          {needle ? <p className="px-2 pt-1 text-xs text-muted">{found.length} resultaten</p> : null}
           <ul className="mt-1 max-h-52 overflow-auto">
             {shown.length === 0 ? <li className="px-2 py-1.5 text-sm text-muted">Geen groep.</li> : null}
             {shown.map((group) => (
@@ -394,7 +408,7 @@ function GroupAdd({ groups, onPick }: { groups: MailGroup[]; onPick: (group: Mai
                   onClick={() => { onPick(group); setOpen(false); setQuery(""); }}
                 >
                   <span className="truncate">{group.name}</span>
-                  <span className="shrink-0 text-xs text-muted">{group.members.length}</span>
+                  <span className="shrink-0 text-xs text-muted">{groupKind(group.id)} · {group.members.length}</span>
                 </button>
               </li>
             ))}
@@ -442,7 +456,7 @@ function RecipientField({
   const fieldRef = useRef<HTMLInputElement>(null);
   const chosen = new Set(people.map((person) => `${person.kind}:${person.personId}`));
   const needle = fold(text.trim());
-  const matches = directory
+  const found = directory
     .filter((person) => !chosen.has(`${person.kind}:${person.id}`))
     .filter((person) => {
       if (!needle) return true;
@@ -456,8 +470,8 @@ function RecipientField({
       const aFirst = aName.split(/[\s-]+/).some((part) => part.startsWith(needle)) ? 0 : 1;
       const bFirst = bName.split(/[\s-]+/).some((part) => part.startsWith(needle)) ? 0 : 1;
       return aFirst - bFirst || aName.localeCompare(bName, "nl");
-    })
-    .slice(0, 8);
+    });
+  const matches = found.slice(0, 8);
   const showList = open && needle.length > 0;
 
   function pick(person: DirectoryPerson) {
@@ -524,7 +538,7 @@ function RecipientField({
               }
               if (event.key === "Escape") setOpen(false);
             }}
-            placeholder={people.length === 0 ? "Typ een naam, bijvoorbeeld Jef" : ""}
+            placeholder={people.length === 0 ? "Naam, klas of vak" : ""}
             autoComplete="off"
             role="combobox"
             aria-expanded={showList}
@@ -535,7 +549,8 @@ function RecipientField({
         {showList ? (
           <ul className="absolute top-full right-0 left-0 z-20 mt-1 max-h-60 overflow-auto rounded-xl border border-line bg-surface shadow-card" role="listbox">
             {directory.length === 0 ? <li className="px-3 py-2 text-sm text-muted">Nog niemand om te kiezen.</li> : null}
-            {directory.length > 0 && matches.length === 0 ? <li className="px-3 py-2 text-sm text-muted">Geen {text.trim()} gevonden.</li> : null}
+            {directory.length > 0 && matches.length === 0 ? <li className="px-3 py-2 text-sm text-muted">Geen {text.trim()} gevonden. 0 resultaten.</li> : null}
+            {needle && matches.length > 0 ? <li className="px-3 py-1 text-xs text-muted">{found.length} resultaten</li> : null}
             {matches.map((person, index) => (
               <li key={`${person.kind}-${person.id}`}>
                 <button

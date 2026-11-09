@@ -29,7 +29,8 @@ export function GuidePage() {
               </button>
             ))}
           </div>
-          <Input label="Zoek een stap" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Bijvoorbeeld punten" />
+          <Input label="Zoek een stap" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Titel of stap" />
+          {query.trim() ? <p className="text-xs text-muted">{chapters.length} resultaten</p> : null}
           <nav className="flex flex-col gap-1">
             {chapters.map((chapter) => (
               <a key={chapter.id} href={`#${chapter.id}`} className="rounded-xl px-3 py-2 text-sm hover:bg-ihh-blue-soft">{chapter.title}</a>
