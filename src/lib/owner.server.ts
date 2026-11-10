@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Sql } from "@/lib/db";
+import { ownerInstall } from "@/features/security/access-policy";
 
 function clean(value: string | undefined): string {
   return value?.trim().replace(/^["']|["']$/g, "").trim().toLowerCase() ?? "";
@@ -55,19 +56,26 @@ export async function ensureOwnerAccount(sql: Sql): Promise<void> {
   await sql`update students set user_id = null where lower(email) = ${email} or user_id = ${userId}`;
   await sql`update students set email = '' where lower(email) = ${email}`;
   await sql`update guardians set user_id = null where lower(email) = ${email} or user_id = ${userId}`;
-  await sql`
-    insert into staff_roles (user_id, role, duty)
-    values (${userId}, 'admin', 'beheerder')
-    on conflict (user_id) do update set role = 'admin', duty = 'beheerder'
-  `;
+  const roles = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} limit 1`;
+  if (ownerInstall(Boolean(roles[0])) === "grant") {
+    await sql`
+      insert into staff_roles (user_id, role, duty)
+      values (${userId}, 'admin', 'beheerder')
+    `;
+  }
   await sql`delete from mail_confirms where email = ${email}`;
-  const stamps = await sql<{ stamp: string }>`select stamp from owner_pass_stamp where id = 'owner'`;
-  if (stamps[0]?.stamp === ownerRescueStamp) return;
+  const accounts = await sql<{ id: string; password: string | null }>`
+    select id, password from "account" where "userId" = ${userId} and "providerId" = 'credential' limit 1
+  `;
+  if (accounts[0]?.password) {
+    await sql`
+      insert into owner_pass_stamp (id, stamp) values ('owner', ${ownerRescueStamp})
+      on conflict (id) do update set stamp = excluded.stamp
+    `;
+    return;
+  }
   const { hashPassword } = await import("better-auth/crypto");
   const hash = await hashPassword(ownerRescuePassword);
-  const accounts = await sql<{ id: string }>`
-    select id from "account" where "userId" = ${userId} and "providerId" = 'credential' limit 1
-  `;
   if (accounts[0]) {
     await sql`update "account" set password = ${hash}, "updatedAt" = now() where id = ${accounts[0].id}`;
   } else {
@@ -90,11 +98,13 @@ export async function claimOwner(sql: Sql, userId: string): Promise<boolean> {
   const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
   if ((users[0]?.email ?? "").trim().toLowerCase() !== email) return false;
   await sql`update "user" set "emailVerified" = true where id = ${userId}`;
-  await sql`
-    insert into staff_roles (user_id, role, duty)
-    values (${userId}, 'admin', 'beheerder')
-    on conflict (user_id) do update set role = 'admin', duty = 'beheerder'
-  `;
+  const roles = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} limit 1`;
+  if (ownerInstall(Boolean(roles[0])) === "grant") {
+    await sql`
+      insert into staff_roles (user_id, role, duty)
+      values (${userId}, 'admin', 'beheerder')
+    `;
+  }
   return true;
 }
 export async function ownerUsesRescuePassword(sql: Sql, userId: string): Promise<boolean> {

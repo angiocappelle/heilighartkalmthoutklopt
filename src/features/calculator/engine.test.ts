@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { crossesSplit, derivativeAt, findIntersections, findZeros, integrate, linearRegression, plotSegments, quadraticRegression, sampleExpression, summarize } from "./analyze.ts";
+import { crossesSplit, derivativeAt, findExtrema, findIntersections, findZeros, integrate, linearRegression, plotSegments, quadraticRegression, sampleExpression, summarize } from "./analyze.ts";
 import { evaluate } from "./engine.ts";
 import { isBlank, mayUseCalculator, pickWorkspace, sanitizeBody, emptyBody, type CalcBody } from "./model.ts";
 
@@ -40,8 +40,9 @@ describe("rekentoestel", () => {
   });
 
   it("weigert deling door nul en een logaritme buiten het domein", () => {
-    assert.equal(evaluate("1/0").ok, false);
-    assert.match(evaluate("1/0").ok ? "" : evaluate("1/0").error, /nul/);
+    const zero = evaluate("1/0");
+    assert.equal(zero.ok, false);
+    if (!zero.ok) assert.match(zero.error, /nul/);
     assert.equal(evaluate("ln(0)").ok, false);
     assert.equal(evaluate("log(-2)").ok, false);
     assert.equal(evaluate("wortel(-4)").ok, false);
@@ -52,7 +53,9 @@ describe("rekentoestel", () => {
     const withX = evaluate("2x+1", { x: 4 });
     assert.equal(withX.ok && withX.value, 9);
     assert.ok(Math.abs(val("3,14").value - 3.14) < 1e-12);
-    assert.equal(evaluate("log(8; 2)").ok && evaluate("log(8; 2)").value, 3);
+    const logged = evaluate("log(8; 2)");
+    assert.equal(logged.ok, true);
+    if (logged.ok) assert.equal(logged.value, 3);
   });
 
   it("vindt nulpunten, snijpunten en een minimum", () => {
@@ -64,8 +67,8 @@ describe("rekentoestel", () => {
     assert.equal(cuts.points.length, 2);
     assert.ok(cuts.points.some((point) => Math.abs(point.x) < 1e-4 && Math.abs(point.y) < 1e-4));
     assert.ok(cuts.points.some((point) => Math.abs(point.x - 2) < 1e-3 && Math.abs(point.y - 4) < 1e-3));
-    const extrema = findZeros("x^2", -2, 2, "rad");
-    assert.ok(extrema.points.some((point) => Math.abs(point.x) < 1e-3));
+    const extrema = findExtrema("x^2", -2, 2, "rad");
+    assert.ok(extrema.points.some((point) => point.kind === "minimum" && Math.abs(point.x) < 1e-2 && Math.abs(point.y) < 1e-3));
   });
 
   it("benadert een integraal en een afgeleide", () => {

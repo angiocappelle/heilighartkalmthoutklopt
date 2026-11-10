@@ -228,7 +228,7 @@ export const auth = betterAuth({
             try {
               await assertLoginAllowed(await getSql(), email);
             } catch (caught) {
-              const message = caught instanceof Error ? caught.message : "Te veel pogingen. Wacht 15 minuten.";
+              const message = caught instanceof Error ? caught.message : "Dit wachtwoord klopte te vaak niet. Wacht 15 minuten, of vraag een nieuw wachtwoord. Je account blijft bestaan.";
               throw new APIError("TOO_MANY_REQUESTS", { message });
             }
           }),

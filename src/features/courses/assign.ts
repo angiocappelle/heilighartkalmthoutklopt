@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { assertStaffMfa } from "@/features/mfa/api";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import { readLens } from "@/features/preview/lens";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -63,6 +64,7 @@ async function teacherOf(sql: Sql, userId: string): Promise<{ teacherId: string;
 
 async function requireTeacher(userId: string): Promise<{ sql: Sql; teacherId: string }> {
   const sql = await openSql();
+  await assertStaffMfa(sql, userId);
   const teacher = await teacherOf(sql, userId);
   if (!teacher) throw new Error("Dit scherm is voor een leerkracht.");
   return { sql, teacherId: teacher.teacherId };

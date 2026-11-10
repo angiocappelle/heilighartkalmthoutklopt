@@ -1,6 +1,6 @@
 /** Extra response headers on the published server, including a same-origin frame lock. */
 export default async function securityHeaders(
-  _event: unknown,
+  event: { url?: URL },
   next: () => unknown | Promise<unknown>,
 ): Promise<unknown> {
   const result = await next();
@@ -10,6 +10,11 @@ export default async function securityHeaders(
   headers.set("X-Frame-Options", "SAMEORIGIN");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  const path = event?.url?.pathname ?? "";
+  const type = headers.get("content-type") ?? "";
+  if (type.includes("text/html") || path.startsWith("/_server") || path.startsWith("/toets")) {
+    headers.set("Cache-Control", "private, no-store");
+  }
   if (!headers.has("Content-Security-Policy")) {
     headers.set(
       "Content-Security-Policy",

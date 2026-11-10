@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
+import { assertStaffMfa } from "@/features/mfa/api";
 import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import { defaultRule, flag, normalizeKind, ruleFrom, subjectResult, yearTotal, type MarkItem, type ScoreKind, type ScoreRule } from "@/features/scores/calc";
@@ -75,6 +76,7 @@ async function linkPeople(sql: Sql, userId: string) {
 }
 
 async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
+  await assertStaffMfa(sql, userId);
   await linkPeople(sql, userId);
   const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
   const teachers = await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`;
@@ -645,8 +647,15 @@ export const saveAssessment = createServerFn({ method: "POST" })
       insert into assessments (id, class_id, subject_id, teacher_id, period_id, title, kind, max_score, weight, assessed_on, visible_on)
       values (${id}, ${data.classId}, ${data.subjectId}, ${viewer.teacherId}, ${data.periodId}, ${data.title}, ${data.kind}, ${data.maxScore}, ${data.weight}, ${data.date}, ${data.visibleOn || null})
     `;
-    for (const goalId of data.goalIds) {
-      await sql`insert into item_goals (item_id, goal_id) values (${id}, ${goalId}) on conflict do nothing`;
+    if (data.goalIds.length > 0) {
+      const { contextForClass, resolveGoalStamps } = await import("@/features/lessons/plan-use");
+      const lesson = await contextForClass(sql, data.classId, data.subjectId, "");
+      if (lesson) {
+        const stamps = await resolveGoalStamps(sql, lesson, data.goalIds, "throw");
+        for (const snap of stamps) {
+          await sql`insert into item_goals (item_id, goal_id, plan_id, plan_version) values (${id}, ${snap.id}, ${snap.planId}, ${snap.version}) on conflict do nothing`;
+        }
+      }
     }
   });
 

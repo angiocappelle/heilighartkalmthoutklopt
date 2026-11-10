@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
+import { assertStaffMfa } from "@/features/mfa/api";
 import type { AttendanceHome, AttendanceRoll, AttendanceStatus, LessonChip, OfficeRow, RollStudent } from "@/features/attendance/types";
 import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
@@ -415,6 +416,7 @@ export const saveAttendance = createServerFn({ method: "POST" })
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+    await assertStaffMfa(sql, context.userId);
     const access = await readAccess(sql, context.userId);
     const roll = await editableRoll(sql, access, data.rollId);
     const students = await sql<{ id: string }>`select id from students where id = ${data.studentId} and class_id = ${roll.class_id} limit 1`;

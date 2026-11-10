@@ -43,5 +43,7 @@ export const authMiddleware = createMiddleware({ type: "function" })
     const { requestAuth } = await import("./request-auth.server");
     assertSameSiteRequest();
     const session = await requireSession(context.bearerToken);
+    const { assertExamAccess } = await import("@/features/exam/guard.server");
+    await assertExamAccess(session.userId);
     return requestAuth.run(session, () => next({ context: { userId: session.userId, sessionId: session.sessionId } }));
   });

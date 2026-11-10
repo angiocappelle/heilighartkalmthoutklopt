@@ -1,4 +1,5 @@
 import type { Sql } from "@/lib/db";
+import { loginBlocked, loginBlockMessage } from "@/features/security/access-policy";
 
 export async function ensureLoginAttempts(sql: Sql): Promise<void> {
   await sql`
@@ -19,7 +20,7 @@ export async function assertLoginAllowed(sql: Sql, email: string): Promise<void>
   const rows = await sql<{ n: number | string }>`
     select count(*) as n from login_attempts where email = ${address} and tried_at >= now() - interval '15 minutes'
   `;
-  if (Number(rows[0]?.n ?? 0) >= 5) throw new Error("Te veel pogingen. Wacht 15 minuten.");
+  if (loginBlocked(Number(rows[0]?.n ?? 0))) throw new Error(loginBlockMessage());
 }
 
 export async function noteLoginFailure(sql: Sql, email: string): Promise<void> {

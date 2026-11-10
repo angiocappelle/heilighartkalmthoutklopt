@@ -95,7 +95,7 @@ export const adminTabs = [
   { id: "puntenboeken", label: "Puntenboeken", group: "Inhoud" },
   { id: "groepen", label: "Mailgroepen", group: "Inhoud" },
   { id: "lokalen", label: "Lokalen", group: "Inhoud" },
-  { id: "doelen", label: "Leerplandoelen (Llinkid)", group: "Inhoud" },
+  { id: "doelen", label: "Leerplankoppelingen", group: "Inhoud" },
   { id: "rechten", label: "Rechten", group: "Techniek en veiligheid" },
   { id: "beveiliging", label: "Beveiliging en 2FA", group: "Techniek en veiligheid" },
   { id: "toolbox", label: "Toolbox-koppeling", group: "Techniek en veiligheid" },

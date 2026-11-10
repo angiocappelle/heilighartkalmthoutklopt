@@ -609,7 +609,7 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
           <Input label="Datum" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
           <Input label="Zichtbaar vanaf" type="date" value={visibleOn} onChange={(event) => setVisibleOn(event.target.value)} hint="Leeg = meteen." />
           <div className="sm:col-span-2 lg:col-span-6">
-            <GoalPicker selected={goalIds} onChange={setGoalIds} subject={book.courses.find((course) => course.classId === book.classId && course.subjectId === book.subjectId)?.subjectName ?? ""} />
+            <GoalPicker selected={goalIds} onChange={setGoalIds} subject={book.courses.find((course) => course.classId === book.classId && course.subjectId === book.subjectId)?.subjectName ?? ""} classId={book.classId} subjectId={book.subjectId} />
           </div>
           <div className="flex items-end"><Button type="submit">Toevoegen</Button></div>
         </form>

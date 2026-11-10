@@ -998,7 +998,7 @@ function Editor({ cell, staff, date, onClose, onLesson, onMark, onSaved }: { cel
                 ))}
               </div>
               <Input label="Naam" value={title} onChange={(event) => setTitle(event.target.value)} required />
-              <GoalPicker selected={goalIds} onChange={setGoalIds} subject={cell.subject} />
+              <GoalPicker selected={goalIds} onChange={setGoalIds} subject={cell.subject} slotId={cell.slotId} />
               <label className="flex flex-col gap-1.5 text-sm font-medium">Korte uitleg
                 <textarea value={note} onChange={(event) => setNote(event.target.value)} className="min-h-16 rounded-xl border border-line bg-surface px-3 py-2 font-normal" />
               </label>

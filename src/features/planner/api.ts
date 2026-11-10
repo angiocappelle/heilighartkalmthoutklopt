@@ -755,10 +755,15 @@ export const saveAssessment = createServerFn({ method: "POST" })
       values (${id}, ${slot.class_id}, ${data.title}, ${data.body}, ${data.occursOn}, ${context.userId}, ${data.kind}, ${data.scale}, ${data.slotId}, ${data.occursOn}, '', ${data.body}, ${data.linkUrl}, ${slot.teacher_id})
     `;
     if (data.file) await storeFile(sql, id, data.file);
-    for (const goalId of data.goalIds) {
-      const found = await sql<{ id: string }>`select id from curriculum_goals where id = ${goalId} limit 1`;
-      if (!found[0]) continue;
-      await sql`insert into item_goals (item_id, goal_id) values (${id}, ${goalId}) on conflict do nothing`;
+    if (data.goalIds.length > 0) {
+      const { contextForSlot, resolveGoalStamps } = await import("@/features/lessons/plan-use");
+      const lesson = await contextForSlot(sql, data.slotId);
+      if (lesson) {
+        const stamps = await resolveGoalStamps(sql, lesson, data.goalIds, "throw");
+        for (const snap of stamps) {
+          await sql`insert into item_goals (item_id, goal_id, plan_id, plan_version) values (${id}, ${snap.id}, ${snap.planId}, ${snap.version}) on conflict do nothing`;
+        }
+      }
     }
     return { id };
   });
@@ -1112,6 +1117,8 @@ export async function icsForToken(token: string): Promise<string | null> {
   const users = await sql<{ user_id: string }>`select user_id from user_settings where feed_token = ${token} limit 1`;
   const userId = users[0]?.user_id;
   if (!userId) return null;
+  const { findLock } = await import("@/features/exam/guard.server");
+  if (await findLock(userId)) return null;
   const viewer = await readViewer(sql, userId);
   const start = mondayOf(todayIso());
   const classIds = viewer.role === "teacher"

@@ -21,12 +21,14 @@ import { Route as PlannerRouteImport } from './routes/planner'
 import { Route as ProfielRouteImport } from './routes/profiel'
 import { Route as PuntenRouteImport } from './routes/punten'
 import { Route as RapportenRouteImport } from './routes/rapporten'
+import { Route as RekentoestelRouteImport } from './routes/rekentoestel'
 import { Route as ReservatiesRouteImport } from './routes/reservaties'
 import { Route as VakkenRouteImport } from './routes/vakken'
 import { Route as VorigJaarRouteImport } from './routes/vorig-jaar'
 import { Route as ZorgRouteImport } from './routes/zorg'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminTabRouteImport } from './routes/admin.$tab'
+import { Route as ToetsCodeRouteImport } from './routes/toets.$code'
 import { Route as VakCourseIdRouteImport } from './routes/vak.$courseId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiMicrosoftCallbackRouteImport } from './routes/api/microsoft/callback'
@@ -93,6 +95,11 @@ const RapportenRoute = RapportenRouteImport.update({
   path: '/rapporten',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RekentoestelRoute = RekentoestelRouteImport.update({
+  id: '/rekentoestel',
+  path: '/rekentoestel',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReservatiesRoute = ReservatiesRouteImport.update({
   id: '/reservaties',
   path: '/reservaties',
@@ -122,6 +129,11 @@ const AdminTabRoute = AdminTabRouteImport.update({
   id: '/$tab',
   path: '/$tab',
   getParentRoute: () => AdminRoute,
+} as any)
+const ToetsCodeRoute = ToetsCodeRouteImport.update({
+  id: '/toets/$code',
+  path: '/toets/$code',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const VakCourseIdRoute = VakCourseIdRouteImport.update({
   id: '/vak/$courseId',
@@ -162,11 +174,13 @@ export interface FileRoutesByFullPath {
   '/profiel': typeof ProfielRoute
   '/punten': typeof PuntenRoute
   '/rapporten': typeof RapportenRoute
+  '/rekentoestel': typeof RekentoestelRoute
   '/reservaties': typeof ReservatiesRoute
   '/vakken': typeof VakkenRoute
   '/vorig-jaar': typeof VorigJaarRoute
   '/zorg': typeof ZorgRoute
   '/admin/$tab': typeof AdminTabRoute
+  '/toets/$code': typeof ToetsCodeRoute
   '/vak/$courseId': typeof VakCourseIdRoute
   '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -186,11 +200,13 @@ export interface FileRoutesByTo {
   '/profiel': typeof ProfielRoute
   '/punten': typeof PuntenRoute
   '/rapporten': typeof RapportenRoute
+  '/rekentoestel': typeof RekentoestelRoute
   '/reservaties': typeof ReservatiesRoute
   '/vakken': typeof VakkenRoute
   '/vorig-jaar': typeof VorigJaarRoute
   '/zorg': typeof ZorgRoute
   '/admin/$tab': typeof AdminTabRoute
+  '/toets/$code': typeof ToetsCodeRoute
   '/vak/$courseId': typeof VakCourseIdRoute
   '/admin': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -212,11 +228,13 @@ export interface FileRoutesById {
   '/profiel': typeof ProfielRoute
   '/punten': typeof PuntenRoute
   '/rapporten': typeof RapportenRoute
+  '/rekentoestel': typeof RekentoestelRoute
   '/reservaties': typeof ReservatiesRoute
   '/vakken': typeof VakkenRoute
   '/vorig-jaar': typeof VorigJaarRoute
   '/zorg': typeof ZorgRoute
   '/admin/$tab': typeof AdminTabRoute
+  '/toets/$code': typeof ToetsCodeRoute
   '/vak/$courseId': typeof VakCourseIdRoute
   '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -239,11 +257,13 @@ export interface FileRouteTypes {
     | '/profiel'
     | '/punten'
     | '/rapporten'
+    | '/rekentoestel'
     | '/reservaties'
     | '/vakken'
     | '/vorig-jaar'
     | '/zorg'
     | '/admin/$tab'
+    | '/toets/$code'
     | '/vak/$courseId'
     | '/admin/'
     | '/api/auth/$'
@@ -263,11 +283,13 @@ export interface FileRouteTypes {
     | '/profiel'
     | '/punten'
     | '/rapporten'
+    | '/rekentoestel'
     | '/reservaties'
     | '/vakken'
     | '/vorig-jaar'
     | '/zorg'
     | '/admin/$tab'
+    | '/toets/$code'
     | '/vak/$courseId'
     | '/admin'
     | '/api/auth/$'
@@ -288,11 +310,13 @@ export interface FileRouteTypes {
     | '/profiel'
     | '/punten'
     | '/rapporten'
+    | '/rekentoestel'
     | '/reservaties'
     | '/vakken'
     | '/vorig-jaar'
     | '/zorg'
     | '/admin/$tab'
+    | '/toets/$code'
     | '/vak/$courseId'
     | '/admin/'
     | '/api/auth/$'
@@ -314,10 +338,12 @@ export interface RootRouteChildren {
   ProfielRoute: typeof ProfielRoute
   PuntenRoute: typeof PuntenRoute
   RapportenRoute: typeof RapportenRoute
+  RekentoestelRoute: typeof RekentoestelRoute
   ReservatiesRoute: typeof ReservatiesRoute
   VakkenRoute: typeof VakkenRoute
   VorigJaarRoute: typeof VorigJaarRoute
   ZorgRoute: typeof ZorgRoute
+  ToetsCodeRoute: typeof ToetsCodeRoute
   VakCourseIdRoute: typeof VakCourseIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiMicrosoftCallbackRoute: typeof ApiMicrosoftCallbackRoute
@@ -411,6 +437,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RapportenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rekentoestel': {
+      id: '/rekentoestel'
+      path: '/rekentoestel'
+      fullPath: '/rekentoestel'
+      preLoaderRoute: typeof RekentoestelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reservaties': {
       id: '/reservaties'
       path: '/reservaties'
@@ -452,6 +485,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/$tab'
       preLoaderRoute: typeof AdminTabRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/toets/$code': {
+      id: '/toets/$code'
+      path: '/toets/$code'
+      fullPath: '/toets/$code'
+      preLoaderRoute: typeof ToetsCodeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/vak/$courseId': {
       id: '/vak/$courseId'
@@ -516,10 +556,12 @@ const rootRouteChildren: RootRouteChildren = {
   ProfielRoute: ProfielRoute,
   PuntenRoute: PuntenRoute,
   RapportenRoute: RapportenRoute,
+  RekentoestelRoute: RekentoestelRoute,
   ReservatiesRoute: ReservatiesRoute,
   VakkenRoute: VakkenRoute,
   VorigJaarRoute: VorigJaarRoute,
   ZorgRoute: ZorgRoute,
+  ToetsCodeRoute: ToetsCodeRoute,
   VakCourseIdRoute: VakCourseIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiMicrosoftCallbackRoute: ApiMicrosoftCallbackRoute,

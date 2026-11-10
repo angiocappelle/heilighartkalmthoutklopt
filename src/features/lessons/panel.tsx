@@ -9,7 +9,6 @@ import {
   getLessonPack,
   getSheet,
   goalFilters,
-  importGoals,
   listSheets,
   saveLessonPack,
   saveSheet,
@@ -19,6 +18,8 @@ import {
   type LessonLink,
   type LinkKind,
 } from "@/features/lessons/api";
+import { lessonPlanChoice, type LessonPlanChoice } from "@/features/lessons/plans-api";
+import { CurriculumLinks } from "@/features/lessons/plans-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -51,12 +52,14 @@ function blankLink(): LessonLink {
   return { id: crypto.randomUUID(), kind: "web", title: "", url: "", code: "", audience: "class" };
 }
 
-export function GoalPicker({ selected, onChange, subject, knownGoals }: { selected: string[]; onChange: (ids: string[]) => void; subject?: string; knownGoals?: GoalChip[] }) {
+export function GoalPicker({ selected, onChange, subject, knownGoals, slotId, classId, subjectId }: { selected: string[]; onChange: (ids: string[]) => void; subject?: string; knownGoals?: GoalChip[]; slotId?: string; classId?: string; subjectId?: string }) {
   const vak = (subject ?? "").split("·")[0]?.trim() ?? "";
   const [query, setQuery] = useState("");
   const [onlyMine, setOnlyMine] = useState(Boolean(vak));
   const [hits, setHits] = useState<GoalChip[]>([]);
   const [known, setKnown] = useState<Map<string, GoalChip>>(() => new Map());
+  const [choice, setChoice] = useState<LessonPlanChoice | null>(null);
+  const [planId, setPlanId] = useState("");
   useEffect(() => {
     if (!knownGoals?.length) return;
     setKnown((current) => {
@@ -72,13 +75,22 @@ export function GoalPicker({ selected, onChange, subject, knownGoals }: { select
     });
   }, [knownGoals]);
   useEffect(() => {
+    if (!slotId && !classId && !subject) return;
+    lessonPlanChoice({ data: { slotId, classId, subjectId, subject } })
+      .then((next) => {
+        setChoice(next);
+        setPlanId(next.kind === "one" ? next.plans[0]?.id ?? "" : "");
+      })
+      .catch(() => setChoice(null));
+  }, [slotId, classId, subjectId, subject]);
+  useEffect(() => {
     const needle = query.trim();
-    if (needle.length < 2) {
+    if (needle.length < 2 || (choice?.kind === "many" && !planId)) {
       setHits([]);
       return;
     }
     const handle = window.setTimeout(() => {
-      searchGoals({ data: { query: needle, vak: onlyMine ? vak : "" } }).then((rows) => {
+      searchGoals({ data: { query: needle, vak: planId ? "" : (onlyMine ? vak : ""), planId } }).then((rows) => {
         setHits(rows);
         setKnown((current) => {
           const next = new Map(current);
@@ -88,14 +100,24 @@ export function GoalPicker({ selected, onChange, subject, knownGoals }: { select
       }).catch(() => setHits([]));
     }, 200);
     return () => window.clearTimeout(handle);
-  }, [query, vak, onlyMine]);
+  }, [query, vak, onlyMine, planId, choice?.kind]);
   function toggle(goal: GoalChip) {
     onChange(selected.includes(goal.id) ? selected.filter((id) => id !== goal.id) : [...selected, goal.id]);
   }
   const picked = selected.map((id) => known.get(id)).filter((goal): goal is GoalChip => Boolean(goal));
   return (
     <div className="flex flex-col gap-2">
-      <Input label="Leerplandoel zoeken" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Code, llinkid of trefwoord" />
+      {choice?.kind === "none" ? <p className="text-xs text-muted">Nog niet gekoppeld. Een beheerder doet dat één keer onder Leerplankoppelingen. De doelen hieronder zijn niet officieel geverifieerd.</p> : null}
+      {choice?.kind === "one" ? <p className="text-xs text-muted">{choice.plans[0]?.title} · {choice.plans[0]?.statusText}. Je hoeft de koppeling niet opnieuw te maken.</p> : null}
+      {choice?.kind === "many" ? (
+        <label className="text-sm font-medium">Kies het leerplan
+          <select value={planId} onChange={(event) => setPlanId(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 font-normal">
+            <option value="">Kies expliciet</option>
+            {choice.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.title} · {plan.context}</option>)}
+          </select>
+        </label>
+      ) : null}
+      <Input label="Leerplandoel zoeken" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam, code of vak" />
       {vak ? (
         <button type="button" className="self-start text-xs font-semibold text-ihh-blue" onClick={() => setOnlyMine((value) => !value)}>
           {onlyMine ? `Enkel ${vak}` : "Alle vakken"}
@@ -110,13 +132,15 @@ export function GoalPicker({ selected, onChange, subject, knownGoals }: { select
           ))}
         </ul>
       ) : null}
-      {query.trim().length < 2 ? <p className="text-xs text-muted">Typ minstens twee letters om een doel te zoeken.</p> : (
+      {query.trim().length < 2 ? <p className="text-xs text-muted">Typ minstens twee letters om een doel te zoeken.</p> : hits.length === 0 ? (
+        <p className="text-xs text-muted">{planId ? "Geen doelen in dit leerplan. Importeren gebeurt onder Leerplankoppelingen, na een voorbeeld. Klopt valt niet terug op de startset." : "Geen doelen zonder bevestigd leerplan. De startset is niet officieel."}</p>
+      ) : (
         <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto">
           {hits.slice(0, 8).map((goal) => (
             <li key={goal.id}>
               <button type="button" onClick={() => toggle(goal)} className={`w-full rounded-xl px-2 py-1.5 text-left text-sm ${selected.includes(goal.id) ? "bg-ihh-blue-soft" : "hover:bg-page"}`}>
                 <span className="font-semibold">{goal.doelCode}</span> {goal.titel}
-                <span className="mt-0.5 block text-xs text-muted">{goal.llinkid} · {goal.vak} · {goal.graad}</span>
+                <span className="mt-0.5 block text-xs text-muted">{goal.llinkid} · {goal.vak} · {goal.graad} · {goal.reviewState === "gecontroleerd" ? "gecontroleerd" : goal.reviewState === "vervallen" ? "vervallen" : "controle nodig"}</span>
               </button>
             </li>
           ))}
@@ -218,13 +242,13 @@ export function LessonPack({ slotId, date, subject, marks, onSaved }: { slotId: 
         ))}
         {staff ? <button type="button" className="self-start text-sm font-semibold text-ihh-blue" onClick={() => setLinks((current) => [...current, blankLink()])}>Link toevoegen</button> : null}
       </div>
-      {staff ? <GoalPicker selected={goalIds} onChange={setGoalIds} subject={subject} knownGoals={goals} /> : goals.length > 0 ? (
+      {staff ? <GoalPicker selected={goalIds} onChange={setGoalIds} subject={subject} knownGoals={goals} slotId={slotId} /> : goals.length > 0 ? (
         <ul className="flex flex-wrap gap-1">
           {goals.map((goal) => <li key={goal.id} className="rounded-full bg-ihh-blue-soft px-2 py-1 text-xs text-ihh-blue">{goal.doelCode} · {goal.llinkid}</li>)}
         </ul>
       ) : null}
       {staff && marks.length > 0 ? (
-        <MarkGoals marks={marks} subject={subject} />
+        <MarkGoals marks={marks} subject={subject} slotId={slotId} />
       ) : null}
       {staff ? (
         <div className="sticky bottom-0 -mx-3 bg-page/95 px-3 py-2 backdrop-blur">
@@ -261,7 +285,7 @@ function ClassLink({ link }: { link: LessonLink }) {
   );
 }
 
-function MarkGoals({ marks, subject }: { marks: { id: string; title: string }[]; subject: string }) {
+function MarkGoals({ marks, subject, slotId }: { marks: { id: string; title: string }[]; subject: string; slotId: string }) {
   const [open, setOpen] = useState("");
   const [goalIds, setGoalIds] = useState<string[]>([]);
   const [note, setNote] = useState("");
@@ -278,7 +302,7 @@ function MarkGoals({ marks, subject }: { marks: { id: string; title: string }[];
             <button type="button" className="font-medium text-ihh-blue" onClick={() => { setOpen(open === mark.id ? "" : mark.id); setNote(""); }}>{mark.title}</button>
             {open === mark.id ? (
               <div className="mt-2">
-                <GoalPicker selected={goalIds} onChange={setGoalIds} subject={subject} />
+                <GoalPicker selected={goalIds} onChange={setGoalIds} subject={subject} slotId={slotId} />
                 <Button type="button" variant="outline" onClick={() => setItemGoals({ data: { itemId: mark.id, goalIds } }).then(() => setNote("Gekoppeld.")).catch(() => setNote("Koppelen lukte niet."))}>Doelen koppelen</Button>
                 {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
               </div>
@@ -525,9 +549,6 @@ export function GoalsDesk() {
   const [vakken, setVakken] = useState<string[]>([]);
   const [graden, setGraden] = useState<string[]>([]);
   const [admin, setAdmin] = useState(false);
-  const [text, setText] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
   const [needle, setNeedle] = useState("");
   useEffect(() => {
@@ -552,78 +573,80 @@ export function GoalsDesk() {
   const vakChoices = vakken.length > 0 ? vakken : ["Techniek", "Aardrijkskunde", "Mens en samenleving", "Wiskunde", "Nederlands", "Frans", "Engels", "Natuurwetenschappen"];
   const graadChoices = graden.length > 0 ? graden : ["1ste graad", "2de graad", "3de graad"];
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="font-semibold">Leerplandoelen (Llinkid)</h2>
-      <p className="mt-1 text-sm text-muted">Zoek op vak, graad, code of llinkid. De startset staat klaar. Een beheerder laadt een CSV of JSON bij: llinkid;vak;graad;doelCode;omschrijving;rubriek;isMinimumdoel.</p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        <Input label="Zoeken" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <label className="text-sm font-medium">Vak
-          <select value={vak} onChange={(event) => setVak(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 font-normal">
-            <option value="">Alle vakken</option>
-            {vakChoices.map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </label>
-        <label className="text-sm font-medium">Graad
-          <select value={graad} onChange={(event) => setGraad(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 font-normal">
-            <option value="">Alle graden</option>
-            {graadChoices.map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </label>
-      </div>
-      {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      <ul className="mt-3 flex max-h-96 flex-col gap-2 overflow-y-auto">
-        {rows.map((goal) => (
-          <li key={goal.id} className="rounded-xl bg-page px-3 py-2 text-sm">
-            <p className="font-semibold">{goal.doelCode} · {goal.titel}</p>
-            <p className="text-muted">{goal.omschrijving}</p>
-            <p className="mt-1 text-xs text-ihh-blue">{goal.llinkid} · {goal.vak} · {goal.graad} · {goal.minimum ? "minimumdoel" : "verdiepingsdoel"}{goal.rubriek ? ` · ${goal.rubriek}` : ""}</p>
-          </li>
-        ))}
-      </ul>
-      {rows.length >= 40 ? <p className="mt-2 text-xs text-muted">40 resultaten. Verfijn op vak, graad of een code.</p> : null}
-      {admin ? (
-        <form className="mt-4 flex flex-col gap-2" onSubmit={(event) => {
-          event.preventDefault();
-          importGoals({ data: { text } }).then((message) => { setNote(message); setText(""); goalFilters().then((filters) => { setVakken(filters.vakken); setGraden(filters.graden); }).catch(() => undefined); searchGoals({ data: { query: needle, vak, graad } }).then(setRows).catch(() => undefined); }).catch((caught) => setError(errorText(caught)));
-        }}>
-          <label className="text-sm font-medium">CSV of JSON importeren
-            <textarea value={text} onChange={(event) => setText(event.target.value)} className="mt-1 min-h-24 w-full rounded-xl border border-line bg-page px-3 py-2 font-normal" placeholder="llinkid;vak;graad;doelCode;omschrijving;rubriek;ja" />
+    <div className="flex flex-col gap-4">
+      {admin ? <CurriculumLinks /> : null}
+      <section className="rounded-2xl border border-line bg-surface p-4">
+        <h2 className="font-semibold">Leerplandoelen</h2>
+        <p className="mt-1 text-sm text-muted">Zoek op naam, code of vak. De startset is niet officieel gecontroleerd. Nieuwe doelen komen binnen via een bevestigd leerplan, na een voorbeeld.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <Input label="Zoeken" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam, code of vak" />
+          <label className="text-sm font-medium">Vak
+            <select value={vak} onChange={(event) => setVak(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 font-normal">
+              <option value="">Alle vakken</option>
+              {vakChoices.map((item) => <option key={item}>{item}</option>)}
+            </select>
           </label>
-          <Button type="submit" variant="outline">Importeren</Button>
-          {note ? <p className="text-sm text-ok">{note}</p> : null}
-        </form>
-      ) : null}
-    </section>
+          <label className="text-sm font-medium">Graad
+            <select value={graad} onChange={(event) => setGraad(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 font-normal">
+              <option value="">Alle graden</option>
+              {graadChoices.map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+        </div>
+        {needle.trim() ? <p className="mt-2 text-xs text-muted">{rows.length} resultaten</p> : null}
+        <ul className="mt-3 flex max-h-96 flex-col gap-2 overflow-y-auto">
+          {rows.map((goal) => (
+            <li key={goal.id} className="rounded-xl bg-page px-3 py-2 text-sm">
+              <p className="font-semibold">{goal.doelCode} · {goal.titel}</p>
+              <p className="text-muted">{goal.omschrijving}</p>
+              <p className="mt-1 text-xs text-ihh-blue">{goal.llinkid} · {goal.vak} · {goal.graad} · {goal.minimum ? "minimumdoel" : "verdiepingsdoel"}{goal.rubriek ? ` · ${goal.rubriek}` : ""} · {goal.reviewState === "gecontroleerd" ? "gecontroleerd" : goal.reviewState === "vervallen" ? "vervallen" : "controle nodig"}</p>
+            </li>
+          ))}
+        </ul>
+        {rows.length >= 40 ? <p className="mt-2 text-xs text-muted">40 resultaten. Verfijn op naam, code of vak.</p> : null}
+      </section>
+    </div>
   );
 }
 
 export function CoverageBoard({ subject, classes }: { subject: string; classes?: string[] }) {
   const [klas, setKlas] = useState("");
-  const [rows, setRows] = useState<{ id: string; llinkid: string; doelCode: string; titel: string; planned: number; evaluated: number; tone: string }[]>([]);
+  const [planId, setPlanId] = useState("");
+  const [desk, setDesk] = useState<{ note: string; needsChoice: boolean; plans: { id: string; title: string; context: string }[]; rows: { id: string; llinkid: string; doelCode: string; titel: string; planned: number; evaluated: number; tone: string }[] } | null>(null);
   const choices = (classes ?? []).filter(Boolean);
   useEffect(() => {
     if (!subject) return;
-    getCoverage({ data: { subject, className: klas } }).then(setRows).catch(() => setRows([]));
-  }, [subject, klas]);
+    getCoverage({ data: { subject, className: klas, planId } }).then(setDesk).catch(() => setDesk(null));
+  }, [subject, klas, planId]);
   if (!subject) return null;
+  const rows = desk?.rows ?? [];
   const done = rows.filter((row) => row.tone === "groen").length;
   const touched = rows.filter((row) => row.tone !== "grijs").length;
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="font-semibold">Doelendekking (Llinkid)</h2>
+      <h2 className="font-semibold">Doelendekking</h2>
       <p className="mt-1 text-sm text-muted">{subject}{klas ? ` · ${klas}` : " · alle klassen"} · {done} van {rows.length} behandeld en geëvalueerd, {touched} al in een les.</p>
+      <p className="mt-1 text-sm">{desk?.note}</p>
       {choices.length > 1 ? (
         <label className="mt-2 block text-sm font-medium">Klas
-          <select value={klas} onChange={(event) => setKlas(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 font-normal">
+          <select value={klas} onChange={(event) => { setKlas(event.target.value); setPlanId(""); }} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 text-base font-normal">
             <option value="">Alle klassen</option>
             {choices.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {desk?.needsChoice ? (
+        <label className="mt-2 block text-sm font-medium">Leerplan
+          <select value={planId} onChange={(event) => setPlanId(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-2 text-base font-normal">
+            <option value="">Kies expliciet</option>
+            {desk.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.title} · {plan.context}</option>)}
           </select>
         </label>
       ) : null}
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-chip">
         <span className="block h-full bg-ok" style={{ width: `${(done / Math.max(rows.length, 1)) * 100}%` }} />
       </div>
-      {rows.length === 0 ? <p className="mt-3 text-sm text-muted">Nog geen leerplandoelen voor dit vak. Zoek of importeer ze onder Leerplandoelen.</p> : (
+      {rows.length === 0 ? <p className="mt-3 text-sm text-muted">{desk?.needsChoice && !planId ? "Kies het leerplan. Zonder keuze toont Klopt geen doelen." : "Nog geen leerplandoelen voor deze keuze. Importeer ze onder Leerplankoppelingen, na een voorbeeld."}</p> : (
         <ul className="mt-3 flex flex-col gap-1">
           {rows.map((row) => (
             <li key={row.id} className="flex items-start justify-between gap-2 rounded-xl bg-page px-3 py-2 text-sm">

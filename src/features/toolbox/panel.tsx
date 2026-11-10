@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAuditLog, type AuditLine } from "@/features/audit/api";
-import { clearStaffMfa, getMfaStatus, listMfaStaff, setMfaMode, type MfaPerson } from "@/features/mfa/api";
+import { clearStaffMfa, listMfaStaff, type MfaPerson } from "@/features/mfa/api";
 import { getToolbox, runDueToolboxSync, saveToolbox, syncToolbox, syncToolboxFile, type ToolboxState } from "@/features/toolbox/api";
 import { Button } from "@/components/ui/button";
 import { HelpNote } from "@/components/ui/help-note";
@@ -87,13 +87,11 @@ export function ToolboxPanel() {
 }
 
 export function SecurityPanel() {
-  const [mode, setMode] = useState<"pilot" | "required">("pilot");
   const [staff, setStaff] = useState<MfaPerson[]>([]);
   const [lines, setLines] = useState<AuditLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   function reload() {
-    return Promise.all([getMfaStatus(), listMfaStaff(), getAuditLog()]).then(([state, people, audit]) => {
-      setMode(state.mode);
+    return Promise.all([listMfaStaff(), getAuditLog()]).then(([people, audit]) => {
       setStaff(people);
       setLines(audit);
     });
@@ -107,25 +105,17 @@ export function SecurityPanel() {
       <HelpNote label="Uitleg over accounts">
         <p>Zorgdossiers van minderjarigen horen op een server die de directie of de DPO goedkeurt. Zet dat vast vóór er echte dossiers in staan.</p>
         <ul className="mt-2 flex flex-col gap-1">
-          <li>Een nieuw account kiest zelf een wachtwoord en bevestigt daarna de code uit de schoolmail. Zonder die code komt niemand binnen, ook niet als iemand het adres raadt. Vertrok de mail niet, dan staat de code bij Wachtwoorden.</li>
-          <li>Elke pagina vraagt een aangemeld account. Beheeracties kijken nog eens na of je beheerder bent.</li>
+          <li>De startpagina blijft open zonder aanmelden. Daar staan mededelingen en schoolinfo, geen dossiers of punten.</li>
+          <li>Leerkrachten en het secretariaat bevestigen hun schoolmail. Microsoft 365 telt als bevestigd adres. Leerlingen en ouders krijgen geen extra verificatieplicht.</li>
+          <li>Leerkrachten, het secretariaat en beheerders stellen een authenticator in. Ze blijven aangemeld. Punten, zorg, rapporten en beheer blijven dicht tot dat klaar is. De code blijft 4 uur geldig op dit toestel.</li>
+          <li>Bij het aanzetten krijg je 8 herstelcodes. Schrijf ze op papier. Elk werkt één keer. Zonder telefoon en zonder codes zet een andere beheerder de authenticator uit.</li>
           <li>Een notitie of afspraak in het leerlingvolgsysteem ziet de leerling, tenzij je Intern houden aanvinkt. Dan zien enkel de auteur, het zorgteam en de directie die.</li>
           <li>Rapporten voor leerlingen en ouders verschijnen pas als de periode gepubliceerd is.</li>
           <li>Wachtwoorden van accounts, de mailserver en Toolbox worden versleuteld bewaard. Een wijziging meldt andere sessies af. Wissen van iemand anders stuurt een mail met een code; jij ziet het nieuwe wachtwoord niet.</li>
-          <li>Beheerders en leerkrachten vullen een code in. Die blijft 4 uur geldig op dit toestel. Daarna, of op een ander toestel, volgt de code opnieuw. Leerlingen en ouders slaan die stap over.</li>
-          <li>Bij het aanzetten krijg je 8 herstelcodes. Schrijf ze op papier. Elk werkt één keer als de telefoon weg is.</li>
         </ul>
       </HelpNote>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      <label className="mt-3 flex max-w-md flex-col gap-1.5 text-sm font-medium">Zelf uitzetten
-        <select value={mode} onChange={(event) => {
-          const next = event.target.value === "required" ? "required" : "pilot";
-          setMfaMode({ data: next }).then(() => setMode(next)).catch((caught) => setError(errorText(caught)));
-        }} className="h-11 rounded-xl border border-line bg-surface px-2 font-normal">
-          <option value="pilot">Iemand mag de code zelf uitzetten</option>
-          <option value="required">Niemand mag de code zelf uitzetten</option>
-        </select>
-      </label>
+      <p className="mt-3 text-sm text-muted">De authenticator is verplicht. Zelf uitzetten kan niet. Een andere beheerder zet ze hier uit als telefoon en herstelcodes weg zijn.</p>
       {staff.length > 0 ? (
         <div className="mt-4">
           <h3 className="text-sm font-semibold">Authenticator uitzetten</h3>

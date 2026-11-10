@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
+import { assertStaffMfa } from "@/features/mfa/api";
 import { childrenOfUser, parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Attest, DeliberationSheet, ReportHome, ReportLayout, ReportReleaseYear, ReportStudent, ReportSubject } from "@/features/reports/types";
@@ -78,6 +79,7 @@ function num(value: number | string | null | undefined) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 async function readViewer(sql: any, userId: string, childId = "") {
+  await assertStaffMfa(sql, userId);
   const lens = await readLens(sql, userId);
   if (lens?.kind === "student") {
     const rows = await sql`select class_id from students where id = ${lens.personId} limit 1`;

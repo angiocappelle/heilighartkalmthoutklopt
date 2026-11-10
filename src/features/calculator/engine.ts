@@ -652,6 +652,15 @@ export function evaluate(input: string, ctx: EvalContext = {}): EvalResult {
   }
 }
 
-export function decimalOf(result: EvalOk): string {
-  return formatNumber(result.value);
+export function lintExpression(input: string): string | null {
+  try {
+    const text = input.trim();
+    if (!text) return null;
+    if (text.length > MAX_LENGTH) return "Die invoer is te lang. Houd het onder 400 tekens.";
+    new Parser(tokenize(text)).parse();
+    return null;
+  } catch (error) {
+    if (error instanceof Fail) return error.message;
+    return "Deze invoer is ongeldig.";
+  }
 }

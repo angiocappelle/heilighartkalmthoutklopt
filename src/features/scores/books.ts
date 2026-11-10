@@ -591,7 +591,7 @@ export const copyBookColumns = createServerFn({ method: "POST" })
           insert into assessments (id, class_id, subject_id, teacher_id, period_id, title, kind, max_score, weight, assessed_on, visible_on)
           values (${id}, ${classId}, ${data.subjectId}, ${null}, ${data.periodId}, ${column.title}, ${column.kind}, ${num(column.max_score)}, ${num(column.weight)}, ${when}, ${day(column.visible_on) || null})
         `;
-        await sql`insert into item_goals (item_id, goal_id) select ${id}, goal_id from item_goals where item_id = ${column.id}`;
+        await sql`insert into item_goals (item_id, goal_id, plan_id, plan_version) select ${id}, goal_id, plan_id, plan_version from item_goals where item_id = ${column.id}`;
         made += 1;
       }
       for (const teacher of teachers) await linkTeacher(sql, classId, data.subjectId, teacher.teacher_id);
@@ -634,7 +634,7 @@ async function carryOne(sql: Sql, studentId: string, toClassId: string, subjectI
         insert into assessments (id, class_id, subject_id, teacher_id, period_id, title, kind, max_score, weight, assessed_on, visible_on)
         values (${assessmentId}, ${toClassId}, ${subjectId}, ${null}, ${row.period_id}, ${row.title}, ${row.kind}, ${num(row.max_score)}, ${num(row.weight)}, ${when}, ${day(row.visible_on) || null})
       `;
-      await sql`insert into item_goals (item_id, goal_id) select ${assessmentId}, goal_id from item_goals where item_id = ${row.id}`;
+      await sql`insert into item_goals (item_id, goal_id, plan_id, plan_version) select ${assessmentId}, goal_id, plan_id, plan_version from item_goals where item_id = ${row.id}`;
       created += 1;
     }
     const existing = await sql<{ score: number | string | null; status: string | null; letter: string | null }>`

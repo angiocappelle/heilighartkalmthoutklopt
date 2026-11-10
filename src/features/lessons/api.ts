@@ -1,8 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
+import { assertStaffMfa } from "@/features/mfa/api";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import { readLens } from "@/features/preview/lens";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { goalSnapshot } from "@/features/lessons/goal-stamp";
+import { SCHOOL_SCOPE, contextLine, keepStamp, matchPlans, plansForSubject, statusLabel } from "@/features/lessons/llinkid";
+import { contextForClass, contextForSlot, resolveGoalStamps } from "@/features/lessons/plan-use";
+import { loadCurriculumPlans } from "@/features/lessons/plans-api";
 
 export type LinkKind = "bordboek" | "bookwidgets" | "youtube" | "web" | "presentatie" | "geogebra" | "andere";
 export type LinkAudience = "class" | "staff";
@@ -27,6 +32,7 @@ export type GoalChip = {
   rubriek: string;
   minimum: boolean;
   leerplanCode: string;
+  reviewState?: string;
 };
 
 const linkKinds = new Set<LinkKind>(["bordboek", "bookwidgets", "youtube", "web", "presentatie", "geogebra", "andere"]);
@@ -117,11 +123,17 @@ async function seedCurriculum(sql: Sql) {
   const rows = await sql<{ n: number }>`select count(*)::int as n from curriculum_goals`;
   if (Number(rows[0]?.n ?? 0) > 0) return;
   for (const [llinkid, graad, vak, doel, titel, omschrijving, rubriek, minimum] of seedGoals) {
-    const leerplan = `Katholiek Onderwijs Vlaanderen — ${graad}`;
+    const leerplan = "startset, niet officieel";
     await sql`
-      insert into curriculum_goals (id, llinkid, leerplan_code, doel_code, titel, omschrijving, vak, graad, sleutelcompetentie, is_minimumdoel)
-      values (${crypto.randomUUID()}, ${llinkid}, ${leerplan}, ${doel}, ${titel}, ${omschrijving}, ${vak}, ${graad}, ${rubriek}, ${minimum})
-      on conflict (llinkid) do nothing
+      insert into curriculum_goals (
+        id, llinkid, leerplan_code, doel_code, titel, omschrijving, vak, graad, sleutelcompetentie, is_minimumdoel,
+        source_kind, review_state, school_id
+      )
+      values (
+        ${crypto.randomUUID()}, ${llinkid}, ${leerplan}, ${doel}, ${titel}, ${omschrijving}, ${vak}, ${graad}, ${rubriek}, ${minimum},
+        'onbevestigd', 'controle', 'school'
+      )
+      on conflict (school_id, plan_id, llinkid) do nothing
     `;
   }
 }
@@ -137,6 +149,7 @@ function chip(row: {
   sleutelcompetentie: string;
   is_minimumdoel: unknown;
   leerplan_code: string;
+  review_state?: string;
 }): GoalChip {
   const flag = row.is_minimumdoel;
   return {
@@ -150,10 +163,12 @@ function chip(row: {
     rubriek: row.sleutelcompetentie,
     minimum: flag === true || flag === "t" || flag === "true" || flag === 1,
     leerplanCode: row.leerplan_code,
+    reviewState: row.review_state === "gecontroleerd" || row.review_state === "vervallen" ? row.review_state : "controle",
   };
 }
 
 async function requireStaff(sql: Sql, userId: string): Promise<Who> {
+  await assertStaffMfa(sql, userId);
   const who = await whoOf(sql, userId);
   if (!who.staff) throw new Error("Enkel leerkrachten en beheerders passen dit aan.");
   return who;
@@ -263,13 +278,19 @@ export const saveLessonPack = createServerFn({ method: "POST" })
       `;
       sort += 1;
     }
+    const previousGoals = await sql<{ goal_id: string; plan_id: string; plan_version: string }>`
+      select goal_id, plan_id, plan_version from lesson_goals where slot_id = ${data.slotId} and occurs_on = ${data.occursOn}
+    `;
+    const kept = new Map(previousGoals.map((row) => [row.goal_id, { planId: row.plan_id, version: row.plan_version }]));
+    const slotContext = await contextForSlot(sql, data.slotId);
+    if (!slotContext) throw new Error("Dit lesuur hoort niet bij een klas.");
+    const freshGoals = await resolveGoalStamps(sql, slotContext, data.goalIds, "throw", [...kept.keys()]);
     await sql`delete from lesson_goals where slot_id = ${data.slotId} and occurs_on = ${data.occursOn}`;
-    for (const goalId of data.goalIds) {
-      const found = await sql<{ id: string }>`select id from curriculum_goals where id = ${goalId} limit 1`;
-      if (!found[0]) continue;
+    for (const goal of freshGoals) {
+      const stamp = keepStamp(kept.get(goal.id), goal);
       await sql`
-        insert into lesson_goals (slot_id, occurs_on, goal_id)
-        values (${data.slotId}, ${data.occursOn}, ${goalId})
+        insert into lesson_goals (slot_id, occurs_on, goal_id, plan_id, plan_version)
+        values (${data.slotId}, ${data.occursOn}, ${goal.id}, ${stamp.planId}, ${stamp.version})
         on conflict do nothing
       `;
     }
@@ -303,10 +324,11 @@ export const saveLessonPack = createServerFn({ method: "POST" })
 
 export const searchGoals = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: { query?: string; vak?: string; graad?: string } | undefined) => ({
+  .validator((input: { query?: string; vak?: string; graad?: string; planId?: string } | undefined) => ({
     query: plain(input?.query, 80).toLowerCase(),
     vak: plain(input?.vak, 80),
     graad: plain(input?.graad, 40),
+    planId: plain(input?.planId, 80),
   }))
   .handler(async ({ context, data }): Promise<GoalChip[]> => {
     await ensureSchoolSchema();
@@ -315,12 +337,23 @@ export const searchGoals = createServerFn({ method: "GET" })
     await seedCurriculum(sql);
     await requireStaff(sql, context.userId);
     const needle = data.query ? `%${data.query.replace(/[%_\\]/g, "")}%` : "";
+    if (data.planId) {
+      const owned = await sql<{ id: string }>`
+        select id from curriculum_plans where id = ${data.planId} and school_id = 'school' limit 1
+      `;
+      if (!owned[0]) return [];
+    }
     const rows = await sql<{
-      id: string; llinkid: string; doel_code: string; titel: string; omschrijving: string; vak: string; graad: string; sleutelcompetentie: string; is_minimumdoel: unknown; leerplan_code: string;
+      id: string; llinkid: string; doel_code: string; titel: string; omschrijving: string; vak: string; graad: string; sleutelcompetentie: string; is_minimumdoel: unknown; leerplan_code: string; review_state: string;
     }>`
-      select id, llinkid, doel_code, titel, omschrijving, vak, graad, sleutelcompetentie, is_minimumdoel, leerplan_code
+      select id, llinkid, doel_code, titel, omschrijving, vak, graad, sleutelcompetentie, is_minimumdoel, leerplan_code, review_state
       from curriculum_goals
-      where (${data.vak} = '' or lower(vak) = lower(${data.vak}))
+      where school_id = 'school'
+        and (
+          (${data.planId} <> '' and plan_id = ${data.planId})
+          or (${data.planId} = '' and plan_id = '')
+        )
+        and (${data.vak} = '' or lower(vak) = lower(${data.vak}))
         and (${data.graad} = '' or lower(graad) = lower(${data.graad}))
         and (
           ${needle} = ''
@@ -353,79 +386,9 @@ export const goalFilters = createServerFn({ method: "GET" })
 export const importGoals = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { text?: string }) => ({ text: typeof input.text === "string" ? input.text.slice(0, 200_000) : "" }))
-  .handler(async ({ context, data }) => {
-    await ensureSchoolSchema();
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    const who = await whoOf(sql, context.userId);
-    if (!who.admin) throw new Error("Enkel een beheerder importeert leerplandoelen.");
-    const text = data.text.trim();
-    if (!text) throw new Error("Plak een CSV of JSON.");
-    const rows = text.startsWith("[") ? jsonGoals(text) : csvGoals(text);
-    let saved = 0;
-    for (const row of rows) {
-      await sql`
-        insert into curriculum_goals (id, llinkid, leerplan_code, doel_code, titel, omschrijving, vak, graad, sleutelcompetentie, is_minimumdoel)
-        values (${crypto.randomUUID()}, ${row.llinkid}, ${row.leerplan}, ${row.doel}, ${row.titel || row.omschrijving.slice(0, 80)}, ${row.omschrijving}, ${row.vak}, ${row.graad}, ${row.rubriek}, ${row.minimum})
-        on conflict (llinkid) do update set
-          doel_code = excluded.doel_code,
-          titel = excluded.titel,
-          omschrijving = excluded.omschrijving,
-          vak = excluded.vak,
-          graad = excluded.graad,
-          sleutelcompetentie = excluded.sleutelcompetentie,
-          is_minimumdoel = excluded.is_minimumdoel
-      `;
-      saved += 1;
-    }
-    return `${saved} leerplandoelen bewaard.`;
+  .handler(async () => {
+    throw new Error("Kies een bevestigd leerplan en neem het bestand pas over na het voorbeeld.");
   });
-
-type IncomingGoal = { llinkid: string; vak: string; graad: string; doel: string; titel: string; omschrijving: string; rubriek: string; minimum: boolean; leerplan: string };
-
-function csvGoals(text: string): IncomingGoal[] {
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const start = /llinkid/i.test(lines[0] ?? "") ? 1 : 0;
-  const out: IncomingGoal[] = [];
-  for (const line of lines.slice(start)) {
-    const cell = line.split(";").map((part) => part.trim());
-    if (cell.length < 5 || !cell[0]) continue;
-    out.push({
-      llinkid: cell[0].slice(0, 80),
-      vak: (cell[1] ?? "").slice(0, 80),
-      graad: (cell[2] ?? "").slice(0, 40),
-      doel: (cell[3] ?? "").slice(0, 40),
-      titel: (cell[4] ?? "").slice(0, 160),
-      omschrijving: (cell[4] ?? "").slice(0, 1000),
-      rubriek: (cell[5] ?? "").slice(0, 80),
-      minimum: cell[6] ? !/^nee|false|0|verdiep/i.test(cell[6]) : true,
-      leerplan: `Katholiek Onderwijs Vlaanderen — ${(cell[2] ?? "").slice(0, 40)}`,
-    });
-  }
-  if (out.length === 0) throw new Error("Geen doelen gevonden. Gebruik llinkid;vak;graad;doelCode;omschrijving;rubriek;isMinimumdoel.");
-  return out;
-}
-
-function jsonGoals(text: string): IncomingGoal[] {
-  const parsed = JSON.parse(text) as unknown;
-  if (!Array.isArray(parsed)) throw new Error("JSON moet een lijst zijn.");
-  return parsed.slice(0, 500).map((item) => {
-    const row = item as Record<string, unknown>;
-    const llinkid = plain(row.llinkid, 80);
-    if (!llinkid) throw new Error("Elk doel heeft een llinkid.");
-    return {
-      llinkid,
-      vak: plain(row.vak, 80),
-      graad: plain(row.graad, 40),
-      doel: plain(row.doelCode ?? row.doel_code, 40),
-      titel: plain(row.titel, 160),
-      omschrijving: block(row.omschrijving ?? row.titel, 1000),
-      rubriek: plain(row.rubriek ?? row.sleutelcompetentie, 80),
-      minimum: row.isMinimumdoel !== false,
-      leerplan: plain(row.leerplanCode, 120) || `Katholiek Onderwijs Vlaanderen — ${plain(row.graad, 40)}`,
-    };
-  });
-}
 
 export const listSheets = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -472,16 +435,17 @@ async function readSheet(sql: Sql, id: string) {
     select id, kind, title, url, code, audience from sheet_links where sheet_id = ${id} order by sort
   `;
   const goals = await sql<{
-    id: string; llinkid: string; doel_code: string; titel: string; omschrijving: string; vak: string; graad: string; sleutelcompetentie: string; is_minimumdoel: unknown; leerplan_code: string;
+    id: string; llinkid: string; doel_code: string; titel: string; omschrijving: string; vak: string; graad: string; sleutelcompetentie: string; is_minimumdoel: unknown; leerplan_code: string; plan_id: string; plan_version: string;
   }>`
-    select g.id, g.llinkid, g.doel_code, g.titel, g.omschrijving, g.vak, g.graad, g.sleutelcompetentie, g.is_minimumdoel, g.leerplan_code
+    select g.id, g.llinkid, g.doel_code, g.titel, g.omschrijving, g.vak, g.graad, g.sleutelcompetentie, g.is_minimumdoel, g.leerplan_code,
+      coalesce(sg.plan_id, '') as plan_id, coalesce(sg.plan_version, '') as plan_version
     from sheet_goals sg join curriculum_goals g on g.id = sg.goal_id
     where sg.sheet_id = ${id}
   `;
   return {
     ...sheet,
     links: links.map((row) => ({ id: row.id, kind: linkKind(row.kind), title: row.title, url: row.url, code: row.code, audience: audience(row.audience) })),
-    goals: goals.map(chip),
+    goals: goals.map((row) => ({ ...chip(row), planId: row.plan_id, planVersion: row.plan_version })),
   };
 }
 
@@ -540,9 +504,16 @@ export const saveSheet = createServerFn({ method: "POST" })
       `;
       sort += 1;
     }
+    const previousSheetGoals = await sql<{ goal_id: string; plan_id: string; plan_version: string }>`
+      select goal_id, plan_id, plan_version from sheet_goals where sheet_id = ${id}
+    `;
+    const keptSheet = new Map(previousSheetGoals.map((row) => [row.goal_id, { planId: row.plan_id, version: row.plan_version }]));
     await sql`delete from sheet_goals where sheet_id = ${id}`;
     for (const goalId of data.goalIds) {
-      await sql`insert into sheet_goals (sheet_id, goal_id) values (${id}, ${goalId}) on conflict do nothing`;
+      const snap = await goalSnapshot(sql, goalId);
+      if (!snap) continue;
+      const stamp = keepStamp(keptSheet.get(goalId), snap);
+      await sql`insert into sheet_goals (sheet_id, goal_id, plan_id, plan_version) values (${id}, ${goalId}, ${stamp.planId}, ${stamp.version}) on conflict do nothing`;
     }
     return id;
   });
@@ -584,9 +555,14 @@ export const attachSheet = createServerFn({ method: "POST" })
       `;
       sort += 1;
     }
+    const slotContext = await contextForSlot(sql, data.slotId);
     await sql`delete from lesson_goals where slot_id = ${data.slotId} and occurs_on = ${data.occursOn}`;
-    for (const goal of sheet.goals) {
-      await sql`insert into lesson_goals (slot_id, occurs_on, goal_id) values (${data.slotId}, ${data.occursOn}, ${goal.id}) on conflict do nothing`;
+    if (slotContext) {
+      const allowed = new Set((await resolveGoalStamps(sql, slotContext, sheet.goals.map((goal) => goal.id), "skip")).map((goal) => goal.id));
+      for (const goal of sheet.goals) {
+        if (!allowed.has(goal.id)) continue;
+        await sql`insert into lesson_goals (slot_id, occurs_on, goal_id, plan_id, plan_version) values (${data.slotId}, ${data.occursOn}, ${goal.id}, ${goal.planId}, ${goal.planVersion}) on conflict do nothing`;
+      }
     }
     const topic = sheet.title.slice(0, 200);
     const found = await sql<{ id: string }>`select id from planner_items where slot_id = ${data.slotId} and occurs_on = ${data.occursOn} and kind = 'lesson' limit 1`;
@@ -720,7 +696,7 @@ export const copyLesson = createServerFn({ method: "POST" })
         `
       : [];
     const goals = data.parts.goals
-      ? await sql<{ goal_id: string }>`select goal_id from lesson_goals where slot_id = ${data.slotId} and occurs_on = ${data.occursOn}`
+      ? await sql<{ goal_id: string; plan_id: string; plan_version: string }>`select goal_id, plan_id, plan_version from lesson_goals where slot_id = ${data.slotId} and occurs_on = ${data.occursOn}`
       : [];
     const lesson = await sql<{ id: string; topic: string; homework: string; class_id: string; teacher_id: string | null; title: string }>`
       select id, topic, homework, class_id, teacher_id, title from planner_items
@@ -739,10 +715,11 @@ export const copyLesson = createServerFn({ method: "POST" })
       : [];
     const markGoals = marks.length === 0
       ? []
-      : await sql<{ item_id: string; goal_id: string }>`
-          select item_id, goal_id from item_goals where item_id = any(${marks.map((mark) => mark.id)}::text[])
+      : await sql<{ item_id: string; goal_id: string; plan_id: string; plan_version: string }>`
+          select item_id, goal_id, plan_id, plan_version from item_goals where item_id = any(${marks.map((mark) => mark.id)}::text[])
         `;
     let saved = 0;
+    let dropped = 0;
     for (const target of data.targets) {
       if (target.slotId === data.slotId && target.occursOn === data.occursOn) continue;
       await canTouchSlot(sql, who, target.slotId);
@@ -770,9 +747,17 @@ export const copyLesson = createServerFn({ method: "POST" })
         }
       }
       if (data.parts.goals) {
+        const targetContext = await contextForSlot(sql, target.slotId);
+        const allowed = targetContext
+          ? new Set((await resolveGoalStamps(sql, targetContext, goals.map((goal) => goal.goal_id), "skip")).map((goal) => goal.id))
+          : new Set<string>();
         await sql`delete from lesson_goals where slot_id = ${target.slotId} and occurs_on = ${target.occursOn}`;
         for (const goal of goals) {
-          await sql`insert into lesson_goals (slot_id, occurs_on, goal_id) values (${target.slotId}, ${target.occursOn}, ${goal.goal_id}) on conflict do nothing`;
+          if (!allowed.has(goal.goal_id)) {
+            dropped += 1;
+            continue;
+          }
+          await sql`insert into lesson_goals (slot_id, occurs_on, goal_id, plan_id, plan_version) values (${target.slotId}, ${target.occursOn}, ${goal.goal_id}, ${goal.plan_id}, ${goal.plan_version}) on conflict do nothing`;
         }
       }
       if (data.parts.agenda || data.parts.files) {
@@ -812,15 +797,25 @@ export const copyLesson = createServerFn({ method: "POST" })
             insert into planner_items (id, class_id, title, body, due_on, created_by, kind, scale, slot_id, occurs_on, link_url, teacher_id)
             values (${itemId}, ${slotRow[0].class_id}, ${mark.title}, ${mark.body}, ${target.occursOn}, ${context.userId}, ${mark.kind}, ${mark.scale}, ${target.slotId}, ${target.occursOn}, ${mark.link_url}, ${slotRow[0].teacher_id})
           `;
+          const targetContext = await contextForSlot(sql, target.slotId);
+          const markIds = markGoals.filter((row) => row.item_id === mark.id).map((row) => row.goal_id);
+          const allowed = targetContext
+            ? new Set((await resolveGoalStamps(sql, targetContext, markIds, "skip")).map((goal) => goal.id))
+            : new Set<string>();
           for (const goal of markGoals.filter((row) => row.item_id === mark.id)) {
-            await sql`insert into item_goals (item_id, goal_id) values (${itemId}, ${goal.goal_id}) on conflict do nothing`;
+            if (!allowed.has(goal.goal_id)) {
+              dropped += 1;
+              continue;
+            }
+            await sql`insert into item_goals (item_id, goal_id, plan_id, plan_version) values (${itemId}, ${goal.goal_id}, ${goal.plan_id}, ${goal.plan_version}) on conflict do nothing`;
           }
         }
       }
       saved += 1;
     }
     const skipped = data.targets.length - saved;
-    return skipped > 0 ? `${saved} lesmomenten ingevuld. ${skipped} al ingevuld en overgeslagen.` : `${saved} lesmomenten ingevuld.`;
+    const base = skipped > 0 ? `${saved} lesmomenten ingevuld. ${skipped} al ingevuld en overgeslagen.` : `${saved} lesmomenten ingevuld.`;
+    return dropped > 0 ? `${base} ${dropped} doelen niet gekopieerd: het leerplan past niet bij die klas.` : base;
   });
 
 export const getItemGoals = createServerFn({ method: "GET" })
@@ -848,29 +843,114 @@ export const setItemGoals = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     await requireStaff(sql, context.userId);
+    const planner = await sql<{ class_id: string; slot_id: string | null }>`
+      select class_id, slot_id from planner_items where id = ${data.itemId} limit 1
+    `;
+    const assessment = planner[0]
+      ? []
+      : await sql<{ class_id: string; subject_id: string }>`select class_id, subject_id from assessments where id = ${data.itemId} limit 1`;
+    const lesson = planner[0]?.slot_id
+      ? await contextForSlot(sql, planner[0].slot_id)
+      : planner[0]
+        ? await contextForClass(sql, planner[0].class_id, "", "")
+        : assessment[0]
+          ? await contextForClass(sql, assessment[0].class_id, assessment[0].subject_id, "")
+          : null;
+    if (!lesson) throw new Error("Die evaluatie hoort niet bij een klas.");
+    const previous = await sql<{ goal_id: string; plan_id: string; plan_version: string }>`
+      select goal_id, plan_id, plan_version from item_goals where item_id = ${data.itemId}
+    `;
+    const kept = new Map(previous.map((row) => [row.goal_id, { planId: row.plan_id, version: row.plan_version }]));
+    const fresh = await resolveGoalStamps(sql, lesson, data.goalIds, "throw", [...kept.keys()]);
     await sql`delete from item_goals where item_id = ${data.itemId}`;
-    for (const goalId of data.goalIds) {
-      await sql`insert into item_goals (item_id, goal_id) values (${data.itemId}, ${goalId}) on conflict do nothing`;
+    for (const goal of fresh) {
+      const stamp = keepStamp(kept.get(goal.id), goal);
+      await sql`insert into item_goals (item_id, goal_id, plan_id, plan_version) values (${data.itemId}, ${goal.id}, ${stamp.planId}, ${stamp.version}) on conflict do nothing`;
     }
   });
 
+export type CoverageRow = {
+  id: string;
+  llinkid: string;
+  doelCode: string;
+  titel: string;
+  graad: string;
+  minimum: boolean;
+  planned: number;
+  evaluated: number;
+  tone: string;
+};
+
+export type CoverageResult = {
+  note: string;
+  needsChoice: boolean;
+  plans: { id: string; title: string; context: string }[];
+  rows: CoverageRow[];
+};
+
 export const getCoverage = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: { subject?: string; className?: string } | undefined) => ({
+  .validator((input: { subject?: string; className?: string; planId?: string } | undefined) => ({
     subject: plain(input?.subject, 80),
     className: plain(input?.className, 40),
+    planId: plain(input?.planId, 80),
   }))
-  .handler(async ({ context, data }) => {
+  .handler(async ({ context, data }): Promise<CoverageResult> => {
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     await seedCurriculum(sql);
     await requireStaff(sql, context.userId);
-    const goals = await sql<{ id: string; llinkid: string; doel_code: string; titel: string; graad: string; is_minimumdoel: unknown }>`
-      select id, llinkid, doel_code, titel, graad, is_minimumdoel from curriculum_goals
-      where lower(vak) = lower(${data.subject})
-      order by graad, doel_code
-    `;
+    const subjects = await sql<{ id: string }>`select id from subjects where lower(name) = lower(${data.subject}) limit 1`;
+    const plans = await loadCurriculumPlans(sql);
+    const subjectPlans = plansForSubject(plans, { schoolId: SCHOOL_SCOPE, subjectId: subjects[0]?.id ?? "", subjectName: data.subject });
+    let chosenIds: string[] = [];
+    let needsChoice = false;
+    let menu = subjectPlans;
+    let note = "Deze doelen zijn een startset. Ze zijn niet officieel gecontroleerd.";
+    const labelOf = (plan: (typeof subjectPlans)[number]) => statusLabel(plan.goalCount === 0 ? "bron" : plan.status === "gecontroleerd" ? "gecontroleerd" : "controle", plan.versionLabel);
+    if (data.className) {
+      const classes = await sql<{ id: string }>`select id from school_classes where name = ${data.className} limit 1`;
+      const lesson = classes[0] ? await contextForClass(sql, classes[0].id, subjects[0]?.id ?? "", data.subject) : null;
+      if (!lesson) note = "Die klas staat niet in de administratie. Onderstaande startset is niet officieel gecontroleerd.";
+      else {
+        const hit = matchPlans(plans, lesson);
+        if (hit.kind === "one") {
+          chosenIds = [hit.plan.id];
+          menu = [hit.plan];
+          note = `${hit.plan.title}. ${labelOf(hit.plan)}`;
+        } else if (hit.kind === "many") {
+          needsChoice = true;
+          menu = hit.plans;
+          const chosen = hit.plans.find((plan) => plan.id === data.planId);
+          chosenIds = chosen ? [chosen.id] : [];
+          note = chosen ? `${chosen.title}. ${labelOf(chosen)}` : "Meerdere leerplannen passen bij deze klas. Kies er één. Klopt gokt niet.";
+        } else {
+          menu = [];
+          note = "Geen leerplan voor deze klas. De startset hieronder is niet officieel gecontroleerd.";
+        }
+      }
+    } else if (subjectPlans.length > 1) {
+      needsChoice = true;
+      menu = subjectPlans;
+      const chosen = subjectPlans.find((plan) => plan.id === data.planId);
+      chosenIds = chosen ? [chosen.id] : [];
+      note = chosen ? `${chosen.title}. ${labelOf(chosen)}` : "Meerdere leerplannen voor dit vak. Kies er één, of kies eerst een klas.";
+    } else if (subjectPlans.length === 1) {
+      chosenIds = [subjectPlans[0].id];
+      menu = subjectPlans;
+      note = `${subjectPlans[0].title}. ${labelOf(subjectPlans[0])} Kies een klas als de graad of richting uitmaakt.`;
+    }
+    const goals = needsChoice && chosenIds.length === 0
+      ? []
+      : await sql<{ id: string; llinkid: string; doel_code: string; titel: string; graad: string; is_minimumdoel: unknown }>`
+          select id, llinkid, doel_code, titel, graad, is_minimumdoel from curriculum_goals
+          where school_id = ${SCHOOL_SCOPE}
+            and lower(vak) = lower(${data.subject})
+            and (${chosenIds.length} = 0 or plan_id = any(${chosenIds}::text[]))
+            and (${chosenIds.length} > 0 or plan_id = '')
+          order by graad, doel_code
+        `;
     const lessonRows = await sql<{ goal_id: string; n: number }>`
       select lg.goal_id, count(distinct lg.slot_id || lg.occurs_on::text)::int as n
       from lesson_goals lg
@@ -891,20 +971,25 @@ export const getCoverage = createServerFn({ method: "GET" })
     `;
     const lessons = new Map(lessonRows.map((row) => [row.goal_id, Number(row.n)]));
     const tests = new Map(testRows.map((row) => [row.goal_id, Number(row.n)]));
-    return goals.map((goal) => {
-      const planned = lessons.get(goal.id) ?? 0;
-      const evaluated = tests.get(goal.id) ?? 0;
-      const tone = planned > 0 && evaluated > 0 ? "groen" : planned > 0 ? "oranje" : "grijs";
-      return {
-        id: goal.id,
-        llinkid: goal.llinkid,
-        doelCode: goal.doel_code,
-        titel: goal.titel,
-        graad: goal.graad,
-        minimum: goal.is_minimumdoel === true || goal.is_minimumdoel === "t",
-        planned,
-        evaluated,
-        tone,
-      };
-    });
+    return {
+      note,
+      needsChoice,
+      plans: menu.map((plan) => ({ id: plan.id, title: plan.title, context: contextLine(plan) })),
+      rows: goals.map((goal) => {
+        const planned = lessons.get(goal.id) ?? 0;
+        const evaluated = tests.get(goal.id) ?? 0;
+        const tone = planned > 0 && evaluated > 0 ? "groen" : planned > 0 ? "oranje" : "grijs";
+        return {
+          id: goal.id,
+          llinkid: goal.llinkid,
+          doelCode: goal.doel_code,
+          titel: goal.titel,
+          graad: goal.graad,
+          minimum: goal.is_minimumdoel === true || goal.is_minimumdoel === "t",
+          planned,
+          evaluated,
+          tone,
+        };
+      }),
+    };
   });

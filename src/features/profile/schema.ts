@@ -157,6 +157,9 @@ async function apply(): Promise<void> {
   `;
   await sql`alter table school_classes add column if not exists grade text not null default ''`;
   await sql`alter table school_classes add column if not exists closed_on text not null default ''`;
+  await sql`alter table school_classes add column if not exists stroom text not null default ''`;
+  await sql`alter table school_classes add column if not exists finaliteit text not null default ''`;
+  await sql`alter table school_classes add column if not exists richting text not null default ''`;
   await sql`alter table evaluation_periods add column if not exists year_label text not null default ''`;
   await sql`
     create table if not exists school_years (
@@ -945,6 +948,48 @@ async function apply(): Promise<void> {
   `;
   await sql`create index if not exists curriculum_goals_vak_idx on curriculum_goals (vak, graad)`;
   await sql`create index if not exists curriculum_goals_llinkid_idx on curriculum_goals (llinkid)`;
+  await sql`alter table curriculum_goals add column if not exists plan_id text not null default ''`;
+  await sql`alter table curriculum_goals add column if not exists source_kind text not null default 'onbevestigd'`;
+  await sql`alter table curriculum_goals add column if not exists review_state text not null default 'controle'`;
+  await sql`alter table curriculum_goals add column if not exists version_label text not null default ''`;
+  await sql`alter table curriculum_goals add column if not exists source_url text not null default ''`;
+  await sql`alter table curriculum_goals add column if not exists school_id text not null default 'school'`;
+  await sql`alter table curriculum_goals drop constraint if exists curriculum_goals_llinkid_key`;
+  await sql`create unique index if not exists curriculum_goals_plan_code_idx on curriculum_goals (school_id, plan_id, llinkid)`;
+  await sql`
+    update curriculum_goals
+    set leerplan_code = 'startset, niet officieel'
+    where coalesce(plan_id, '') = ''
+      and source_kind = 'onbevestigd'
+      and review_state is distinct from 'gecontroleerd'
+      and leerplan_code like 'Katholiek Onderwijs Vlaanderen — %'
+      and llinkid like 'LLK-%'
+  `;
+  await sql`
+    create table if not exists curriculum_plans (
+      id text primary key,
+      school_id text not null default 'school',
+      subject_id text not null default '',
+      subject_name text not null,
+      graad text not null default '',
+      stroom text not null default '',
+      finaliteit text not null default '',
+      richting text not null default '',
+      title text not null,
+      plan_code text not null default '',
+      version_label text not null default '',
+      valid_from text not null default '',
+      valid_until text not null default '',
+      source_url text not null,
+      status text not null default 'bron',
+      confirmed_by text not null default '',
+      confirmed_name text not null default '',
+      confirmed_at timestamptz not null default now(),
+      superseded_by text not null default '',
+      active boolean not null default true
+    )
+  `;
+  await sql`create index if not exists curriculum_plans_school_idx on curriculum_plans (school_id, subject_id)`;
   await sql`
     create table if not exists lesson_briefs (
       slot_id text not null,
@@ -1026,6 +1071,12 @@ async function apply(): Promise<void> {
       primary key (sheet_id, goal_id)
     )
   `;
+  await sql`alter table lesson_goals add column if not exists plan_id text not null default ''`;
+  await sql`alter table lesson_goals add column if not exists plan_version text not null default ''`;
+  await sql`alter table item_goals add column if not exists plan_id text not null default ''`;
+  await sql`alter table item_goals add column if not exists plan_version text not null default ''`;
+  await sql`alter table sheet_goals add column if not exists plan_id text not null default ''`;
+  await sql`alter table sheet_goals add column if not exists plan_version text not null default ''`;
   const { ownerEmail, ensureOwnerAccount } = await import("@/lib/owner.server");
   const owner = ownerEmail();
   if (owner) {
@@ -1033,12 +1084,6 @@ async function apply(): Promise<void> {
     await sql`update students set user_id = null where lower(email) = ${owner} or user_id in (select id from "user" where lower(email) = ${owner})`;
     await sql`update students set email = '' where lower(email) = ${owner}`;
     await sql`update guardians set user_id = null where lower(email) = ${owner} or user_id in (select id from "user" where lower(email) = ${owner})`;
-    await sql`
-      insert into staff_roles (user_id, role, duty)
-      select id, 'admin', 'beheerder' from "user" where lower(email) = ${owner}
-      on conflict (user_id) do update set role = 'admin', duty = 'beheerder'
-    `;
-    await sql`delete from mail_confirms where email = ${owner}`;
     await sql`update "user" set "emailVerified" = true where lower(email) = ${owner}`;
   }
 }

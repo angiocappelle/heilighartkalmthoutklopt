@@ -231,7 +231,23 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
   }
   if (state.owner && state.rescue) return <OwnerPassword />;
   if (!state.staff && !state.owner && hasGateSessionMarker() && !hasSchoolLogin()) return <SchoolSignIn />;
-  return <>{chrome}{children}</>;
+  const setupDue = state.staff && !state.microsoft && !state.enrolled;
+  return (
+    <>
+      {state.emailDue || setupDue ? (
+        <div className="border-b border-ihh-orange/30 bg-ihh-orange-soft px-3 py-3 text-sm text-ihh-orange-ink">
+          <p className="font-semibold">Nog één stap voor je leerkrachtenwerk</p>
+          <p className="mt-1">
+            {state.emailDue ? "Bevestig je schoolmail. " : ""}
+            {setupDue ? "Stel daarna de authenticator in. " : ""}
+            Je blijft aangemeld. De startpagina blijft open. Punten, zorg, rapporten en beheer wachten tot dit klaar is.
+          </p>
+          <Link to="/profiel" hash="tweestaps" className="mt-2 inline-flex h-10 items-center font-semibold text-ihh-blue">Naar je profiel</Link>
+        </div>
+      ) : null}
+      {chrome}{children}
+    </>
+  );
 }
 
 type Setup = { secret: string; qr: string; email: string };
@@ -295,6 +311,50 @@ export function MfaReminder() {
   );
 }
 
+export function SchoolMailCard() {
+  const [state, setState] = useState<MfaState | null>(null);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    getMfaStatus().then(setState).catch((caught) => setError(errorText(caught)));
+  }, []);
+
+  if (!state?.emailDue) return null;
+  return (
+    <section id="schoolmail" className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <h2 className="font-semibold">Schoolmail bevestigen</h2>
+      <p className="mt-1 text-sm text-muted">Leerkrachten en het secretariaat doen dit één keer. Een Microsoft 365-aanmelding telt als bevestigd adres. Leerlingen en ouders hebben deze extra stap niet.</p>
+      {note ? <p className="mt-2 text-sm text-ok">{note}</p> : null}
+      {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+      <div className="mt-3 flex flex-col gap-3">
+        <Button type="button" variant="outline" loading={busy} onClick={() => {
+          setBusy(true);
+          setError(null);
+          resendMailCode()
+            .then((next) => setNote(next.mailed ? `De code is onderweg naar ${state.email}.` : "De mail is niet vertrokken. Het secretariaat ziet de code en geeft die alleen aan jou."))
+            .catch((caught) => setError(errorText(caught)))
+            .finally(() => setBusy(false));
+        }}>Stuur een code</Button>
+        <form className="flex flex-col gap-3" onSubmit={(event) => {
+          event.preventDefault();
+          setBusy(true);
+          setError(null);
+          confirmMailCode({ data: code })
+            .then(() => window.location.assign("/profiel"))
+            .catch((caught) => setError(errorText(caught)))
+            .finally(() => setBusy(false));
+        }}>
+          <Input label="Code uit de mail" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} />
+          <Button type="submit" loading={busy}>Code bevestigen</Button>
+        </form>
+      </div>
+    </section>
+  );
+}
+
 export function MfaSetup() {
   const [open, setOpen] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -338,7 +398,7 @@ export function MfaSetup() {
           <li>Vul de 6 cijfers in en schrijf de 8 herstelcodes op papier.</li>
         </ol>
         <p className="mt-2 text-sm text-muted">Telefoon kwijt? Een herstelcode werkt één keer. Zonder codes zet een andere beheerder de authenticator uit onder Beveiliging, waarna je ze opnieuw koppelt.</p>
-        <p className="mt-2 text-sm">{state.enrolled ? (state.verified ? "Dit toestel is bevestigd." : "Dit toestel moet nog een code invullen.") : "Je komt wel binnen zolang dit uitstaat."}</p>
+        <p className="mt-2 text-sm">{state.enrolled ? (state.verified ? "Dit toestel is bevestigd." : "Dit toestel moet nog een code invullen.") : "De startpagina blijft open. Punten, zorg, rapporten en beheer blijven dicht tot de authenticator aan staat."}</p>
         <Button type="button" className="mt-3" onClick={() => setOpen(true)}>{state.enrolled ? "Authenticator beheren" : "Authenticator instellen"}</Button>
       </section>
     );

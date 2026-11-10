@@ -1,0 +1,1 @@
+import{i as e,o as t}from"./middleware-DHiI9AO-.js";var n=e({method:`GET`}).handler(t(`39054c11305478f87a819d7c9f08cfb3cfe0c6a7d35d830f10c1aa1988abd5f9`));export{n as t};

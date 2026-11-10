@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/rekentoestel",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Rekentoestel — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 154,
+      "bodyTextHash": "6839234ed94fd6916ff951111ec58eeca1c5efef3c75f484de9baea90d121210",
+      "bodyTextPrefix": "Start Vakken Berichten Agenda Menu Aanmelden Rekentoestel Meld j",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/rekentoestel-smoke.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Rekentoestel — Klopt",
+      "hasCanvas": false,
+      "bodyTextLen": 154,
+      "bodyTextHash": "336edd15a7987850c301af7bf9e129c5fa155c87b2bb828a3fd09f066d477afe",
+      "bodyTextPrefix": "Aanmelden Start Agenda Punten Berichten Meer Rekentoestel Meld j",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/rekentoestel-smoke-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/rekentoestel-smoke.json"
+}

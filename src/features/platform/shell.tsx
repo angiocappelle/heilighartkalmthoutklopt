@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, BookOpen, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Menu, Monitor, MoreHorizontal, Search, Users } from "lucide-react";
+import { Bell, BookOpen, Calculator, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Menu, Monitor, MoreHorizontal, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { jumpTargets, pinChoices, primaryModules } from "@/features/platform/modules";
 import { getNavBar, saveNavPins } from "@/features/platform/nav-api";
@@ -9,7 +9,7 @@ import type { StartDashboard } from "@/features/start/types";
 import { getMyCourses } from "@/features/courses/api";
 import type { CourseCard } from "@/features/courses/types";
 import { getUnreadCount } from "@/features/messages/api";
-import { guide } from "@/features/guide/chapters";
+import { guide, chapterAnchor, audienceLabel, type GuideAudience } from "@/features/guide/chapters";
 import { getNotices, type NoticeItem } from "@/features/platform/notices";
 import { clearView, getViewState, setView } from "@/features/preview/api";
 import { getFamilySwitch } from "@/features/profile/api";
@@ -63,16 +63,17 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
     { id: "zorg", title: "Zorg", detail: "Leerlingvolgsysteem", href: "/zorg" },
     { id: "vakken", title: "Vakken", detail: "Lesmateriaal en opdrachten", href: "/vakken" },
     { id: "mijn-vakken", title: "Klassen en collega's", detail: "Klassen en collega's bij je vak", href: "/mijn-vakken" },
-    { id: "handleiding", title: "Handleiding", detail: "Voor leerlingen en leerkrachten", href: "/handleiding" },
+    { id: "handleiding", title: "Handleiding", detail: "Voor leerlingen, ouders en leerkrachten", href: "/handleiding" },
     { id: "archief", title: "Vorig schooljaar", detail: "Een afgesloten jaar bekijken", href: "/vorig-jaar" },
     { id: "profiel", title: "Profiel", detail: "Account en beheer", href: "/profiel" },
+    { id: "rekentoestel", title: "Rekentoestel", detail: "Rekenen, grafieken en statistiek", href: "/rekentoestel" },
   ];
-  const chapters: Hit[] = (["leerling", "leerkracht"] as const).flatMap((audience) =>
+  const chapters: Hit[] = (["leerling", "ouder", "leerkracht"] as const).flatMap((audience: GuideAudience) =>
     guide[audience].map((chapter) => ({
-      id: `${audience}-${chapter.id}`,
+      id: chapterAnchor(audience, chapter.id),
       title: chapter.title,
-      detail: audience === "leerling" ? "Handleiding leerling" : "Handleiding leerkracht",
-      href: `/handleiding#${chapter.id}`,
+      detail: `Handleiding ${audienceLabel[audience].toLowerCase()}`,
+      href: `/handleiding#${chapterAnchor(audience, chapter.id)}`,
     })),
   );
   const jumps: Hit[] = jumpTargets.map((target) => ({
@@ -186,15 +187,15 @@ function FamilySwitch({ viewingParent }: { viewingParent: boolean }) {
 }
 
 function ProfileBubble({ path, viewing }: { path: string; viewing: { name: string } | null }) {
-  const { user, isPending } = useCurrentUserState();
-  if (!isPending && !user) {
+  const { user } = useCurrentUserState();
+  if (!user) {
     return <Link to="/login" className={`${navButton} px-3`}>Aanmelden</Link>;
   }
   const name = viewing?.name || user?.displayName || user?.primaryEmail || "";
   const initials = name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "·";
   return (
     <Link to="/profiel" aria-label={viewing ? `Je bekijkt ${name}` : "Profiel"} title={name} className={`flex size-10 items-center justify-center rounded-full ${path.startsWith("/profiel") ? "bg-on-primary/15" : ""}`}>
-      <span className={`flex size-8 items-center justify-center rounded-full text-sm font-semibold text-ink ${viewing ? "bg-white" : "bg-ihh-orange"}`}>{isPending ? "" : initials}</span>
+      <span className={`flex size-8 items-center justify-center rounded-full text-sm font-semibold text-ink ${viewing ? "bg-white" : "bg-ihh-orange"}`}>{initials}</span>
     </Link>
   );
 }
@@ -247,7 +248,7 @@ function MoreSheet({ path }: { path: string }) {
       setStaff(bar.staff);
     }).catch(() => undefined);
   }, [user?.id, isPending]);
-  const moreActive = ["/vakken", "/vak/", "/afwezigheden", "/rapporten", "/reservaties", "/zorg", "/oudercontact", "/admin", "/profiel", "/handleiding", "/mijn-vakken"].some((item) => path === item || path.startsWith(item));
+  const moreActive = ["/vakken", "/vak/", "/afwezigheden", "/rapporten", "/reservaties", "/zorg", "/oudercontact", "/admin", "/profiel", "/handleiding", "/mijn-vakken", "/rekentoestel"].some((item) => path === item || path.startsWith(item));
   const extra = ["vakken", "afwezigheden", "rapporten", ...(staff ? ["reservaties"] : []), "zorg", ...(contact ? ["oudercontact"] : [])];
   return (
     <Dialog.Root>
@@ -275,6 +276,11 @@ function MoreSheet({ path }: { path: string }) {
             {desk ? (
               <Dialog.Close asChild>
                 <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`flex h-12 items-center rounded-xl px-3 text-base font-semibold ${path.startsWith("/admin") ? "bg-ihh-blue-soft text-ihh-blue" : "text-ihh-blue"}`}>Administratie</Link>
+              </Dialog.Close>
+            ) : null}
+            {!(contact && !staff) ? (
+              <Dialog.Close asChild>
+                <Link to="/rekentoestel" className={`flex h-12 items-center rounded-xl px-3 text-base ${path.startsWith("/rekentoestel") ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`}>Rekentoestel</Link>
               </Dialog.Close>
             ) : null}
             <Dialog.Close asChild>
@@ -557,6 +563,7 @@ function CoursesMenu({ path, canPin }: { path: string; canPin: boolean }) {
 function ToolButtons({ data, path, viewing }: { data?: StartDashboard; path: string; viewing: { name: string } | null }) {
   return (
     <>
+      <CalcLink path={path} />
       <AdminMark />
       <Notices />
       <SearchDialog data={data} path={path} />
@@ -566,6 +573,26 @@ function ToolButtons({ data, path, viewing }: { data?: StartDashboard; path: str
       <AccountMenu />
       <ProfileBubble path={path} viewing={viewing} />
     </>
+  );
+}
+
+function CalcLink({ path }: { path: string }) {
+  const { user, isPending } = useCurrentUserState();
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (isPending || !user) {
+      setShow(false);
+      return;
+    }
+    getNavBar().then((bar) => setShow(!(bar.contact && !bar.staff))).catch(() => setShow(true));
+  }, [user?.id, isPending]);
+  if (!show) return null;
+  const active = path.startsWith("/rekentoestel");
+  return (
+    <Link to="/rekentoestel" className={`${navButton} px-2 ${active ? "bg-on-primary/15" : ""}`} aria-label="Rekentoestel" aria-current={active ? "page" : undefined}>
+      <Calculator className="size-4" aria-hidden />
+      <span className="hidden sm:inline">Rekentoestel</span>
+    </Link>
   );
 }
 

@@ -2,6 +2,7 @@ import type { Sql } from "@/lib/db";
 import type { AccessPerson, MailLink, MailLog, SentMail } from "@/features/profile/types";
 import { passwordProblem } from "@/features/profile/password-rules";
 import { open, seal } from "@/lib/secret-box.server";
+import { codeFailure } from "@/features/security/access-policy";
 
 type Kind = AccessPerson["kind"];
 
@@ -203,6 +204,12 @@ export async function requestByEmail(sql: Sql, email: string): Promise<void> {
   const users = await sql<{ id: string; name: string }>`select id, name from "user" where lower(email) = ${email} limit 1`;
   const user = users[0];
   if (!user) return;
+  const recent = await sql<{ id: string }>`
+    select id from password_resets
+    where lower(email) = ${email} and used_at is null and created_at > now() - interval '60 seconds'
+    limit 1
+  `;
+  if (recent[0]) return;
   await issue(sql, email, user.name, false);
 }
 
@@ -391,11 +398,6 @@ export async function mailConfirmState(sql: Sql, userId: string): Promise<{ need
   if (email === ownerEmail()) {
     await sql`delete from mail_confirms where email = ${email}`;
     await sql`update "user" set "emailVerified" = true where id = ${userId}`;
-    await sql`
-      insert into staff_roles (user_id, role, duty)
-      values (${userId}, 'admin', 'beheerder')
-      on conflict (user_id) do update set role = 'admin', duty = 'beheerder'
-    `;
     return { needed: false, email, mailed: true };
   }
   const confirmed = users[0]?.verified === true || users[0]?.verified === "t" || users[0]?.verified === "true";
@@ -416,15 +418,15 @@ async function takeConfirm(sql: Sql, email: string, code: string): Promise<void>
   `;
   const row = rows[0];
   if (!row || !row.code_hash) throw new Error("Die code is verlopen. Vraag een nieuwe.");
-  if (Number(row.attempts) >= 5) throw new Error("Te veel pogingen. Vraag een nieuwe code.");
+  if (Number(row.attempts) >= 8) throw new Error("Te veel verkeerde codes. Vraag een nieuwe mail. Je account is niet geblokkeerd.");
+  const failure = codeFailure(Number(row.attempts));
   if (!(await sameHash(await codeHashOf(code), row.code_hash))) {
-    const next = Number(row.attempts) + 1;
-    if (next >= 5) {
-      await sql`update mail_confirms set attempts = 5, code_hash = '' where email = ${email}`;
-      throw new Error("Te veel pogingen. Vraag een nieuwe code.");
+    if (failure.lockCode) {
+      await sql`update mail_confirms set attempts = 8, code_hash = '' where email = ${email}`;
+      throw new Error(failure.message);
     }
-    await sql`update mail_confirms set attempts = ${next} where email = ${email}`;
-    throw new Error("Die code klopt niet.");
+    await sql`update mail_confirms set attempts = ${Number(row.attempts) + 1} where email = ${email}`;
+    throw new Error(failure.message);
   }
   await sql`delete from mail_confirms where email = ${email}`;
 }
@@ -572,16 +574,16 @@ async function takeResetCode(sql: Sql, email: string, code: string): Promise<voi
     limit 1
   `;
   const row = rows[0];
-  if (!row || !row.code_hash) throw new Error("Die code is verlopen of al gebruikt. Vraag de school om een nieuwe mail.");
-  if (Number(row.attempts) >= 5) throw new Error("Te veel pogingen. Vraag een nieuwe mail.");
+  if (!row || !row.code_hash) throw new Error("Die code is verlopen of al gebruikt. Vraag de school om een nieuwe mail. Je account is niet geblokkeerd.");
+  const failure = codeFailure(Number(row.attempts));
+  if (Number(row.attempts) >= 8) throw new Error(failure.message);
   if (!(await sameHash(await codeHashOf(code), row.code_hash))) {
-    const next = Number(row.attempts) + 1;
-    if (next >= 5) {
-      await sql`update password_resets set attempts = 5, used_at = now(), code_hash = '' where id = ${row.id}`;
-      throw new Error("Te veel pogingen. Vraag een nieuwe mail.");
+    if (failure.lockCode) {
+      await sql`update password_resets set attempts = 8, used_at = now(), code_hash = '' where id = ${row.id}`;
+      throw new Error(failure.message);
     }
-    await sql`update password_resets set attempts = ${next} where id = ${row.id}`;
-    throw new Error("Die code klopt niet.");
+    await sql`update password_resets set attempts = ${Number(row.attempts) + 1} where id = ${row.id}`;
+    throw new Error(failure.message);
   }
   await sql`update password_resets set used_at = now() where id = ${row.id}`;
 }

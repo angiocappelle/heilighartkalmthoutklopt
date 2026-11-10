@@ -43,6 +43,16 @@ function brusselsToday(now = new Date()): string {
 }
 
 export const getStartDashboard = createServerFn({ method: "GET" }).handler(async (): Promise<StartDashboard> => {
+  try {
+    const { getSessionUser } = await import("@/lib/auth/verify.server");
+    const { findLock } = await import("@/features/exam/guard.server");
+    const user = await getSessionUser();
+    if (user && (await findLock(user.id))) {
+      return { today: brusselsToday(), courses: [], links: [], notices: [], duties: [], weeks: [] };
+    }
+  } catch {
+    // Zonder sessie blijft de gewone startpagina beschikbaar.
+  }
   await ensureSchoolSchema();
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();

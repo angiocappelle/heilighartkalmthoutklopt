@@ -160,3 +160,22 @@ export function sanitizeBody(input: unknown): CalcBody | { error: string } {
 export function localKey(userId: string): string {
   return `klopt-calc-v1:${userId}`;
 }
+
+export function clampView(view: { xmin: number; xmax: number; ymin: number; ymax: number }) {
+  const axis = (min: number, max: number) => {
+    if (!Number.isFinite(min) || !Number.isFinite(max) || !(max > min)) return [-10, 10] as const;
+    const span = max - min;
+    if (span < 1e-4) {
+      const mid = (min + max) / 2;
+      return [mid - 5e-5, mid + 5e-5] as const;
+    }
+    if (span > 1e6) {
+      const mid = (min + max) / 2;
+      return [mid - 5e5, mid + 5e5] as const;
+    }
+    return [min, max] as const;
+  };
+  const [xmin, xmax] = axis(view.xmin, view.xmax);
+  const [ymin, ymax] = axis(view.ymin, view.ymax);
+  return { xmin, xmax, ymin, ymax };
+}

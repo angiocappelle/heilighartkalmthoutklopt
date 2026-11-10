@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { recordAudit } from "@/features/audit/log";
-import { ensureSchoolSchema } from "@/features/profile/schema";
 import { passwordProblem } from "@/features/profile/password-rules";
+import { ensureSchoolSchema } from "@/features/profile/schema";
 import { makeSecret, otpauthUri, verifyTotp } from "@/features/mfa/totp";
+import { CODE_LIMIT, emailAccepted, mustUseMfa, mustVerifyEmail, protectedDecision, type Person } from "@/features/security/access-policy";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 
@@ -17,13 +18,14 @@ export type MfaState = {
   secret: string;
   email: string;
   qr: string;
+  emailDue: boolean;
 };
 
 export type MfaPerson = { userId: string; name: string; email: string };
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-async function staffOf(sql: Sql, userId: string): Promise<boolean> {
+async function personOf(sql: Sql, userId: string): Promise<Person> {
   const users = await sql<{ email: string }>`select email from "user" where id = ${userId} limit 1`;
   const address = users[0]?.email?.trim().toLowerCase() ?? "";
   if (address) {
@@ -32,10 +34,20 @@ async function staffOf(sql: Sql, userId: string): Promise<boolean> {
       where lower(email) = ${address} and (user_id is null or user_id = ${userId})
     `;
   }
-  const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} limit 1`;
-  if (admin[0]) return true;
+  const duty = await sql<{ duty: string }>`select duty from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
   const teacher = await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`;
-  return Boolean(teacher[0]);
+  const student = await sql<{ id: string }>`select id from students where user_id = ${userId} limit 1`;
+  const parent = await sql<{ id: string }>`select id from guardians where user_id = ${userId} limit 1`;
+  return {
+    teacher: Boolean(teacher[0]),
+    duty: duty[0]?.duty ?? "",
+    student: Boolean(student[0]),
+    parent: Boolean(parent[0]),
+  };
+}
+
+async function staffOf(sql: Sql, userId: string): Promise<boolean> {
+  return mustUseMfa(await personOf(sql, userId));
 }
 
 async function modeOf(sql: Sql): Promise<"pilot" | "required"> {
@@ -71,7 +83,7 @@ async function rememberSession(sql: Sql, userId: string, sessionId: string) {
 async function noteAttempt(sql: Sql, userId: string) {
   await sql`delete from mfa_attempts where user_id = ${userId} and tried_at < now() - interval '15 minutes'`;
   const rows = await sql<{ n: number | string }>`select count(*) as n from mfa_attempts where user_id = ${userId} and tried_at >= now() - interval '15 minutes'`;
-  if (Number(rows[0]?.n ?? 0) >= 5) throw new Error("Te veel pogingen. Wacht 15 minuten.");
+  if (Number(rows[0]?.n ?? 0) >= CODE_LIMIT) throw new Error("Te veel codes. Wacht 15 minuten. Je account blijft bestaan. Een herstelcode of een andere beheerder helpt verder.");
   await sql`insert into mfa_attempts (id, user_id) values (${crypto.randomUUID()}, ${userId})`;
 }
 
@@ -90,13 +102,18 @@ function isOn(value: unknown): boolean {
 }
 
 export async function assertStaffMfa(sql: Sql, userId: string): Promise<void> {
-  if (!(await staffOf(sql, userId))) return;
-  const rows = await sql<{ enabled: boolean | string }>`select enabled from mfa_secrets where user_id = ${userId}`;
-  if (!isOn(rows[0]?.enabled)) return;
+  const person = await personOf(sql, userId);
+  if (!mustVerifyEmail(person) && !mustUseMfa(person)) return;
+  const users = await sql<{ verified: boolean | string }>`select "emailVerified" as verified from "user" where id = ${userId} limit 1`;
+  const verified = isOn(users[0]?.verified);
   const { requestAuth } = await import("@/lib/auth/request-auth.server");
   const sessionId = requestAuth.getStore()?.sessionId ?? "";
-  if (await microsoftSession(sql, sessionId)) return;
-  if (!(await sessionFresh(sql, userId, sessionId))) throw new Error("Bevestig eerst je tweestapsverificatie.");
+  const microsoft = await microsoftSession(sql, sessionId);
+  const rows = await sql<{ enabled: boolean | string }>`select enabled from mfa_secrets where user_id = ${userId}`;
+  const enrolled = isOn(rows[0]?.enabled);
+  const sessionFreshNow = enrolled ? await sessionFresh(sql, userId, sessionId) : false;
+  const decision = protectedDecision({ person, verified, microsoft, enrolled, sessionFresh: sessionFreshNow });
+  if (!decision.ok) throw new Error(decision.message);
 }
 
 function codeOf(value: unknown): string {
@@ -153,11 +170,12 @@ export const getMfaStatus = createServerFn({ method: "GET" })
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const staff = await staffOf(sql, context.userId);
+    const person = await personOf(sql, context.userId);
+    const staff = mustUseMfa(person);
     const rows = await sql<{ secret: string; enabled: boolean; verified_session: string }>`
       select secret, enabled, verified_session from mfa_secrets where user_id = ${context.userId}
     `;
-    const users = await sql<{ email: string }>`select email from "user" where id = ${context.userId} limit 1`;
+    const users = await sql<{ email: string; verified: boolean | string }>`select email, "emailVerified" as verified from "user" where id = ${context.userId} limit 1`;
     const email = users[0]?.email ?? "";
     const { ownerEmail, ownerUsesRescuePassword } = await import("@/lib/owner.server");
     const owner = email.trim().toLowerCase() === ownerEmail();
@@ -165,8 +183,9 @@ export const getMfaStatus = createServerFn({ method: "GET" })
     const sessionId = context.sessionId;
     const microsoft = await microsoftSession(sql, sessionId);
     const enrolled = isOn(rows[0]?.enabled);
+    const verifiedMail = isOn(users[0]?.verified);
     return {
-      staff: staff,
+      staff,
       owner,
       rescue: owner && (await ownerUsesRescuePassword(sql, context.userId)),
       microsoft,
@@ -176,6 +195,7 @@ export const getMfaStatus = createServerFn({ method: "GET" })
       secret: pending?.secret ?? "",
       email,
       qr: pending?.qr ?? "",
+      emailDue: mustVerifyEmail(person) && !emailAccepted({ verified: verifiedMail, microsoft }),
     };
   });
 
@@ -198,7 +218,7 @@ export const beginMfa = createServerFn({ method: "POST" })
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    if (!(await staffOf(sql, context.userId))) throw new Error("Tweestapsverificatie is er voor beheerders en leerkrachten.");
+    if (!(await staffOf(sql, context.userId))) throw new Error("Tweestapsverificatie is er voor leerkrachten, het secretariaat en beheerders.");
     const users = await sql<{ email: string }>`select email from "user" where id = ${context.userId} limit 1`;
     const secret = makeSecret();
     await sql`
@@ -277,6 +297,7 @@ export const setMfaMode = createServerFn({ method: "POST" })
     const { requireAdmin } = await import("@/features/admin/access");
     await ensureSchoolSchema();
     const sql = await requireAdmin(context.userId);
+    if (data !== "required") throw new Error("Tweestapsverificatie blijft verplicht voor leerkrachten, het secretariaat en beheerders.");
     await sql`
       insert into mfa_policy (id, mode) values ('school', ${data})
       on conflict (id) do update set mode = excluded.mode
@@ -286,7 +307,7 @@ export const setMfaMode = createServerFn({ method: "POST" })
       area: "beveiliging",
       action: "stand",
       target: "tweestapsverificatie",
-      detail: data === "required" ? "niemand mag zelf uitzetten" : "zelf uitzetten mag",
+      detail: "verplicht",
     });
   });
 

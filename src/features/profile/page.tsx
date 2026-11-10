@@ -5,7 +5,7 @@ import { passwordProblem } from "@/features/profile/password-rules";
 import { WipeBox } from "@/features/profile/passwords";
 import type { Language, MyAccount } from "@/features/profile/types";
 import { ViewAs } from "@/features/preview/view-as";
-import { MfaSetup } from "@/features/mfa/gate";
+import { MfaSetup, SchoolMailCard } from "@/features/mfa/gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,6 +119,7 @@ export function MyProfile() {
 
       {viewing || part === "gegevens" ? <ProfileCard account={account} onSaved={() => setTick((value) => value + 1)} /> : null}
       {!viewing && part === "aanmelden" ? <PasswordForm /> : null}
+      {!viewing && part === "aanmelden" ? <SchoolMailCard /> : null}
       {!viewing && part === "aanmelden" ? <MfaSetup /> : null}
 
       {viewing && account.personId && account.personKind ? (

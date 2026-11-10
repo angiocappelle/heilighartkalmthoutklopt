@@ -108,6 +108,64 @@ var BookOpen = createLucideIcon("book-open", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Calculator = createLucideIcon("calculator", [
+	["rect", {
+		width: "16",
+		height: "20",
+		x: "4",
+		y: "2",
+		rx: "2",
+		key: "1nb95v"
+	}],
+	["line", {
+		x1: "8",
+		x2: "16",
+		y1: "6",
+		y2: "6",
+		key: "x4nwl0"
+	}],
+	["line", {
+		x1: "16",
+		x2: "16",
+		y1: "14",
+		y2: "18",
+		key: "wjye3r"
+	}],
+	["path", {
+		d: "M16 10h.01",
+		key: "1m94wz"
+	}],
+	["path", {
+		d: "M12 10h.01",
+		key: "1nrarc"
+	}],
+	["path", {
+		d: "M8 10h.01",
+		key: "19clt8"
+	}],
+	["path", {
+		d: "M12 14h.01",
+		key: "1etili"
+	}],
+	["path", {
+		d: "M8 14h.01",
+		key: "6423bh"
+	}],
+	["path", {
+		d: "M12 18h.01",
+		key: "mhygvu"
+	}],
+	["path", {
+		d: "M8 18h.01",
+		key: "lrp35t"
+	}]
+]);
+/**
+* @license lucide-react v0.510.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var CalendarClock = createLucideIcon("calendar-clock", [
 	["path", {
 		d: "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5",
@@ -962,4 +1020,4 @@ var X = createLucideIcon("x", [["path", {
 	key: "d8bk6v"
 }]]);
 //#endregion
-export { Flag as A, CalendarDays as B, Image as C, GraduationCap as D, HeartHandshake as E, CircleHelp as F, BookOpen as H, ChevronRight as I, ChevronLeft as L, FilePen as M, Ellipsis as N, Forward as O, ClipboardCheck as P, ChevronDown as R, Inbox as S, House as T, Bell as U, CalendarClock as V, Mail as _, TriangleAlert as a, LoaderCircle as b, Search as c, Pencil as d, Paperclip as f, Megaphone as g, Menu as h, Upload as i, FileText as j, FolderPlus as k, Reply as l, MessageSquareWarning as m, Users as n, Trash2 as o, Monitor as p, UserPlus as r, Send as s, X as t, Plus as u, LogOut as v, ImagePlus as w, Link2 as x, Lock as y, CalendarRange as z };
+export { Flag as A, CalendarDays as B, Image as C, GraduationCap as D, HeartHandshake as E, CircleHelp as F, Calculator as H, ChevronRight as I, ChevronLeft as L, FilePen as M, Ellipsis as N, Forward as O, ClipboardCheck as P, ChevronDown as R, Inbox as S, House as T, BookOpen as U, CalendarClock as V, Bell as W, Mail as _, TriangleAlert as a, LoaderCircle as b, Search as c, Pencil as d, Paperclip as f, Megaphone as g, Menu as h, Upload as i, FileText as j, FolderPlus as k, Reply as l, MessageSquareWarning as m, Users as n, Trash2 as o, Monitor as p, UserPlus as r, Send as s, X as t, Plus as u, LogOut as v, ImagePlus as w, Link2 as x, Lock as y, CalendarRange as z };
