@@ -84,6 +84,28 @@ async function apply(): Promise<void> {
   await sql`alter table teachers add column if not exists code text not null default ''`;
   await sql`create unique index if not exists teachers_code_idx on teachers (lower(code)) where code <> ''`;
   await sql`alter table user_settings add column if not exists feed_token text`;
+  await sql`alter table user_settings add column if not exists notify_tasks boolean not null default true`;
+  await sql`alter table user_settings add column if not exists notify_tests boolean not null default true`;
+  await sql`alter table user_settings add column if not exists notify_pupil boolean not null default true`;
+  await sql`alter table user_settings add column if not exists quiet_from text not null default ''`;
+  await sql`alter table user_settings add column if not exists quiet_until text not null default ''`;
+  await sql`alter table school_flags add column if not exists mail_inbox boolean not null default true`;
+  await sql`alter table school_flags add column if not exists mail_tasks boolean not null default true`;
+  await sql`alter table school_flags add column if not exists mail_tests boolean not null default true`;
+  await sql`alter table school_flags add column if not exists mail_pupil boolean not null default true`;
+  await sql`alter table school_flags add column if not exists mail_grades boolean not null default true`;
+  await sql`alter table school_flags add column if not exists quiet_from text not null default '21:00'`;
+  await sql`alter table school_flags add column if not exists quiet_until text not null default '07:00'`;
+  await sql`
+    create table if not exists mail_later (
+      id text primary key,
+      email text not null,
+      subject text not null,
+      body text not null,
+      html text not null,
+      send_after timestamptz not null
+    )
+  `;
   await sql`alter table user_settings add column if not exists preview_kind text not null default ''`;
   await sql`alter table user_settings add column if not exists preview_id text not null default ''`;
   await sql`alter table user_settings add column if not exists nav_pins text not null default ''`;
@@ -390,6 +412,9 @@ async function apply(): Promise<void> {
       link_url text not null default ''
     )
   `;
+  await sql`alter table course_files add column if not exists visible boolean not null default true`;
+  await sql`alter table course_files add column if not exists visible_from date`;
+  await sql`alter table course_files add column if not exists visible_until date`;
   await sql`
     create table if not exists course_tasks (
       id text primary key,
@@ -490,7 +515,15 @@ async function apply(): Promise<void> {
       primary key (item_id, teacher_id)
     )
   `;
+  await sql`
+    create table if not exists planner_pupil_members (
+      item_id text not null references planner_items (id) on delete cascade,
+      student_id text not null references students (id) on delete cascade,
+      primary key (item_id, student_id)
+    )
+  `;
   await sql`alter table mfa_secrets add column if not exists verified_session text not null default ''`;
+  await sql`alter table mfa_secrets add column if not exists pending_secret text not null default ''`;
   await sql`
     create table if not exists mfa_sessions (
       user_id text not null,
@@ -641,6 +674,24 @@ async function apply(): Promise<void> {
   await sql`alter table school_flags add column if not exists remark_years integer not null default 2`;
   await sql`alter table school_flags add column if not exists anonymize_years integer not null default 2`;
   await sql`alter table school_flags add column if not exists retention_ran text not null default ''`;
+  await sql`alter table school_flags add column if not exists calculator_on boolean not null default false`;
+  await sql`
+    create table if not exists join_requests (
+      id text primary key,
+      email text not null,
+      outlook_name text not null default '',
+      first_name text not null default '',
+      last_name text not null default '',
+      kind text not null,
+      class_hint text not null default '',
+      oid text not null default '',
+      status text not null default 'pending',
+      created_at timestamptz not null default now(),
+      decided_at timestamptz,
+      decided_by text not null default ''
+    )
+  `;
+  await sql`create index if not exists join_requests_email_idx on join_requests (email, status)`;
   await sql`
     create table if not exists incidents (
       id text primary key,
@@ -802,6 +853,18 @@ async function apply(): Promise<void> {
     )
   `;
   await sql`insert into entra_link (id) values ('school') on conflict do nothing`;
+  await sql`alter table entra_link add column if not exists sharepoint_url text not null default ''`;
+  await sql`alter table entra_link add column if not exists teams_url text not null default ''`;
+  await sql`
+    create table if not exists smartschool_link (
+      id text primary key,
+      platform text not null default '',
+      client_id text not null default '',
+      client_secret text not null default '',
+      enabled boolean not null default false
+    )
+  `;
+  await sql`insert into smartschool_link (id) values ('school') on conflict do nothing`;
   await sql`
     create table if not exists microsoft_sessions (
       session_id text primary key,

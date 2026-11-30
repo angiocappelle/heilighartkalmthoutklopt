@@ -1,6 +1,9 @@
+import { KeyRound, School, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { Link } from "@tanstack/react-router";
 import { getMyAccount, getSchoolCard, noteOwnPassword, saveProfile, saveSchoolCard, saveSettings, saveStudentPhoto, type SchoolCard } from "@/features/profile/api";
+import { getPasswordDue, setFirstPassword } from "@/features/join/api";
 import { passwordProblem } from "@/features/profile/password-rules";
 import { WipeBox } from "@/features/profile/passwords";
 import type { Language, MyAccount } from "@/features/profile/types";
@@ -9,6 +12,7 @@ import { MfaSetup, SchoolMailCard } from "@/features/mfa/gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NoticeCenter } from "@/features/profile/notice-center";
 import { changePassword } from "@/lib/auth/client";
 
 function errorText(error: unknown): string {
@@ -89,7 +93,7 @@ export function MyProfile() {
       <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-medium text-ihh-blue">Profiel</p>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{viewing ? `Profiel van ${account.name}` : "Mijn profiel"}</h1>
+          <HeadingMark icon={UserRound} className="text-xl sm:text-2xl">{viewing ? `Profiel van ${account.name}` : "Mijn profiel"}</HeadingMark>
           <p className="mt-1 text-sm text-muted">
             {viewing
               ? "Je bekijkt iemand anders. Het postvak blijft van jouw account."
@@ -112,12 +116,16 @@ export function MyProfile() {
       ) : (
         <div className={`grid gap-1 rounded-2xl bg-chip p-1 ${ownAdmin ? "grid-cols-3" : "grid-cols-2"}`} role="tablist" aria-label="Profiel">
           {tabs.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={part === id} onClick={() => setPart(id)} className={`h-11 rounded-xl text-sm font-semibold ${part === id ? "bg-surface text-ink shadow-soft" : "text-muted"}`}>{label}</button>
+            <button key={id} type="button" role="tab" aria-selected={part === id} onClick={() => setPart(id)} className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold ${part === id ? "bg-surface text-ink shadow-soft" : "text-muted"}`}>
+              {id === "gegevens" ? <UserRound className="size-4" aria-hidden /> : id === "aanmelden" ? <KeyRound className="size-4" aria-hidden /> : <School className="size-4" aria-hidden />}
+              {label}
+            </button>
           ))}
         </div>
       )}
 
       {viewing || part === "gegevens" ? <ProfileCard account={account} onSaved={() => setTick((value) => value + 1)} /> : null}
+      {!viewing && part === "gegevens" ? <NoticeCenter /> : null}
       {!viewing && part === "aanmelden" ? <PasswordForm /> : null}
       {!viewing && part === "aanmelden" ? <SchoolMailCard /> : null}
       {!viewing && part === "aanmelden" ? <MfaSetup /> : null}
@@ -160,9 +168,6 @@ function ProfileCard({ account, onSaved }: { account: MyAccount; onSaved: () => 
   const [lastName, setLastName] = useState(account.lastName);
   const [phone, setPhone] = useState(account.phone);
   const [language, setLanguage] = useState<Language>(account.language);
-  const [notifyMail, setNotifyMail] = useState(account.notifyMail);
-  const [notifyPlanner, setNotifyPlanner] = useState(account.notifyPlanner);
-  const [notifyGrades, setNotifyGrades] = useState(account.notifyGrades);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -173,9 +178,6 @@ function ProfileCard({ account, onSaved }: { account: MyAccount; onSaved: () => 
     setLastName(account.lastName);
     setPhone(account.phone);
     setLanguage(account.language);
-    setNotifyMail(account.notifyMail);
-    setNotifyPlanner(account.notifyPlanner);
-    setNotifyGrades(account.notifyGrades);
   }, [account]);
 
   const initials = `${account.firstName.slice(0, 1)}${account.lastName.slice(0, 1)}`.toUpperCase() || account.name.slice(0, 1);
@@ -229,7 +231,7 @@ function ProfileCard({ account, onSaved }: { account: MyAccount; onSaved: () => 
         setError(null);
         setNote(null);
         saveProfile({ data: { firstName, lastName, phone } })
-          .then(() => saveSettings({ data: { phone, language, notifyMail, notifyPlanner, notifyGrades } }))
+          .then(() => saveSettings({ data: { phone, language, keepNotices: true } }))
           .then(() => { setNote("Gegevens bewaard."); onSaved(); })
           .catch((caught) => setError(errorText(caught)))
           .finally(() => setBusy(false));
@@ -247,9 +249,6 @@ function ProfileCard({ account, onSaved }: { account: MyAccount; onSaved: () => 
             <option value="en">Engels</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={notifyMail} disabled={locked} onChange={(event) => setNotifyMail(event.target.checked)} className="size-4 accent-ihh-blue" /> Bericht bij nieuwe mail</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={notifyPlanner} disabled={locked} onChange={(event) => setNotifyPlanner(event.target.checked)} className="size-4 accent-ihh-blue" /> Bericht bij een nieuwe agenda</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={notifyGrades} disabled={locked} onChange={(event) => setNotifyGrades(event.target.checked)} className="size-4 accent-ihh-blue" /> Bericht bij nieuwe punten</label>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         {note ? <p className="text-sm text-ok">{note}</p> : null}
         {locked ? null : <Button type="submit" loading={busy}>Gegevens bewaren</Button>}
@@ -262,9 +261,13 @@ function PasswordForm() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
+  const [first, setFirst] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    getPasswordDue().then((result) => setFirst(result.due)).catch(() => setFirst(false));
+  }, []);
   return (
     <form className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card" onSubmit={(event) => {
       event.preventDefault();
@@ -274,14 +277,15 @@ function PasswordForm() {
       setBusy(true);
       setError(null);
       setNote(null);
-      changePassword(current, next)
-        .then(() => noteOwnPassword())
-        .then(() => { setCurrent(""); setNext(""); setAgain(""); setNote("Wachtwoord bewaard."); })
+      const save = first ? setFirstPassword({ data: next }).then(() => undefined) : changePassword(current, next).then(() => noteOwnPassword());
+      save
+        .then(() => { setCurrent(""); setNext(""); setAgain(""); setFirst(false); setNote("Wachtwoord bewaard. Outlook en Smartschool blijven ook werken."); })
         .catch((caught) => setError(errorText(caught)))
         .finally(() => setBusy(false));
     }}>
       <h2 className="font-semibold">Wachtwoord</h2>
-      <Input label="Huidig wachtwoord" type="password" value={current} onChange={(event) => setCurrent(event.target.value)} autoComplete="current-password" required />
+      <p className="text-sm text-muted">{first ? "Je meldt nu aan via Outlook of Smartschool. Een eigen wachtwoord is niet verplicht. Je kan er hier toch een kiezen." : "Kies een nieuw wachtwoord voor Klopt. Aanmelden via Outlook of Smartschool blijft werken."}</p>
+      {first ? null : <Input label="Huidig wachtwoord" type="password" value={current} onChange={(event) => setCurrent(event.target.value)} autoComplete="current-password" required />}
       <Input label="Nieuw wachtwoord" type="password" value={next} onChange={(event) => setNext(event.target.value)} autoComplete="new-password" required />
       <Input label="Herhaal" type="password" value={again} onChange={(event) => setAgain(event.target.value)} autoComplete="new-password" required />
       <p className="text-xs text-muted">Minstens 10 tekens, met een letter en een cijfer.</p>

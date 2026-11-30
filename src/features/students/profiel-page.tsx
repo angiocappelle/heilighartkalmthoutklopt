@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { FolderPlus, Pencil, Trash2, Upload, UserPlus, Users } from "lucide-react";
+import { Bell, BookOpen, CalendarRange, FileText, FolderPlus, GraduationCap, House, KeyRound, Link2, Mail, Monitor, Pencil, ScrollText, Settings, Shield, Target, Trash2, Upload, UserPlus, UserRound, Users, Wrench } from "lucide-react";
+import { HeadingMark } from "@/components/ui/heading";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
@@ -15,6 +16,7 @@ import {
 import { parseRosterFile, rosterDuplicateWarnings, rosterTemplate, type ParsedRoster } from "@/features/students/parse-roster";
 import type { Roster, Student } from "@/features/students/types";
 import { SchoolFiles } from "@/features/intake/panel";
+import { NoticeSchoolPanel } from "@/features/profile/notice-center";
 import { LeerkrachtenAdmin } from "@/features/teachers/admin-page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ import type { ExternalLink } from "@/features/start/types";
 import { GuardianPicker } from "@/features/profile/guardians";
 import { GoalsDesk } from "@/features/lessons/panel";
 import { GradeBooksDesk } from "@/features/scores/books-desk";
+import { JoinDesk } from "@/features/join/desk";
 import { getAuditLog, type AuditLine } from "@/features/audit/api";
 import { HelpNote } from "@/components/ui/help-note";
 import { RoomsAdmin } from "@/features/reservations/page";
@@ -65,7 +68,7 @@ export function ProfielPage() {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Profiel</h1>
+      <HeadingMark icon={UserRound}>Profiel</HeadingMark>
       <p className="text-sm text-muted">Meld je aan. De administratie is alleen voor beheerders.</p>
       <div className="flex flex-col gap-2">
         <OutlookSignIn callbackURL="/profiel" />
@@ -83,9 +86,31 @@ function ProfielSkeleton() {
   );
 }
 
+const adminIcon = {
+  schooljaar: CalendarRange,
+  titularissen: Users,
+  aanvragen: UserPlus,
+  leerlingen: GraduationCap,
+  leerkrachten: BookOpen,
+  ouders: Users,
+  start: House,
+  links: Link2,
+  rapporten: FileText,
+  puntenboeken: GraduationCap,
+  groepen: Mail,
+  lokalen: Monitor,
+  doelen: Target,
+  rechten: KeyRound,
+  beveiliging: Shield,
+  meldingen: Bell,
+  toolbox: Wrench,
+  audit: ScrollText,
+} as const;
+
 export const adminTabs = [
   { id: "schooljaar", label: "Schooljaar", group: "School en mensen" },
   { id: "titularissen", label: "Klassen en titularissen", group: "School en mensen" },
+  { id: "aanvragen", label: "Aanmeldingen", group: "School en mensen" },
   { id: "leerlingen", label: "Leerlingen", group: "School en mensen" },
   { id: "leerkrachten", label: "Leerkrachten", group: "School en mensen" },
   { id: "ouders", label: "Ouders", group: "School en mensen" },
@@ -98,6 +123,7 @@ export const adminTabs = [
   { id: "doelen", label: "Leerplankoppelingen", group: "Inhoud" },
   { id: "rechten", label: "Rechten", group: "Techniek en veiligheid" },
   { id: "beveiliging", label: "Beveiliging en 2FA", group: "Techniek en veiligheid" },
+  { id: "meldingen", label: "Meldingen", group: "Techniek en veiligheid" },
   { id: "toolbox", label: "Toolbox-koppeling", group: "Techniek en veiligheid" },
   { id: "audit", label: "Auditlog", group: "Techniek en veiligheid" },
 ] as const;
@@ -122,7 +148,7 @@ export function AdminRoutePage({ tab }: { tab: string }) {
         <SignInGate fallback={<SignedOut />}>
           {allowed ? <AdminDesk tab={isAdminTab(tab) ? tab : null} /> : (
             <section className="mx-auto max-w-lg px-4 py-16">
-              <h1 className="text-2xl font-semibold tracking-tight">Administratie</h1>
+              <HeadingMark icon={Settings}>Administratie</HeadingMark>
               <p className="mt-2 text-sm text-muted">Enkel voor beheerders.</p>
             </section>
           )}
@@ -152,30 +178,35 @@ function AdminDesk({ tab }: { tab: AdminTab | null }) {
           ))}
         </select>
       </label>
-      <aside className="hidden h-fit rounded-2xl border border-line bg-surface p-2 shadow-soft lg:sticky lg:top-20 lg:block">
+      <aside className="hidden max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-y-contain rounded-2xl border border-line bg-surface p-2 shadow-soft lg:sticky lg:top-20 lg:block">
         <p className="px-2 pt-1 text-xs font-semibold tracking-wide text-muted uppercase">Administratie</p>
         {groups.map((group) => (
           <div key={group} className="mt-2">
             <p className="px-2 py-1 text-xs font-semibold text-ihh-blue">{group}</p>
             <nav className="flex flex-col" aria-label={group}>
-              {adminTabs.filter((item) => item.group === group).map((item) => (
-                <Link key={item.id} to="/admin/$tab" params={{ tab: item.id }} aria-current={tab === item.id ? "page" : undefined} className={`rounded-xl px-2 py-2 text-sm ${tab === item.id ? "bg-ihh-blue font-semibold text-on-primary" : "hover:bg-ihh-blue-soft"}`}>
+              {adminTabs.filter((item) => item.group === group).map((item) => {
+                const Icon = adminIcon[item.id];
+                return (
+                <Link key={item.id} to="/admin/$tab" params={{ tab: item.id }} aria-current={tab === item.id ? "page" : undefined} className={`flex items-center gap-2 rounded-xl px-2 py-2 text-sm ${tab === item.id ? "bg-ihh-blue font-semibold text-on-primary" : "hover:bg-ihh-blue-soft"}`}>
+                  <Icon className="size-4 shrink-0" aria-hidden />
                   {item.label}
                 </Link>
-              ))}
+                );
+              })}
             </nav>
           </div>
         ))}
       </aside>
       <div className="flex min-w-0 flex-col gap-4">
         <header>
-          <h1 className="text-2xl font-semibold tracking-tight">{adminTabs.find((item) => item.id === tab)?.label ?? "Administratie"}</h1>
+          <HeadingMark icon={adminIcon[(tab ?? "leerlingen") as keyof typeof adminIcon] ?? Settings}>{adminTabs.find((item) => item.id === tab)?.label ?? "Administratie"}</HeadingMark>
           <Badge variant="blue">Beheerder</Badge>
         </header>
         <MfaReminder />
         {tab === null ? <p className="text-sm text-muted">Die bladzijde bestaat niet. Kies iets in het menu.</p> : null}
         {tab === "leerlingen" ? <DemoPanel onChanged={() => setTick((value) => value + 1)} /> : null}
         {tab === "leerlingen" ? <LeerlingenAdmin key={tick} /> : null}
+        {tab === "aanvragen" ? <JoinDesk /> : null}
         {tab === "leerkrachten" ? <LeerkrachtenAdmin key={tick} /> : null}
         {tab === "titularissen" ? <TitularissenAdmin key={tick} /> : null}
         {tab === "rapporten" ? <RapportAdmin key={tick} /> : null}
@@ -186,6 +217,7 @@ function AdminDesk({ tab }: { tab: AdminTab | null }) {
         {tab === "rechten" ? <StaffAccessPanel key={tick} /> : null}
         {tab === "toolbox" ? <ToolboxPanel /> : null}
         {tab === "beveiliging" ? <SecurityPanel /> : null}
+        {tab === "meldingen" ? <NoticeSchoolPanel /> : null}
         {tab === "ouders" ? <OudersAdmin /> : null}
         {tab === "start" ? <StartAdmin /> : null}
         {tab === "lokalen" ? <RoomsAdmin /> : null}
@@ -344,7 +376,7 @@ function LeerlingenAdmin() {
 
       {roster ? (
         <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <aside className="rounded-2xl border border-line bg-surface p-3 shadow-soft">
+          <aside className="flex max-h-[70vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-soft lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]">
             <button
               type="button"
               onClick={() => setSelected("all")}
@@ -364,7 +396,7 @@ function LeerlingenAdmin() {
             {roster.classes.length === 0 ? (
               <p className="mt-3 px-1 text-sm text-muted">Nog geen klasmappen.</p>
             ) : (
-              <ul className="mt-3 flex flex-col gap-2">
+              <ul className="mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain">
                 {roster.classes.map((schoolClass) => {
                   const active = selected === schoolClass.id;
                   return (

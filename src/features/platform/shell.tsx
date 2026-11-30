@@ -1,10 +1,11 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, BookOpen, Calculator, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Menu, Monitor, MoreHorizontal, Search, Users } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Archive, Bell, BookOpen, Calculator, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, FileText, FolderOpen, GraduationCap, HeartHandshake, House, Link2, LogOut, Mail, Megaphone, Menu, MessagesSquare, Monitor, MoreHorizontal, Search, Settings, Target, UserPlus, UserRound, Users } from "lucide-react";
+import { useEffect, useMemo, useState, useContext, createContext, type ReactNode } from "react";
 import { jumpTargets, pinChoices, primaryModules } from "@/features/platform/modules";
 import { getNavBar, saveNavPins } from "@/features/platform/nav-api";
+import { getSchoolSwitches } from "@/features/school/switches";
 import type { StartDashboard } from "@/features/start/types";
 import { getMyCourses } from "@/features/courses/api";
 import type { CourseCard } from "@/features/courses/types";
@@ -16,6 +17,7 @@ import { getFamilySwitch } from "@/features/profile/api";
 import { rememberChild, rememberedChild } from "@/features/profile/child";
 import { UserButton } from "@/lib/auth/gates";
 import { MfaGate } from "@/features/mfa/gate";
+import { useMicrosoftPlaces } from "@/features/microsoft/places";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 const navIcon: Record<string, typeof House> = {
@@ -30,6 +32,13 @@ const navIcon: Record<string, typeof House> = {
   rapporten: FileText,
   reservaties: Monitor,
   zorg: HeartHandshake,
+  "mijn-vakken": Users,
+  leerplandoelen: Target,
+  handleiding: CircleHelp,
+  archief: Archive,
+  profiel: UserRound,
+  rekentoestel: Calculator,
+  admin: Settings,
 };
 
 function NavGlyph({ id, className = "size-4" }: { id: string; className?: string }) {
@@ -39,7 +48,7 @@ function NavGlyph({ id, className = "size-4" }: { id: string; className?: string
 }
 
 const navButton =
-  "inline-flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-sm font-medium text-on-primary hover:bg-on-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-primary";
+  "inline-flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-sm font-medium text-ink hover:bg-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ihh-blue";
 
 const menuContent =
   "z-50 min-w-56 rounded-2xl border border-line bg-surface p-1 text-ink shadow-card";
@@ -48,6 +57,35 @@ const menuItem =
   "flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm outline-none data-[highlighted]:bg-ihh-blue-soft";
 
 type Hit = { id: string; title: string; detail: string; href: string };
+
+const ShellContext = createContext(false);
+let sharedBoard: StartDashboard | undefined;
+const boardListeners = new Set<() => void>();
+
+function rememberBoard(data?: StartDashboard) {
+  if (!data || data === sharedBoard) return;
+  sharedBoard = data;
+  boardListeners.forEach((listen) => listen());
+}
+
+function useSharedBoard(own?: StartDashboard): StartDashboard | undefined {
+  const [board, setBoard] = useState(own ?? sharedBoard);
+  useEffect(() => {
+    rememberBoard(own);
+    const listen = () => setBoard(sharedBoard);
+    boardListeners.add(listen);
+    setBoard(own ?? sharedBoard);
+    return () => {
+      boardListeners.delete(listen);
+    };
+  }, [own]);
+  return own ?? board;
+}
+
+function barePath(path: string): boolean {
+  const here = path.replace(/\/$/, "") || "/";
+  return here === "/login" || here === "/aanvraag" || here.startsWith("/toets/");
+}
 
 function searchHits(data: StartDashboard | undefined, query: string, path: string, staff: boolean): Hit[] {
   const needle = query.trim().toLowerCase();
@@ -63,6 +101,7 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
     { id: "zorg", title: "Zorg", detail: "Leerlingvolgsysteem", href: "/zorg" },
     { id: "vakken", title: "Vakken", detail: "Lesmateriaal en opdrachten", href: "/vakken" },
     { id: "mijn-vakken", title: "Klassen en collega's", detail: "Klassen en collega's bij je vak", href: "/mijn-vakken" },
+    ...(staff ? [{ id: "leerplandoelen", title: "Leerplandoelen", detail: "Doelen per vak en lesfiches", href: "/leerplandoelen" }] : []),
     { id: "handleiding", title: "Handleiding", detail: "Voor leerlingen, ouders en leerkrachten", href: "/handleiding" },
     { id: "archief", title: "Vorig schooljaar", detail: "Een afgesloten jaar bekijken", href: "/vorig-jaar" },
     { id: "profiel", title: "Profiel", detail: "Account en beheer", href: "/profiel" },
@@ -95,14 +134,18 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
 }
 
 export function PlatformShell({ data, children }: { data?: StartDashboard; children: ReactNode }) {
+  const hosted = useContext(ShellContext);
   const path = useRouterState({ select: (state) => state.location.pathname });
+  const board = useSharedBoard(data);
   const [viewing, setViewing] = useState<{ kind: "student" | "teacher" | "parent"; name: string; detail: string } | null>(null);
   const signedIn = useCurrentUserState();
   useEffect(() => {
-    if (!signedIn.user) return;
+    if (hosted || !signedIn.user) return;
     getViewState().then((state) => setViewing(state.viewing)).catch(() => setViewing(null));
-  }, [signedIn.user?.id]);
+  }, [hosted, signedIn.user?.id]);
+  if (hosted || barePath(path)) return <>{children}</>;
   return (
+    <ShellContext.Provider value={true}>
     <div className="min-h-screen max-w-full bg-page pb-[calc(4.25rem+env(safe-area-inset-bottom))] lg:pb-0">
       <MfaGate
         chrome={
@@ -118,16 +161,16 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
                 <button type="button" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ihh-orange-ink" onClick={() => { clearView().then(() => window.location.assign("/profiel")); }}>Stoppen en terug naar mijn account</button>
               </div>
             ) : null}
-            <header className="sticky top-0 z-30 border-b-[3px] border-ihh-orange bg-ihh-blue text-on-primary">
-              <div className="flex h-14 items-center gap-1 px-2 sm:gap-2 sm:px-3">
-                <Link to="/" aria-label="Instituut Heilig Hart" className="flex h-10 shrink-0 items-center rounded-lg bg-white px-1.5">
-                  <img src="/logo-ihh-mark.png" alt="" className="h-8 w-auto" />
+            <header className="sticky top-0 z-30 border-b border-line bg-surface text-ink">
+              <div className="flex h-16 items-center gap-1 px-3 sm:px-5">
+                <Link to="/" aria-label="Klopt" className="mr-3 shrink-0 text-2xl font-semibold tracking-tight text-ihh-blue">
+                  Klopt
                 </Link>
                 <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto lg:flex" aria-label="Hoofdmenu">
-                  <Bar data={data} path={path} />
+                  <Bar data={board} path={path} />
                 </nav>
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
-                  <ToolButtons data={data} path={path} viewing={viewing} />
+                  <ToolButtons data={board} path={path} viewing={viewing} />
                 </div>
               </div>
               <FamilySwitch viewingParent={viewing?.kind === "parent"} />
@@ -139,6 +182,7 @@ export function PlatformShell({ data, children }: { data?: StartDashboard; child
         <div className="min-w-0 max-w-full">{children}</div>
       </MfaGate>
     </div>
+    </ShellContext.Provider>
   );
 }
 
@@ -161,8 +205,8 @@ function FamilySwitch({ viewingParent }: { viewingParent: boolean }) {
   }, [user?.id, viewingParent]);
   if (children.length < 2) return null;
   return (
-    <div className="flex items-center gap-2 overflow-x-auto border-t border-white/15 px-3 py-2">
-      <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-on-primary/70">Kind</span>
+    <div className="flex items-center gap-2 overflow-x-auto border-t border-line px-3 py-2">
+      <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted">Kind</span>
       {children.map((child) => (
         <button
           key={child.id}
@@ -177,7 +221,7 @@ function FamilySwitch({ viewingParent }: { viewingParent: boolean }) {
               : Promise.resolve();
             next.then(() => window.location.reload()).catch(() => setBusy(false));
           }}
-          className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ${child.id === active ? "bg-white text-ihh-blue" : "bg-white/15 text-white"}`}
+          className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ${child.id === active ? "bg-ihh-blue text-on-primary" : "bg-chip text-ink"}`}
         >
           {child.name}{child.className ? ` · ${child.className}` : ""}
         </button>
@@ -189,13 +233,17 @@ function FamilySwitch({ viewingParent }: { viewingParent: boolean }) {
 function ProfileBubble({ path, viewing }: { path: string; viewing: { name: string } | null }) {
   const { user } = useCurrentUserState();
   if (!user) {
-    return <Link to="/login" className={`${navButton} px-3`}>Aanmelden</Link>;
+    return (
+      <a href="/api/microsoft/start" className="inline-flex h-10 items-center rounded-xl bg-ihh-blue px-3 text-sm font-semibold text-on-primary">Aanmelden met Outlook</a>
+    );
   }
   const name = viewing?.name || user?.displayName || user?.primaryEmail || "";
   const initials = name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "·";
   return (
-    <Link to="/profiel" aria-label={viewing ? `Je bekijkt ${name}` : "Profiel"} title={name} className={`flex size-10 items-center justify-center rounded-full ${path.startsWith("/profiel") ? "bg-on-primary/15" : ""}`}>
-      <span className={`flex size-8 items-center justify-center rounded-full text-sm font-semibold text-ink ${viewing ? "bg-white" : "bg-ihh-orange"}`}>{initials}</span>
+    <Link to="/profiel" aria-label={viewing ? `Je bekijkt ${name}` : "Profiel"} title={name} className={`inline-flex h-10 items-center gap-2 rounded-full pr-2 pl-1 text-sm font-medium text-ink hover:bg-chip ${path.startsWith("/profiel") ? "bg-chip" : ""}`}>
+      <span className={`flex size-8 items-center justify-center rounded-full text-xs font-semibold ${viewing ? "bg-ihh-orange text-ink" : "bg-chip text-ihh-blue"}`}>{initials}</span>
+      <span className="hidden max-w-[14rem] truncate md:inline">{viewing ? name : "Instituut Heilig Hart"}</span>
+      <ChevronDown className="hidden size-4 text-muted md:block" aria-hidden />
     </Link>
   );
 }
@@ -239,6 +287,7 @@ function MoreSheet({ path }: { path: string }) {
   const [desk, setDesk] = useState(cached?.desk ?? false);
   const [canPin, setCanPin] = useState(cached?.canPin ?? false);
   const [staff, setStaff] = useState(cached?.staff ?? false);
+  const [calcOn, setCalcOn] = useState(false);
   useEffect(() => {
     if (isPending || !user) return;
     getNavBar().then((bar) => {
@@ -247,9 +296,11 @@ function MoreSheet({ path }: { path: string }) {
       setCanPin(bar.canPin);
       setStaff(bar.staff);
     }).catch(() => undefined);
+    getSchoolSwitches().then((next) => setCalcOn(next.calculator)).catch(() => setCalcOn(false));
   }, [user?.id, isPending]);
-  const moreActive = ["/vakken", "/vak/", "/afwezigheden", "/rapporten", "/reservaties", "/zorg", "/oudercontact", "/admin", "/profiel", "/handleiding", "/mijn-vakken", "/rekentoestel"].some((item) => path === item || path.startsWith(item));
+  const moreActive = ["/vakken", "/vak/", "/afwezigheden", "/rapporten", "/reservaties", "/zorg", "/oudercontact", "/admin", "/profiel", "/handleiding", "/mijn-vakken", "/leerplandoelen", "/rekentoestel"].some((item) => path === item || path.startsWith(item));
   const extra = ["vakken", "afwezigheden", "rapporten", ...(staff ? ["reservaties"] : []), "zorg", ...(contact ? ["oudercontact"] : [])];
+  const places = useMicrosoftPlaces();
   return (
     <Dialog.Root>
       <Dialog.Trigger className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-semibold ${moreActive ? "text-white" : "text-on-primary/70"}`} aria-label="Meer">
@@ -270,25 +321,41 @@ function MoreSheet({ path }: { path: string }) {
             ))}
             {canPin ? (
               <Dialog.Close asChild>
-                <Link to="/mijn-vakken" className={`flex h-12 items-center gap-3 rounded-xl px-3 text-base ${path.startsWith("/mijn-vakken") ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`}>Klassen en collega's</Link>
+                <Link to="/mijn-vakken" className={`flex h-12 items-center gap-3 rounded-xl px-3 text-base ${path.startsWith("/mijn-vakken") ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`}><Users className="size-5 shrink-0 text-ihh-blue" aria-hidden />Klassen en collega's</Link>
+              </Dialog.Close>
+            ) : null}
+            {staff ? (
+              <Dialog.Close asChild>
+                <Link to="/leerplandoelen" className={`flex h-12 items-center gap-3 rounded-xl px-3 text-base ${path.startsWith("/leerplandoelen") ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`}><Target className="size-5 shrink-0 text-ihh-blue" aria-hidden />Leerplandoelen</Link>
               </Dialog.Close>
             ) : null}
             {desk ? (
               <Dialog.Close asChild>
-                <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`flex h-12 items-center rounded-xl px-3 text-base font-semibold ${path.startsWith("/admin") ? "bg-ihh-blue-soft text-ihh-blue" : "text-ihh-blue"}`}>Administratie</Link>
+                <Link to="/admin/$tab" params={{ tab: "aanvragen" }} className="flex h-12 items-center gap-3 rounded-xl px-3 text-base"><UserPlus className="size-5 shrink-0 text-ihh-blue" aria-hidden />Nieuwe aanmeldingen</Link>
               </Dialog.Close>
             ) : null}
-            {!(contact && !staff) ? (
+            {desk ? (
               <Dialog.Close asChild>
-                <Link to="/rekentoestel" className={`flex h-12 items-center rounded-xl px-3 text-base ${path.startsWith("/rekentoestel") ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`}>Rekentoestel</Link>
+                <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`flex h-12 items-center gap-3 rounded-xl px-3 text-base font-semibold ${path.startsWith("/admin") ? "bg-ihh-blue-soft text-ihh-blue" : "text-ihh-blue"}`}><Settings className="size-5 shrink-0" aria-hidden />Administratie</Link>
+              </Dialog.Close>
+            ) : null}
+            {calcOn && !(contact && !staff) ? (
+              <Dialog.Close asChild>
+                <Link to="/rekentoestel" className={`flex h-12 items-center gap-3 rounded-xl px-3 text-base ${path.startsWith("/rekentoestel") ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`}><Calculator className="size-5 shrink-0 text-ihh-blue" aria-hidden />Rekentoestel</Link>
               </Dialog.Close>
             ) : null}
             <Dialog.Close asChild>
-              <Link to="/profiel" className="flex h-12 items-center rounded-xl px-3 text-base">Profiel</Link>
+              <Link to="/profiel" className="flex h-12 items-center gap-3 rounded-xl px-3 text-base"><UserRound className="size-5 shrink-0 text-ihh-blue" aria-hidden />Profiel</Link>
             </Dialog.Close>
             <Dialog.Close asChild>
-              <Link to="/handleiding" className="flex h-12 items-center rounded-xl px-3 text-base">Handleiding</Link>
+              <Link to="/handleiding" className="flex h-12 items-center gap-3 rounded-xl px-3 text-base"><CircleHelp className="size-5 shrink-0 text-ihh-blue" aria-hidden />Handleiding</Link>
             </Dialog.Close>
+            {places.sharepoint ? (
+              <a href={places.sharepoint} target="_blank" rel="noreferrer" className="flex h-12 items-center gap-3 rounded-xl px-3 text-base font-semibold text-ihh-blue"><FolderOpen className="size-5 shrink-0" aria-hidden />SharePoint</a>
+            ) : null}
+            {places.teams ? (
+              <a href={places.teams} target="_blank" rel="noreferrer" className="flex h-12 items-center gap-3 rounded-xl px-3 text-base font-semibold text-ihh-blue"><MessagesSquare className="size-5 shrink-0" aria-hidden />Teams</a>
+            ) : null}
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -366,7 +433,7 @@ function Bar({ data, path }: { data?: StartDashboard; path: string }) {
   return (
     <>
       <ModuleLink id="start" path={path} />
-      <CoursesMenu path={path} canPin={canPin} />
+      <CoursesMenu path={path} canPin={canPin} staff={staff} />
       <ModuleLink id="berichten" path={path} />
       {user && !canPin && pins.includes("punten") ? <ModuleLink id="punten" path={path} /> : null}
       <ModuleLink id="planner" path={path} />
@@ -378,18 +445,22 @@ function Bar({ data, path }: { data?: StartDashboard; path: string }) {
 function ModuleLink({ id, path, compact = false, inMenu = false, bottom = false, sheet = false }: { id: string; path: string; compact?: boolean; inMenu?: boolean; bottom?: boolean; sheet?: boolean }) {
   const label = id === "planner" && !inMenu ? "Agenda" : moduleLabel(id);
   const active = id === "start" ? path === "/" : id === "vakken" ? path.startsWith("/vakken") || path.startsWith("/vak/") : path.startsWith(`/${id}`);
+  const bare = !bottom && !sheet && !inMenu;
   const className = bottom
     ? `relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-semibold ${active ? "text-white" : "text-on-primary/70"}`
     : sheet
       ? `flex h-12 items-center gap-3 rounded-xl px-3 text-base ${active ? "bg-ihh-blue-soft font-semibold text-ihh-blue" : ""}`
-      : inMenu ? `${menuItem} ${active ? "bg-ihh-blue-soft" : ""}` : `${navButton} ${active ? "bg-on-primary/15" : ""}`;
+      : inMenu ? `${menuItem} ${active ? "bg-ihh-blue-soft" : ""}` : `relative inline-flex h-16 items-center px-3 text-sm font-semibold ${active ? "text-ihh-blue" : "text-ink/75 hover:text-ink"}`;
   const inner = (
     <>
+      {bare && active ? <span className="absolute inset-x-2 bottom-0 h-0.5 bg-ihh-blue" /> : null}
       {bottom && active ? <span className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-ihh-orange" /> : null}
+      {bare ? null : (
       <span className="relative">
-        <NavGlyph id={id} className={bottom ? "size-5" : "size-4"} />
+        <NavGlyph id={id} className={bottom || sheet ? "size-5" : "size-4"} />
         {id === "berichten" && bottom ? <span className="absolute -top-2 -right-3"><MessageCount path={path} /></span> : null}
       </span>
+      )}
       <span className={compact && !inMenu && !bottom ? "hidden sm:inline" : "max-w-full truncate"}>{label}</span>
       {id === "berichten" && !inMenu && !bottom ? <MessageCount path={path} /> : null}
     </>
@@ -428,6 +499,7 @@ function MainMenu({
 }) {
   const [note, setNote] = useState<string | null>(null);
   const links = (data?.links ?? []).filter((link): link is typeof link & { url: string } => Boolean(link.showInMenu && link.url));
+  const places = useMicrosoftPlaces();
   const daily = ["berichten", "planner", "afwezigheden", "punten", ...(staff ? ["reservaties"] : [])];
 
   function toggle(id: string) {
@@ -454,6 +526,7 @@ function MainMenu({
           {desk ? (
             <DropdownMenu.Item asChild>
               <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`${menuItem} ${path.startsWith("/admin") ? "bg-ihh-blue-soft" : ""}`}>
+                <Settings className="size-4 shrink-0 text-ihh-blue" aria-hidden />
                 Administratie
               </Link>
             </DropdownMenu.Item>
@@ -463,6 +536,26 @@ function MainMenu({
             {daily.map((id) => <DropdownMenu.Item key={id} asChild><ModuleLink id={id} path={path} inMenu /></DropdownMenu.Item>)}
             {["rapporten", "zorg", "oudercontact"].filter((id) => id !== "oudercontact" || contact).map((id) => <DropdownMenu.Item key={id} asChild><ModuleLink id={id} path={path} inMenu /></DropdownMenu.Item>)}
           </div>
+          {staff ? (
+            <DropdownMenu.Item asChild>
+              <Link to="/leerplandoelen" className={`${menuItem} ${path.startsWith("/leerplandoelen") ? "bg-ihh-blue-soft" : ""}`}><Target className="size-4 shrink-0 text-ihh-blue" aria-hidden />Leerplandoelen</Link>
+            </DropdownMenu.Item>
+          ) : null}
+          {places.sharepoint || places.teams ? (
+            <>
+              <p className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Microsoft 365</p>
+              {places.sharepoint ? (
+                <DropdownMenu.Item asChild>
+                  <a className={menuItem} href={places.sharepoint} target="_blank" rel="noreferrer"><FolderOpen className="size-4 shrink-0 text-ihh-blue" aria-hidden />SharePoint</a>
+                </DropdownMenu.Item>
+              ) : null}
+              {places.teams ? (
+                <DropdownMenu.Item asChild>
+                  <a className={menuItem} href={places.teams} target="_blank" rel="noreferrer"><MessagesSquare className="size-4 shrink-0 text-ihh-blue" aria-hidden />Teams</a>
+                </DropdownMenu.Item>
+              ) : null}
+            </>
+          ) : null}
           {links.length > 0 ? (
             <>
               <p className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Links</p>
@@ -503,7 +596,7 @@ function MainMenu({
   );
 }
 
-function CoursesMenu({ path, canPin }: { path: string; canPin: boolean }) {
+function CoursesMenu({ path, canPin, staff }: { path: string; canPin: boolean; staff: boolean }) {
   const { user } = useCurrentUserState();
   const [courses, setCourses] = useState<CourseCard[] | null>(null);
   const [query, setQuery] = useState("");
@@ -516,10 +609,10 @@ function CoursesMenu({ path, canPin }: { path: string; canPin: boolean }) {
   const active = path.startsWith("/vak");
   return (
     <DropdownMenu.Root onOpenChange={() => setQuery("")}>
-      <DropdownMenu.Trigger className={`${navButton} ${active ? "bg-on-primary/15" : ""}`}>
-        <BookOpen className="size-4" aria-hidden />
-        <span className="hidden sm:inline">Vakken</span>
-        <ChevronDown className="size-3.5 opacity-80" aria-hidden />
+      <DropdownMenu.Trigger className={`relative inline-flex h-16 items-center gap-1 px-3 text-sm font-semibold ${active ? "text-ihh-blue" : "text-ink/75 hover:text-ink"}`}>
+        {active ? <span className="absolute inset-x-2 bottom-0 h-0.5 bg-ihh-blue" /> : null}
+        <span>Vakken</span>
+        <ChevronDown className="size-3.5 opacity-70" aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={`${menuContent} w-80`} sideOffset={8} align="start">
@@ -546,11 +639,16 @@ function CoursesMenu({ path, canPin }: { path: string; canPin: boolean }) {
           </div>
           <div className="mt-1 border-t border-line p-1">
             <DropdownMenu.Item asChild>
-              <Link to="/vakken" className={menuItem}>Alle vakken</Link>
+              <Link to="/vakken" className={menuItem}><BookOpen className="size-4 shrink-0 text-ihh-blue" aria-hidden />Alle vakken</Link>
             </DropdownMenu.Item>
             {canPin ? (
               <DropdownMenu.Item asChild>
                 <Link to="/mijn-vakken" className={menuItem}>Klassen en collega's</Link>
+              </DropdownMenu.Item>
+            ) : null}
+            {staff ? (
+              <DropdownMenu.Item asChild>
+                <Link to="/leerplandoelen" className={menuItem}>Leerplandoelen</Link>
               </DropdownMenu.Item>
             ) : null}
           </div>
@@ -584,12 +682,14 @@ function CalcLink({ path }: { path: string }) {
       setShow(false);
       return;
     }
-    getNavBar().then((bar) => setShow(!(bar.contact && !bar.staff))).catch(() => setShow(true));
+    Promise.all([getNavBar(), getSchoolSwitches()])
+      .then(([bar, switches]) => setShow(switches.calculator && !(bar.contact && !bar.staff)))
+      .catch(() => setShow(false));
   }, [user?.id, isPending]);
   if (!show) return null;
   const active = path.startsWith("/rekentoestel");
   return (
-    <Link to="/rekentoestel" className={`${navButton} px-2 ${active ? "bg-on-primary/15" : ""}`} aria-label="Rekentoestel" aria-current={active ? "page" : undefined}>
+    <Link to="/rekentoestel" className={`${navButton} px-2 ${active ? "bg-ihh-blue-soft text-ihh-blue" : ""}`} aria-label="Rekentoestel" aria-current={active ? "page" : undefined}>
       <Calculator className="size-4" aria-hidden />
       <span className="hidden sm:inline">Rekentoestel</span>
     </Link>
@@ -604,7 +704,7 @@ function AdminMark() {
     getNavBar().then((bar) => setDesk(bar.desk)).catch(() => setDesk(false));
   }, [user?.id, isPending]);
   if (!desk) return null;
-  return <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`${navButton} hidden sm:inline-flex`}>Admin</Link>;
+  return <Link to="/admin/$tab" params={{ tab: "leerlingen" }} className={`${navButton} hidden sm:inline-flex`}><Settings className="size-4" aria-hidden />Admin</Link>;
 }
 
 function Notices() {
@@ -686,9 +786,11 @@ function SearchDialog({ data, path }: { data?: StartDashboard; path: string }) {
   const [query, setQuery] = useState("");
   const [contact, setContact] = useState(false);
   const [staff, setStaff] = useState(false);
+  const [calcOn, setCalcOn] = useState(false);
   const { user, isPending } = useCurrentUserState();
   useEffect(() => {
     if (isPending) return;
+    getSchoolSwitches().then((next) => setCalcOn(next.calculator)).catch(() => setCalcOn(false));
     if (!user) {
       setContact(true);
       setStaff(false);
@@ -697,8 +799,11 @@ function SearchDialog({ data, path }: { data?: StartDashboard; path: string }) {
     getNavBar().then((bar) => { setContact(bar.contact); setStaff(bar.staff); }).catch(() => { setContact(false); setStaff(false); });
   }, [user?.id, isPending]);
   const hits = useMemo(
-    () => searchHits(data, query, path, staff).filter((hit) => contact || (hit.id !== "oudercontact" && !hit.id.endsWith("-oudercontact") && hit.href !== "/oudercontact")),
-    [data, query, path, contact, staff],
+    () => searchHits(data, query, path, staff).filter((hit) => {
+      if (!calcOn && (hit.id === "rekentoestel" || hit.href.startsWith("/rekentoestel"))) return false;
+      return contact || (hit.id !== "oudercontact" && !hit.id.endsWith("-oudercontact") && hit.href !== "/oudercontact");
+    }),
+    [data, query, path, contact, staff, calcOn],
   );
 
   return (
@@ -723,9 +828,12 @@ function SearchDialog({ data, path }: { data?: StartDashboard; path: string }) {
             {hits.map((hit) => (
               <li key={hit.id}>
                 <Dialog.Close asChild>
-                  <a href={hit.href} className="block rounded-xl px-3 py-2 hover:bg-ihh-blue-soft">
-                    <span className="block text-sm font-semibold">{hit.title}</span>
-                    {hit.detail ? <span className="block text-sm text-muted">{hit.detail}</span> : null}
+                  <a href={hit.href} className="flex items-start gap-2 rounded-xl px-3 py-2 hover:bg-ihh-blue-soft">
+                    {hit.detail === "Mededeling" ? <Megaphone className="mt-0.5 size-4 shrink-0 text-ihh-blue" aria-hidden /> : navIcon[hit.id] ? <NavGlyph id={hit.id} className="mt-0.5 size-4 text-ihh-blue" /> : <CircleHelp className="mt-0.5 size-4 shrink-0 text-ihh-blue" aria-hidden />}
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{hit.title}</span>
+                      {hit.detail ? <span className="block text-sm text-muted">{hit.detail}</span> : null}
+                    </span>
                   </a>
                 </Dialog.Close>
               </li>

@@ -27,7 +27,7 @@ import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
 
 const kindLabel: Record<ScoreKind, string> = {
-  quiz: "Overhoring",
+  quiz: "Toets",
   synthesis: "Synthese",
   task: "Taak",
   practice: "Praktijk",

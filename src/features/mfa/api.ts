@@ -221,6 +221,10 @@ export const beginMfa = createServerFn({ method: "POST" })
     if (!(await staffOf(sql, context.userId))) throw new Error("Tweestapsverificatie is er voor leerkrachten, het secretariaat en beheerders.");
     const users = await sql<{ email: string }>`select email from "user" where id = ${context.userId} limit 1`;
     const secret = makeSecret();
+    const existing = await sql<{ enabled: boolean | string }>`select enabled from mfa_secrets where user_id = ${context.userId}`;
+    if (isOn(existing[0]?.enabled)) {
+      throw new Error("De authenticator staat al aan. Een nieuwe QR-code vraagt eerst de huidige 6 cijfers of een herstelcode. Zonder telefoon zet een andere beheerder ze uit.");
+    }
     await sql`
       insert into mfa_secrets (user_id, secret, enabled, verified_until)
       values (${context.userId}, ${secret}, false, null)
@@ -231,6 +235,28 @@ export const beginMfa = createServerFn({ method: "POST" })
     return setupOf(users[0]?.email ?? "", secret);
   });
 
+export const replaceMfa = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((code: string) => loginCode(code))
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    if (!(await staffOf(sql, context.userId))) throw new Error("Tweestapsverificatie is er voor leerkrachten, het secretariaat en beheerders.");
+    const rows = await sql<{ secret: string; enabled: boolean | string }>`select secret, enabled from mfa_secrets where user_id = ${context.userId}`;
+    if (!isOn(rows[0]?.enabled) || !rows[0]?.secret) throw new Error("Stel eerst de authenticator in.");
+    await noteAttempt(sql, context.userId);
+    const totp = /^\d{6}$/.test(data) && verifyTotp(rows[0].secret, data);
+    const recovery = totp ? false : await useRecovery(sql, context.userId, data);
+    if (!totp && !recovery) throw new Error("Die code klopt niet. De oude authenticator blijft gewoon aan.");
+    await clearAttempts(sql, context.userId);
+    const secret = makeSecret();
+    await sql`update mfa_secrets set pending_secret = ${secret} where user_id = ${context.userId}`;
+    const users = await sql<{ email: string }>`select email from "user" where id = ${context.userId} limit 1`;
+    await recordAudit(sql, { actorId: context.userId, area: "beveiliging", action: "nieuwe qr gevraagd", target: "eigen account", detail: "oude authenticator blijft tot bevestiging" });
+    return setupOf(users[0]?.email ?? "", secret);
+  });
+
 export const confirmMfa = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((code: string) => codeOf(code))
@@ -238,9 +264,25 @@ export const confirmMfa = createServerFn({ method: "POST" })
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const rows = await sql<{ secret: string }>`select secret from mfa_secrets where user_id = ${context.userId}`;
+    const rows = await sql<{ secret: string; enabled: boolean | string; pending_secret: string }>`
+      select secret, enabled, pending_secret from mfa_secrets where user_id = ${context.userId}
+    `;
     await noteAttempt(sql, context.userId);
-    if (!rows[0] || !verifyTotp(rows[0].secret, data)) throw new Error("Die code klopt niet. Kijk de tijd op je telefoon na.");
+    const pending = rows[0]?.pending_secret ?? "";
+    if (pending) {
+      if (!verifyTotp(pending, data)) throw new Error("Die code klopt niet. Scan de nieuwe QR-code. De oude authenticator blijft aan tot deze code klopt.");
+      await clearAttempts(sql, context.userId);
+      await rememberSession(sql, context.userId, context.sessionId);
+      await sql`
+        update mfa_secrets
+        set secret = ${pending}, pending_secret = '', enabled = true, verified_session = ${context.sessionId}
+        where user_id = ${context.userId}
+      `;
+      const codes = await freshCodes(sql, context.userId);
+      await recordAudit(sql, { actorId: context.userId, area: "beveiliging", action: "authenticator vervangen", target: "eigen account", detail: "8 herstelcodes" });
+      return { codes };
+    }
+    if (!rows[0] || isOn(rows[0].enabled) || !verifyTotp(rows[0].secret, data)) throw new Error("Die code klopt niet. Kijk de tijd op je telefoon na.");
     await clearAttempts(sql, context.userId);
     await rememberSession(sql, context.userId, context.sessionId);
     await sql`update mfa_secrets set enabled = true, verified_session = ${context.sessionId} where user_id = ${context.userId}`;

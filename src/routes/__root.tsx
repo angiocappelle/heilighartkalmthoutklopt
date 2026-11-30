@@ -1,22 +1,22 @@
 import { createRootRoute, HeadContent, isRedirect, Outlet, redirect, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
-import { getExamGate } from "@/features/exam/api";
+import { readExamGateCache, loadExamGate } from "@/features/exam/gate-cache";
 import { ExamHold } from "@/features/exam/hold";
+import { PlatformShell } from "@/features/platform/shell";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Klopt";
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    let gate: Awaited<ReturnType<typeof getExamGate>> | null = null;
-    try {
-      gate = await getExamGate();
-    } catch (error) {
+    const cached = readExamGateCache();
+    const gate = cached ?? await loadExamGate().catch((error) => {
       if (isRedirect(error)) throw error;
-      return;
-    }
-    if (!gate.locked) return;
+      return null;
+    });
+    if (cached) void loadExamGate().catch(() => undefined);
+    if (!gate?.locked) return;
     const here = location.pathname.replace(/\/$/, "");
     if (here.toUpperCase() === `/toets/${gate.code}`.toUpperCase()) return;
     throw redirect({ to: "/toets/$code", params: { code: gate.code } });
@@ -59,7 +59,9 @@ export const Route = createRootRoute({
         <PreviewHostBridge />
         <AuthProvider>
           <ExamHold>
-            <Outlet />
+            <PlatformShell>
+              <Outlet />
+            </PlatformShell>
           </ExamHold>
         </AuthProvider>
         <Scripts />

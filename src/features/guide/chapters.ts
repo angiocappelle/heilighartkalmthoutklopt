@@ -59,6 +59,8 @@ export const wants: Record<GuideAudience, GuideWant[]> = {
     { label: "Ik kom er niet in", chapter: "aanmelden" },
     { label: "Een bericht naar een klas", chapter: "berichten" },
     { label: "Een les of toets in de agenda", chapter: "agenda" },
+    { label: "Leerplandoelen per vak", chapter: "doelen" },
+    { label: "Een bestand tonen of verbergen", chapter: "vak" },
     { label: "Aanwezigheden aanduiden", chapter: "aanwezig" },
     { label: "Punten ingeven", chapter: "punten" },
     { label: "Een toets op het rekentoestel", chapter: "toets" },
@@ -90,10 +92,11 @@ const leerling: GuideChapter[] = [
     lead: "De school zet je e-mailadres eerst klaar. Een onbekend adres werkt niet.",
     steps: [
       "Open de site en kies Aanmelden.",
-      "Kies Account maken alleen de eerste keer. Gebruik het adres dat de school kent.",
+      "Staat Aanmelden met Outlook er, dan mag je die knop gebruiken met je schooladres. Een wachtwoord blijft ook werken.",
+      "Kies Account maken alleen de eerste keer, als je nog geen wachtwoord hebt. Gebruik het adres dat de school kent.",
       "Kies een wachtwoord van minstens 10 tekens, met een letter en een cijfer. Herhaal het.",
       "Er komt een mail met 6 cijfers. Zet die op de site. Kijk ook bij ongewenste mail.",
-      "Daarna meld je aan met dat wachtwoord. Jij hebt geen authenticator nodig. Dat is alleen voor leerkrachten.",
+      "Daarna meld je aan met dat wachtwoord of met Outlook. Jij hebt geen authenticator nodig. Dat is alleen voor leerkrachten.",
     ],
     watch: "Deel je wachtwoord met niemand, ook niet met een klasgenoot.",
   },
@@ -107,7 +110,7 @@ const leerling: GuideChapter[] = [
     steps: [
       "Links staan mededelingen van de school.",
       "In het midden staat je week.",
-      "Rechts staan links naar andere schoolsites.",
+      "Rechts staan links naar andere schoolsites. SharePoint en Teams staan daar ook, zodra de school de adressen invult. Op een school-iPad openen die zonder nieuw wachtwoord.",
       "Tik een blok om het te openen. Lege blokken hoef je niet te zoeken.",
     ],
   },
@@ -124,7 +127,8 @@ const leerling: GuideChapter[] = [
       "Een bestand voeg je toe met Bijlage. Je mag er drie toevoegen.",
       "Verstuur. Het antwoord komt in hetzelfde gesprek.",
     ],
-    watch: "Je ouders zien alleen berichten die naar hen zijn gestuurd. Zij zien niet jouw hele postvak.",
+    watch:
+      "Je ouders zien alleen berichten die naar hen zijn gestuurd. Zij zien niet jouw hele postvak.",
   },
   {
     id: "agenda",
@@ -134,10 +138,12 @@ const leerling: GuideChapter[] = [
     where: "Agenda",
     lead: "Hier staat je week: lessen, huiswerk en toetsen.",
     steps: [
-      "De agenda opent op deze week. De pijlen gaan naar een andere week.",
-      "Tik een leeg vak om zelf een to do te zetten, bijvoorbeeld Boek meebrengen.",
+      "Bovenaan kies je de week. Vandaag brengt je terug naar deze week.",
+      "Alles, Lessen, Taken of Toetsen filtert de week. De rest blijft staan, maar wordt stiller.",
+      "Op een tablet zie je één dag. Tik een andere dag, of veeg. Op een groot scherm zie je de hele week, met het uur links.",
+      "Tik een leeg uur om zelf een to do te zetten, bijvoorbeeld Boek meebrengen. Op een groot scherm verschijnt het plusje als je over het uur gaat.",
+      "Een leerkracht kan iets alleen voor jou in de agenda zetten. Andere leerlingen zien dat niet.",
       "Geef een vak een kleur als je de week duidelijker wilt. Die kleur zie alleen jij.",
-      "Filter op toetsen of taken als je wilt studeren.",
       "Een taak uit een vak staat hier ook, met de deadline.",
     ],
   },
@@ -150,8 +156,9 @@ const leerling: GuideChapter[] = [
     lead: "Elk vak is een map met nieuws, bestanden en taken.",
     steps: [
       "Kies het vak.",
-      "Nieuws, documenten en links tik je open. Downloaden is geen inzending.",
-      "Een taak lever je in bij Uploadzone. Kies je bestand en verstuur.",
+      "De onderdelen staan in een rij: Nieuws, Documenten, Links, Uploadzone en Oefeningen. Op een tablet schuif je die rij opzij.",
+      "Je ziet alleen bestanden die de leerkracht zichtbaar heeft gezet, en alleen binnen de periode die daarbij staat.",
+      "Een taak lever je in bij Uploadzone. Kies je bestand en verstuur. Downloaden bij Documenten is geen inzending.",
       "Na de deadline staat er te laat. Dien hem toch in als de leerkracht dat vraagt.",
       "Een oefening mag je opnieuw maken. Een toets in het vak maar één keer.",
     ],
@@ -170,7 +177,8 @@ const leerling: GuideChapter[] = [
       "WA, OA, VRIJ en NA zijn geen nul. Die tellen niet mee.",
       "Het rapport staat onder Meer, bij Rapporten. Het opent pas als de school de periode publiceert.",
     ],
-    watch: "Zie je nog niets, dan is het cijfer nog verborgen. Vernieuwen helpt niet. Wacht tot de leerkracht het vrijgeeft.",
+    watch:
+      "Zie je nog niets, dan is het cijfer nog verborgen. Vernieuwen helpt niet. Wacht tot de leerkracht het vrijgeeft.",
   },
   {
     id: "afwezig",
@@ -198,6 +206,7 @@ const leerling: GuideChapter[] = [
       "Je klas en je ouderadressen wijzigt het secretariaat. Zo gaat een rapport niet naar een verkeerd adres.",
       "Je wachtwoord wijzig je onder Aanmelden.",
       "Bij Belletje kies je wat er bovenaan verschijnt. Er gaat geen extra mail uit.",
+      "Onder Meldingscentrum kies je een mail bij een taak, toets, leerlingnotitie of punt. Eigen niet-storen-uren zetten de mail uit tot het uur voorbij is.",
     ],
   },
   {
@@ -229,7 +238,8 @@ const leerling: GuideChapter[] = [
       "Klaar? Tik Ik ben klaar. Dat stopt de toets niet.",
       "Mails, punten en lessen blijven dicht tot de leerkracht de toets beëindigt. Opnieuw laden of een andere pagina openen helpt niet.",
     ],
-    watch: "De iPad zelf wordt apart afgeschermd door de school, via Jamf Teacher. Klopt vergrendelt alleen Klopt.",
+    watch:
+      "De iPad zelf wordt apart afgeschermd door de school, via Jamf Teacher. Klopt vergrendelt alleen Klopt.",
   },
   {
     id: "hulp",
@@ -239,7 +249,7 @@ const leerling: GuideChapter[] = [
     where: "Vraag het secretariaat",
     lead: "Probeer eerst dit. Daarna helpt de school je verder.",
     steps: [
-      "Verkeerd wachtwoord: vraag het secretariaat om het te wissen. Je krijgt een mail met een code en kiest zelf een nieuw wachtwoord.",
+      "Wachtwoord vergeten: vul je schooladres in en tik Wachtwoord vergeten. Je krijgt een mail met een code en kiest zelf een nieuw wachtwoord.",
       "Geen mail met 6 cijfers: kijk bij ongewenste mail en wacht een minuut. Vraag daarna de code aan het secretariaat. Die geven ze alleen aan jou.",
       "Een pagina blijft leeg: vernieuw één keer. Werkt het nog niet, sluit het tabblad en meld opnieuw aan.",
       "Je zit op het rekentoestel vast tijdens een toets: dat hoort zo. Alleen de leerkracht stopt de toets.",
@@ -272,10 +282,11 @@ const ouder: GuideChapter[] = [
     lead: "De school vult je e-mailadres in. Daarna kies jij zelf het wachtwoord.",
     steps: [
       "Open de link in de mail van de school, of ga naar Aanmelden.",
-      "Kies Account maken met het adres dat de school kent.",
+      "Staat Aanmelden met Outlook er, dan mag je die knop gebruiken met het adres dat de school kent.",
+      "Kies Account maken met datzelfde adres als je nog geen wachtwoord hebt.",
       "Kies een wachtwoord van minstens 10 tekens, met een letter en een cijfer.",
       "Zet de 6 cijfers uit de mail op de site.",
-      "De volgende keren meld je aan met dat wachtwoord. Een authenticator heb je niet nodig.",
+      "De volgende keren meld je aan met dat wachtwoord of met Outlook, als die knop er staat. Een authenticator heb je niet nodig.",
     ],
   },
   {
@@ -291,7 +302,8 @@ const ouder: GuideChapter[] = [
       "Agenda, punten, rapport en afwezigheden wisselen mee.",
       "Je berichten blijven van jouw account.",
     ],
-    watch: "Zie je maar één kind terwijl je er twee hebt, dan ontbreekt de koppeling. Het secretariaat zet die.",
+    watch:
+      "Zie je maar één kind terwijl je er twee hebt, dan ontbreekt de koppeling. Het secretariaat zet die.",
   },
   {
     id: "agenda",
@@ -302,7 +314,8 @@ const ouder: GuideChapter[] = [
     lead: "Je ziet lessen, taken, toetsen en een korte opmerking van de leerkracht.",
     steps: [
       "Open Agenda. De titel zegt van welk kind de week is.",
-      "Pijlen gaan naar een andere week.",
+      "Pijlen gaan naar een andere week. Vandaag brengt je terug.",
+      "Op een tablet zie je één dag. Op een groot scherm de hele week.",
       "Een taak of toets uit een vak staat op de dag van de deadline.",
       "Een korte opmerking bij een lesuur is voor jou en je kind. Het is geen zorgfiche.",
     ],
@@ -336,7 +349,8 @@ const ouder: GuideChapter[] = [
       "Kies van en tot, schrijf de reden en voeg eventueel een attest toe.",
       "Tik Melding sturen.",
     ],
-    watch: "De melding is nog geen gewettigde afwezigheid. Het secretariaat zet dat zodra het attest in orde is.",
+    watch:
+      "De melding is nog geen gewettigde afwezigheid. Het secretariaat zet dat zodra het attest in orde is.",
   },
   {
     id: "berichten",
@@ -365,7 +379,8 @@ const ouder: GuideChapter[] = [
       "Kies een uur en vul je naam in.",
       "Ongeveer een dag op voorhand verschijnt de afspraak in het belletje.",
     ],
-    watch: "Je kind ziet deze uren niet. Een leerkracht kan een pauze niet zelf dichtdoen. Dat doet de administratie.",
+    watch:
+      "Je kind ziet deze uren niet. Een leerkracht kan een pauze niet zelf dichtdoen. Dat doet de administratie.",
   },
   {
     id: "vorig",
@@ -388,7 +403,7 @@ const ouder: GuideChapter[] = [
     where: "Vraag het secretariaat",
     lead: "Dit zijn de dingen die het vaakst vastlopen.",
     steps: [
-      "Wachtwoord vergeten: vraag het secretariaat om het te wissen. Je kiest daarna zelf een nieuw wachtwoord via de mail.",
+      "Wachtwoord vergeten: op het aanmeldscherm tik je Wachtwoord vergeten. De code komt in je mail. Daarmee kies je zelf een nieuw wachtwoord.",
       "Geen code in de mail: kijk bij ongewenste mail. Het secretariaat kan de code tonen, alleen aan jou.",
       "Je ziet het verkeerde kind: tik de andere naam onder de blauwe balk.",
       "Geen punten of rapport: de school heeft die periode nog niet vrijgegeven.",
@@ -421,13 +436,15 @@ const leerkracht: GuideChapter[] = [
     where: "Knop Aanmelden",
     lead: "Je meldt aan zoals altijd. Mail en authenticator rond je af in je profiel. Tot dan blijven punten, zorg en beheer dicht, de rest van de site niet.",
     steps: [
-      "Staat Microsoft 365 aan, kies dan Aanmelden met Microsoft 365. Dat adres telt als bevestigde schoolmail, en je hebt geen aparte authenticator nodig.",
-      "Zonder Microsoft: meld aan met je wachtwoord. In je profiel, onder Aanmelden, bevestig je je schoolmail en kies je Authenticator instellen.",
+      "Kies Aanmelden met Outlook als die knop er staat. Je schooladres telt dan als bevestigde mail, en je hebt geen aparte authenticator nodig.",
+      "Staat Aanmelden met Smartschool er ook, dan werkt dat hetzelfde. De knop verschijnt pas als de school die koppeling aanzet.",
+      "Zonder die knoppen meld je aan met je wachtwoord. In je profiel, onder Aanmelden, bevestig je je schoolmail en kies je Authenticator instellen.",
       "Scan de QR-code met Google Authenticator, Microsoft Authenticator of 1Password. Vul de 6 cijfers in.",
       "Noteer de 8 herstelcodes op papier en leg ze weg. Elk werkt één keer.",
       "Op een nieuw toestel, en na 4 uur niets doen, vul je de 6 cijfers opnieuw in.",
     ],
-    watch: "Zelf de authenticator uitzetten kan niet. Is je telefoon weg, dan doet een andere beheerder dat onder Beveiliging en 2FA.",
+    watch:
+      "Een nieuwe QR-code vraagt eerst de huidige code. Zelf de authenticator uitzetten kan niet. Is je telefoon weg, dan doet een andere beheerder dat onder Beveiliging en 2FA.",
   },
   {
     id: "start",
@@ -437,7 +454,7 @@ const leerkracht: GuideChapter[] = [
     where: "Start",
     lead: "Mededelingen, de week en schoolinfo op één scherm.",
     steps: [
-      "Links de mededelingen, in het midden de week, rechts de schoolinfo.",
+      "Links de mededelingen, in het midden de week, rechts de schoolinfo. SharePoint en Teams staan bij de schoolinfo als de adressen zijn ingevuld.",
       "Beheerders passen de kaders aan met het potlood.",
       "De weekkalender past een beheerder aan met Kalender aanpassen.",
     ],
@@ -466,14 +483,25 @@ const leerkracht: GuideChapter[] = [
     where: "Agenda",
     lead: "Je week, je lesonderwerp en je afspraken staan op één blad.",
     steps: [
-      "Tik het plusje tussen de uren. Kies to do, les of vergadering.",
-      "Een toets of taak krijgt een soort: groot, klein, examen, of iets om niet te vergeten.",
-      "Een toets komt in het belletje van de leerlingen. Er gaat geen aparte mail uit.",
-      "Bij een lesuur vul je het onderwerp, het huiswerk en eventueel één korte regel per leerling in.",
+      "Bovenaan kies je de klas, de week en een filter: Alles, Lessen, Taken of Toetsen.",
+      "De startpagina toont vandaag groot: volgende les, taken, punten en berichten. Daaronder de weeklijst en de maand. Vorige indeling zet de oude pagina terug.",
+      "In de agenda zie je op een groot scherm het rustige weekrooster. Op een iPad of telefoon zie je één grote dag, met Vorige en Volgende.",
+      "Op een tablet zie je één dag. Tik een andere dag of veeg. Op een groot scherm zie je de hele week, met begin- en einduur links.",
+      "Tik het plusje om iets te plannen. Kies to do, les, vergadering of leerlingen. Op een groot scherm verschijnt dat plusje als je over het uur gaat.",
+      "Tik een blokje dat jij zette, bijvoorbeeld Leerlingen, om de tekst, de namen of de datum te wijzigen. Verwijderen vraagt eerst om een bevestiging.",
+      "Leerlingen: zoek de namen. Alleen die leerlingen zien het in hun agenda, niet de hele klas.",
+      "Een toets of taak zet je op het tabblad Toets. Wijzig of Weg past die aan of haalt die weg.",
+      "Een mail bij een taak, toets of leerlingnotitie gaat alleen als de school dat aanzet en de persoon het wil. Administratie, Meldingen, is het controlescherm. Standaard geen mail tussen 21:00 en 07:00.",
+      "Tik een lesuur. Bovenaan staan knoppen met een symbool: Aanwezig, Kopieer, Vak, Punten en Doelen.",
+      "Daaronder kies je een tabblad: Les, Toets, Inhoud of Opmerking. Zo blijft het uur op één scherm.",
+      "Kopieer, bovenaan het uur, zet de les op andere uren. Per dag staan de lesuren onder elkaar. Je vinkt aan waar de les naartoe moet. Je ziet de vakken van de klas. Geeft je er twee, dan kies je welk vak. Andere klassen vinkt enkel de parallelklassen van dit vak aan.",
+      "Op het tabblad Inhoud koppel je leerplandoelen en een lesfiche. Bewaar. De doelen komen afgevinkt op de pagina Leerplandoelen.",
+      "Op het tabblad Opmerking schrijf je één korte regel bij een leerling. Die zien ook de ouders.",
       "Collega's voor een vergadering zoek je op naam.",
       "Met de zoekbalk bekijk je de agenda van een andere klas, leerling of collega.",
     ],
-    watch: "De korte regel bij een leerling zien ook de ouders. Het is geen zorgfiche. Die schrijf je onder Zorg.",
+    watch:
+      "De korte regel bij een leerling zien ook de ouders. Het is geen zorgfiche. Die schrijf je onder Zorg.",
   },
   {
     id: "aanwezig",
@@ -483,7 +511,7 @@ const leerkracht: GuideChapter[] = [
     where: "Afwezigheden",
     lead: "Iedereen begint op aanwezig. Jij wijzigt alleen wie afwijkt.",
     steps: [
-      "Open het lesuur van nu.",
+      "Open het lesuur in de agenda en tik Aanwezig. Of open Afwezigheden en kies het uur van nu.",
       "Tik de naam: groen is aanwezig, oranje is te laat, rood is afwezig.",
       "Bevestig de lijst.",
       "Het secretariaat ziet daarna wie afwezig is.",
@@ -498,9 +526,13 @@ const leerkracht: GuideChapter[] = [
     where: "Vakken",
     lead: "Bestanden en links zet je één keer klaar voor de klassen van hetzelfde jaar.",
     steps: [
-      "Open het vak.",
-      "Bij Documenten zet je bestanden. Bij Links zet je sites voor de les.",
-      "Leerlingen dienen taken in bij Uploadzone. Jij geeft feedback en een cijfer terug.",
+      "Open het vak. Op een tablet staan de onderdelen in een rij bovenaan. Schuif ze opzij als je er meer ziet dan op het scherm past. Op een breed scherm staan ze links.",
+      "Bij Documenten upload je een bestand. Het is meteen zichtbaar voor de leerlingen.",
+      "Zet Zichtbaar uit om het te verbergen. Jij ziet het nog, grijs, met de tekst dat leerlingen het niet zien.",
+      "Van en Tot zetten een periode op dat ene bestand. Laat ze leeg als er geen datum nodig is. Buiten die periode zien leerlingen het niet, ook niet via een oude link.",
+      "Verwijderen vraagt eerst om Zeker, weg. Daarna is het bestand weg.",
+      "Een map kan een eigen startdatum hebben. Die geldt voor de hele map, bovenop het vinkje van elk bestand.",
+      "Bij Links zet je sites voor de les. Taken dien je leerlingen in bij Uploadzone. Jij geeft feedback en een cijfer terug.",
       "Een oefening kan automatisch verbeterd worden. Een open vraag kijk je zelf na.",
       "Een ander leerjaar is een apart vak. Daar upload je opnieuw.",
     ],
@@ -519,6 +551,25 @@ const leerkracht: GuideChapter[] = [
     ],
   },
   {
+    id: "doelen",
+    group: "In de klas",
+    title: "Leerplandoelen en lesfiches",
+    href: "/leerplandoelen",
+    where: "Meer, dan Leerplandoelen. Op een computer ook onder Vakken of Menu.",
+    lead: "Per vak zie je elk doel. Een groen vinkje betekent dat het doel al aan een les in de agenda hangt.",
+    steps: [
+      "Open Leerplandoelen en kies je vak. Bovenaan staat hoeveel doelen al afgevinkt zijn.",
+      "Nog open toont alleen wat je nog moet inplannen. Afgevinkt toont de rest.",
+      "Meerdere leerplannen? Kies er één. Klopt gokt niet.",
+      "In de agenda open je het lesuur. Bij Lesinhoud kies je de doelen en tik je Lesinhoud bewaren.",
+      "Een toets of taak met hetzelfde doel krijgt het label Ingepland en geëvalueerd.",
+      "Op het tabblad Lesfiches maak je een fiche: titel, verloop, doelen. Bewaar ze.",
+      "In de agenda tik je Lesfiche en koppel je die fiche aan het uur. De doelen komen dan ook afgevinkt.",
+      "Kopieer deze les zet die voorbereiding op andere uren. Kies het vak als je er twee aan dezelfde klas geeft.",
+    ],
+    watch: "Een vinkje telt lessen in de agenda. Het is geen officiële sync met LLinkid.",
+  },
+  {
     id: "punten",
     group: "In de klas",
     title: "Punten ingeven",
@@ -527,13 +578,14 @@ const leerkracht: GuideChapter[] = [
     lead: "Het puntenboek is een tabel. Enter springt naar de volgende leerling.",
     steps: [
       "Kies bovenaan de klas en het vak. Maak eerst een periode als die er nog niet is.",
-      "Nieuwe evaluatie: titel, soort, maximum en gewicht. Overhoring, synthese, taak en praktijk zijn dagelijks werk. Examen staat apart.",
+      "Nieuwe evaluatie: titel, soort, maximum en gewicht. Toets, synthese, taak en praktijk zijn dagelijks werk. Examen staat apart.",
       "Typ een cijfer, of V, G, ONV, WA, OA, VRIJ of NA.",
       "Je mag een kolom uit Excel plakken.",
       "Een korte opmerking bij dat cijfer zien ouders meteen.",
       "Laat Zichtbaar vanaf leeg als het cijfer meteen getoond mag worden. Vul een datum in als je het nog wilt verbergen.",
     ],
-    watch: "Tijdens de examens kan een beheerder alle punten verbergen voor leerlingen en ouders. Jij ziet ze nog. Na de deliberatie kan het puntenboek bevriezen. Dan wijzig je niets meer.",
+    watch:
+      "Tijdens de examens kan een beheerder alle punten verbergen voor leerlingen en ouders. Jij ziet ze nog. Na de deliberatie kan het puntenboek bevriezen. Dan wijzig je niets meer.",
   },
   {
     id: "rapport",
@@ -549,7 +601,8 @@ const leerkracht: GuideChapter[] = [
       "Ben je titularis, dan schrijf je onderaan ook de algemene feedback. Andere leerkrachten zien die niet.",
       "Leerlingen zien het rapport pas nadat de school de periode publiceert.",
     ],
-    watch: "Onder deliberatie zet de titularis het attest, een clausulering, een waarschuwing of een vakantietaak. Het voorstel op het scherm volgt de tekorten. Jij bevestigt het.",
+    watch:
+      "Onder deliberatie zet de titularis het attest, een clausulering, een waarschuwing of een vakantietaak. Het voorstel op het scherm volgt de tekorten. Jij bevestigt het.",
   },
   {
     id: "zorg",
@@ -564,7 +617,8 @@ const leerkracht: GuideChapter[] = [
       "Klassenraad en oudercontact staan in een eigen blok.",
       "Bij een nieuwe notitie kies je: leerling en ouders, enkel leerkrachten, of intern voor zorgteam en directie.",
     ],
-    watch: "Intern zien andere leerkrachten niet. Enkel leerkrachten zien ouders en de leerling niet.",
+    watch:
+      "Intern zien andere leerkrachten niet. Enkel leerkrachten zien ouders en de leerling niet.",
   },
   {
     id: "oudercontact",
@@ -606,7 +660,8 @@ const leerkracht: GuideChapter[] = [
       "Berekeningen gebeuren in de browser. Alleen jouw werkruimte wordt bewaard.",
       "Een leerling ziet jouw grafieken niet.",
     ],
-    watch: "Matrices, stelsels, kansrekenen en kansverdelingen zitten er nog niet in. Er zijn geen knoppen voor.",
+    watch:
+      "Matrices, stelsels, kansrekenen en kansverdelingen zitten er nog niet in. Er zijn geen knoppen voor.",
   },
   {
     id: "toets",
@@ -623,7 +678,8 @@ const leerkracht: GuideChapter[] = [
       "Op het scherm zie je: nog niet aangesloten, aangesloten, verbinding onzeker, of afgerond.",
       "Stoppen doe je met de knop om te beëindigen, en je bevestigt. Een leerling kan de toets niet zelf stoppen.",
     ],
-    watch: "Aangesloten betekent dat Klopt de leerling recent zag, niet dat Jamf aan staat. De geplande tijd heft de blokkade niet op. Alleen beëindigen doet dat. Jamf Teacher zet je daarna apart af.",
+    watch:
+      "Aangesloten betekent dat Klopt de leerling recent zag, niet dat Jamf aan staat. De geplande tijd heft de blokkade niet op. Alleen beëindigen doet dat. Jamf Teacher zet je daarna apart af.",
   },
   {
     id: "profiel",
@@ -636,6 +692,7 @@ const leerkracht: GuideChapter[] = [
       "Telefoon en foto pas je zelf aan.",
       "Je wachtwoord wijzig je onder Aanmelden. Andere sessies worden dan afgemeld.",
       "Bij Belletje kies je wat er bovenaan verschijnt. Er gaat geen extra mail uit.",
+      "Onder Meldingscentrum kies je een mail bij een taak, toets, leerlingnotitie of punt. Eigen niet-storen-uren zetten de mail uit tot het uur voorbij is.",
     ],
   },
   {
@@ -653,7 +710,8 @@ const leerkracht: GuideChapter[] = [
       "Importeer de doelen alleen na het voorbeeld. Annuleren wijzigt niets.",
       "Nieuwe en gewijzigde doelen blijven op controle nodig tot iemand ze nakeekt.",
     ],
-    watch: "Een opgeslagen bronlink is geen automatische synchronisatie. Klopt haalt de doelen niet zelf van LLinkid. De startset is niet officieel gecontroleerd.",
+    watch:
+      "Een opgeslagen bronlink is geen automatische synchronisatie. Klopt haalt de doelen niet zelf van LLinkid. De startset is niet officieel gecontroleerd.",
   },
   {
     id: "beheer",
@@ -663,7 +721,8 @@ const leerkracht: GuideChapter[] = [
     where: "Meer, dan Administratie",
     lead: "Nieuwe mensen komen uit een bestand, of je voegt ze één voor één toe.",
     steps: [
-      "Voeg iemand eerst toe met het echte e-mailadres. Die kiest zelf een wachtwoord en bevestigt de code uit de mail.",
+      "Voeg iemand eerst toe met het echte e-mailadres. Die kiest zelf een wachtwoord, of meldt aan met Outlook of Smartschool als die knop aan staat.",
+      "Wie nog niet in Klopt staat en via Outlook of Smartschool aanmeldt, vult een aanvraag in. Een beheerder keurt die goed. Daarna komt er een welkomstmail.",
       "Vertrok de mail niet, dan staat de code bij Wachtwoorden. Geef hem alleen aan die persoon.",
       "Onder Leerlingen, Leerkrachten of Mailgroepen kies je Bestand inlezen. Excel sla je eerst op als CSV.",
       "Leerlingen: voornaam, achternaam, klas, leerlingnummer. Leerkrachten: voornaam, achternaam, email, untiscode, vak, klas. Rooster: klas, leerkracht, vak, lokaal, dag, lesuur.",
@@ -709,6 +768,7 @@ const leerkracht: GuideChapter[] = [
     where: "Eerst dit, daarna een beheerder",
     lead: "De meeste blokkades hebben een vaste oorzaak.",
     steps: [
+      "Wachtwoord vergeten: op het aanmeldscherm tik je Wachtwoord vergeten. De code komt in je schoolmail.",
       "Na het wachtwoord blijft de site vragen om een code: dat is de authenticator. Zonder die 6 cijfers kom je er niet in.",
       "De authenticator-app is weg: een andere beheerder zet tweestapsverificatie uit onder Beveiliging en 2FA. Jij stelt ze daarna opnieuw in.",
       "Een leerling zit vast op het rekentoestel: de toets loopt nog. Beëindig ze op Rekentoestel. De geplande eindtijd doet dat niet vanzelf.",

@@ -1,4 +1,5 @@
 import { FilePen, Flag, Forward, Inbox, Mail, Paperclip, Plus, Reply, Search, Send, Trash2 } from "lucide-react";
+import { HeadingMark } from "@/components/ui/heading";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PlatformShell } from "@/features/platform/shell";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
@@ -47,7 +48,7 @@ export function BerichtenPage() {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Berichten</h1>
+      <HeadingMark icon={Mail}>Berichten</HeadingMark>
       <p className="text-sm text-muted">Meld je aan om berichten te lezen en te versturen.</p>
       <OutlookSignIn callbackURL="/berichten" />
     </section>

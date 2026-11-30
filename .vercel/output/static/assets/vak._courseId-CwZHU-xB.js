@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-BtH0gOTJ.js";import{t}from"./index-BG4rYfLr.js";import{n}from"./page-DmLaFUwY.js";var r=e(),i=function(){let{courseId:e}=t.useParams();return(0,r.jsx)(n,{courseId:e})};export{i as component};

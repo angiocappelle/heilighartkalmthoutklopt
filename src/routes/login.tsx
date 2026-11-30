@@ -1,4 +1,6 @@
+import { KeyRound, LogIn } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { createFileRoute } from "@tanstack/react-router";
 import { setPasswordFromMail } from "@/features/profile/api";
 import { authEnabled } from "@/lib/auth/client";
@@ -23,7 +25,7 @@ function Login() {
     <main className="grid min-h-screen place-items-center bg-page px-4">
       <div className="w-full max-w-sm rounded-3xl border border-line bg-surface p-6 shadow-card">
         <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="mx-auto mb-4 h-28 w-auto" />
-        <h1 className="text-xl font-semibold tracking-tight">{token ? "Nieuw wachtwoord" : "Aanmelden"}</h1>
+        <HeadingMark icon={token ? KeyRound : LogIn}>{token ? "Nieuw wachtwoord" : "Aanmelden"}</HeadingMark>
         {!token ? <p className="mt-2 text-sm text-muted">De eerste keer bevestig je je schoolmail met een code als de school die stuurt. Leerkrachten, het secretariaat en beheerders vullen daarna een code uit hun authenticator in. Leerlingen en ouders slaan die extra stap over.</p> : null}
         <div className="mt-5">
           {!ready ? null : token ? (

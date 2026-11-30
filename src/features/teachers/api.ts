@@ -3,6 +3,7 @@ import { requireAdmin } from "@/features/admin/access";
 import type { ClassOption, StaffBoard, SubjectOption, Teacher, TeacherSubject } from "@/features/teachers/types";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { countLoadTestPurge, loadTestTeacherIds, purgeTeachers } from "@/features/teachers/purge";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 
 type TeacherRow = { id: string; first_name: string; last_name: string; email: string; code: string; user_id: string | null };
@@ -151,7 +152,27 @@ export const deleteTeacher = createServerFn({ method: "POST" })
   .validator((id: string) => cleanId(id, "Leerkracht"))
   .handler(async ({ context, data }) => {
     const sql = await requireAdmin(context.userId);
-    await sql`delete from teachers where id = ${data}`;
+    await purgeTeachers(sql, [data]);
+  });
+
+export const deleteTeachers = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((ids: string[]) => {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 1000) throw new Error("Kies minstens één leerkracht.");
+    return [...new Set(ids.map((id) => cleanId(id, "Leerkracht")))];
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await requireAdmin(context.userId);
+    return purgeTeachers(sql, data);
+  });
+
+export const previewLoadTestPurge = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await requireAdmin(context.userId);
+    const counts = await countLoadTestPurge(sql);
+    const ids = await loadTestTeacherIds(sql);
+    return { counts, teachers: ids.length };
   });
 
 export const saveAssignment = createServerFn({ method: "POST" })

@@ -35,6 +35,8 @@ export interface Sql {
     text: string,
     params?: unknown[],
   ): Promise<T[]>;
+  /** Eén verbinding, begin tot commit. Een fout draait alles terug. */
+  transaction<T>(run: (sql: Sql) => Promise<T>): Promise<T>;
 }
 
 /**
@@ -70,7 +72,7 @@ const identity = (v: string) => v;
 type Run = <T>(text: string, params: unknown[]) => Promise<T[]>;
 
 /** Wrap a query runner in the tagged-template + `.query()` `Sql` surface. */
-function toSql(run: Run): Sql {
+function toSql(run: Run, transaction?: Sql["transaction"]): Sql {
   const sql = (async <T = Record<string, unknown>>(
     strings: TemplateStringsArray,
     ...values: unknown[]
@@ -82,6 +84,9 @@ function toSql(run: Run): Sql {
   }) as unknown as Sql;
   sql.query = <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
     run<T>(text, params);
+  sql.transaction = transaction ?? (async () => {
+    throw new Error("Deze verbinding ondersteunt geen transactie.");
+  });
   return sql;
 }
 
@@ -94,9 +99,31 @@ function createNeonSql(): Promise<Sql> {
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
     const pool = new Pool({ connectionString: databaseUrl });
-    return toSql(async <T>(text: string, params: unknown[]) => {
+    const run: Run = async <T>(text: string, params: unknown[]) => {
       const res = await pool.query(text, params);
       return res.rows as T[];
+    };
+    return toSql(run, async <T>(fn: (sql: Sql) => Promise<T>) => {
+      const client = await pool.connect();
+      const tx = toSql(async <R>(text: string, params: unknown[]) => {
+        const res = await client.query(text, params);
+        return res.rows as R[];
+      });
+      try {
+        await client.query("begin");
+        const value = await fn(tx);
+        await client.query("commit");
+        return value;
+      } catch (error) {
+        try {
+          await client.query("rollback");
+        } catch {
+          // De verbinding kan al dicht zijn. De oorspronkelijke fout telt.
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
     });
   })().catch((err) => {
     globalRef.__pgSqlPromise__ = undefined;
@@ -164,7 +191,13 @@ async function createPgliteSql(): Promise<Sql> {
   return toSql(async <T>(text: string, params: unknown[]) => {
     const result = await pg.query<T>(text, params);
     return result.rows;
-  });
+  }, async <T>(fn: (sql: Sql) => Promise<T>) => pg.transaction(async (tx) => {
+    const inner = toSql(async <R>(text: string, params: unknown[]) => {
+      const result = await tx.query<R>(text, params);
+      return result.rows;
+    });
+    return fn(inner);
+  }));
 }
 
 let sqlPromise: Promise<Sql> | null = null;

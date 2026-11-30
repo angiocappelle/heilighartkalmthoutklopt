@@ -18,6 +18,8 @@ export const getNavBar = createServerFn({ method: "GET" })
     await ensureSchoolSchema();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+    const { flushQuietMail } = await import("@/features/profile/notify");
+    await flushQuietMail(sql).catch(() => undefined);
     const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${context.userId} and role = 'admin' limit 1`;
     const teacher = await sql<{ id: string }>`select id from teachers where user_id = ${context.userId} limit 1`;
     const realAdmin = Boolean(admin[0]);

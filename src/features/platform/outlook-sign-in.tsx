@@ -1,26 +1,25 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { applyMailedCode, askPasswordMail } from "@/features/profile/api";
-import { getMicrosoftReady } from "@/features/microsoft/api";
+import { getSmartschoolReady } from "@/features/smartschool/api";
 import { passwordProblem } from "@/features/profile/password-rules";
-import { signInWithEmail, signUpWithEmail } from "@/lib/auth/client";
+import { signInWithEmail } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 
 export function OutlookSignIn({ callbackURL, initialEmail = "", justSet = false }: { callbackURL: string; initialEmail?: string; justSet?: boolean }) {
-  const [mode, setMode] = useState<"in" | "up" | "code">("in");
+  const [mode, setMode] = useState<"in" | "code">("in");
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const [microsoft, setMicrosoft] = useState(false);
+  const [smartschool, setSmartschool] = useState(false);
   useEffect(() => {
     if (initialEmail) setEmail(initialEmail);
   }, [initialEmail]);
   useEffect(() => {
-    getMicrosoftReady().then(setMicrosoft).catch(() => setMicrosoft(false));
+    getSmartschoolReady().then(setSmartschool).catch(() => setSmartschool(false));
   }, []);
 
   async function submit(event: FormEvent) {
@@ -50,19 +49,16 @@ export function OutlookSignIn({ callbackURL, initialEmail = "", justSet = false 
       if (mode === "code") {
         await applyMailedCode({ data: { email: address, code, password } });
         await signInWithEmail(address, password, callbackURL);
-      } else if (mode === "up") {
-        const label = name.trim() || address.split("@")[0] || "Leerling";
-        await signUpWithEmail({ email: address, password, name: label, callbackURL });
       } else {
         await signInWithEmail(address, password, callbackURL);
       }
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "";
       if (/already|exists|USER_ALREADY/i.test(message)) {
-        setError("Dit adres heeft al een account. Meld je aan met het wachtwoord, of vul de code uit je mail in.");
+        setError("Dit adres heeft al een account. Meld je aan met het wachtwoord, of gebruik Wachtwoord vergeten.");
         setMode("in");
       } else if (/invalid email or password|INVALID_EMAIL_OR_PASSWORD/i.test(message)) {
-        setError("Adres of wachtwoord klopt niet. Eerste keer? Maak hieronder een account.");
+        setError("Adres of wachtwoord klopt niet. Vergeten? Gebruik Wachtwoord vergeten hieronder.");
       } else if (/tekens|letter|cijfer|staat nog niet|code klopt|verlopen|Te veel/i.test(message)) {
         setError(message);
       } else if (/FORBIDDEN/i.test(message)) {
@@ -77,34 +73,26 @@ export function OutlookSignIn({ callbackURL, initialEmail = "", justSet = false 
   const intro = justSet
     ? "Je wachtwoord is ingesteld. Meld je aan met het nieuwe."
     : mode === "code"
-      ? "Vul de code uit je schoolmail en kies je wachtwoord. Zo weten we dat het adres van jou is."
-      : mode === "up"
-        ? "Gebruik het adres dat de school al heeft ingevuld. Kies meteen een wachtwoord. Daarna krijg je een code in die mail."
-        : "Meld aan met je schoolaccount. Met Microsoft 365 als de school dat aanzet, of met het wachtwoord van Klopt.";
+      ? "Kijk in je schoolmail. Vul de code van 6 cijfers in en kies een nieuw wachtwoord. De knop in die mail doet hetzelfde."
+      : "Of meld aan met je e-mail en het wachtwoord van Klopt.";
+
+  function startProvider(url: string) {
+    if (window.top && window.top !== window.self) window.open(url, "klopt-school", "popup,width=480,height=720");
+    else window.location.assign(url);
+  }
 
   return (
     <div className="flex flex-col gap-4">
-      {microsoft ? (
-        <button
-          type="button"
-          className="inline-flex h-11 items-center justify-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary"
-          onClick={() => {
-            const url = "/api/microsoft/start";
-            if (window.top && window.top !== window.self) window.open(url, "klopt-microsoft", "popup,width=480,height=720");
-            else window.location.assign(url);
-          }}
-        >
-          Aanmelden met Microsoft 365
+      <button type="button" className="inline-flex h-12 items-center justify-center rounded-xl bg-ihh-blue px-4 text-base font-semibold text-on-primary" onClick={() => startProvider("/api/microsoft/start")}>
+        Aanmelden met Outlook
+      </button>
+      {smartschool ? (
+        <button type="button" className="inline-flex h-11 items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-ink" onClick={() => startProvider("/api/smartschool/start")}>
+          Aanmelden met Smartschool
         </button>
       ) : null}
       <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
         <p className="text-sm text-muted">{intro}</p>
-        {mode === "up" ? (
-          <label className="flex flex-col gap-1 text-sm">
-            Naam
-            <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" className="h-11 rounded-xl border border-line bg-surface px-3 text-sm focus:border-ihh-blue focus:ring-2 focus:ring-ihh-blue focus:outline-none" />
-          </label>
-        ) : null}
         <label className="flex flex-col gap-1 text-sm">
           Schooladres
           <input
@@ -149,9 +137,9 @@ export function OutlookSignIn({ callbackURL, initialEmail = "", justSet = false 
           </label>
         ) : null}
         {error ? <p className="text-sm text-ihh-orange">{error}</p> : null}
-        {sent ? <p className="text-sm text-muted">Als dit adres een account heeft, sturen we een mail met een code. Geen mail? Vraag de beheerder om je wachtwoord te wissen.</p> : null}
+        {sent ? <p className="text-sm text-muted">Geen mail na een paar minuten? Kijk bij ongewenste mail. Vraag daarna het secretariaat om een nieuwe code. Je account blijft gewoon bruikbaar.</p> : null}
         <Button type="submit" loading={busy}>
-          {mode === "code" ? "Code en wachtwoord bewaren" : mode === "in" ? "Aanmelden" : "Account maken"}
+          {mode === "code" ? "Nieuw wachtwoord bewaren" : "Aanmelden"}
         </Button>
         {mode === "in" ? (
           <button
@@ -166,37 +154,26 @@ export function OutlookSignIn({ callbackURL, initialEmail = "", justSet = false 
               setError(null);
               setBusy(true);
               askPasswordMail({ data: address })
-                .then(() => setSent(true))
-                .catch(() => setError("De mail kon niet klaargezet worden."))
+                .then(() => {
+                  setPassword("");
+                  setAgain("");
+                  setCode("");
+                  setSent(true);
+                  setMode("code");
+                })
+                .catch(() => setError("De mail kon niet klaargezet worden. Probeer opnieuw, of vraag het secretariaat om een nieuwe code."))
                 .finally(() => setBusy(false));
             }}
           >
             Wachtwoord vergeten?
           </button>
-        ) : null}
-        <button
-          type="button"
-          className="text-left text-sm font-medium text-ihh-blue"
-          onClick={() => {
-            setMode(mode === "in" ? "up" : "in");
-            setError(null);
-          }}
-        >
-          {mode === "in" ? "Nog geen account? Maak er een met het adres van de school." : "Ik heb al een account."}
-        </button>
-        {mode !== "code" ? (
-          <button
-            type="button"
-            className="text-left text-sm font-medium text-ihh-blue"
-            onClick={() => {
-              setMode("code");
-              setError(null);
-            }}
-          >
-            Ik heb een code uit mijn mail
+        ) : (
+          <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={() => { setMode("in"); setError(null); setSent(false); }}>
+            Terug naar aanmelden
           </button>
-        ) : null}
+        )}
       </form>
+      <p className="text-sm text-muted">Sta je nog niet in de school? Meld aan via Outlook of Smartschool. Je vult dan een aanvraag in en wacht tot het secretariaat je toelaat.</p>
     </div>
   );
 }

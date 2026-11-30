@@ -1,4 +1,6 @@
+import { Link2, LogIn, ShieldAlert } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { HeadingMark } from "@/components/ui/heading";
 import { useEffect, useRef, useState } from "react";
 import { evaluate, formatNumber, type Answer, type EvalResult } from "@/features/calculator/engine";
 import { GraphPanel } from "@/features/calculator/graph";
@@ -282,7 +284,7 @@ export function ExamScreen({ code }: { code: string }) {
   if (phase === "need-login") {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-3 px-4">
-        <h1 className="text-2xl font-semibold">Eerst aanmelden</h1>
+        <HeadingMark icon={LogIn}>Eerst aanmelden</HeadingMark>
         <p className="text-sm text-muted">Meld je aan met je schoolaccount vóór de iPad wordt afgeschermd. De code {code.toUpperCase()} vervangt die aanmelding niet.</p>
         <Link to="/login" className="inline-flex h-12 items-center justify-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary">Aanmelden</Link>
       </main>
@@ -291,7 +293,7 @@ export function ExamScreen({ code }: { code: string }) {
   if (phase === "teacher") {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-3 px-4">
-        <h1 className="text-2xl font-semibold">Dit is de leerlinglink</h1>
+        <HeadingMark icon={Link2}>Dit is de leerlinglink</HeadingMark>
         <p className="text-sm text-muted">Jij volgt de toets bij Rekentoestel. Leerlingen openen /toets/{code.toUpperCase()} nadat ze aangemeld zijn.</p>
         <Link to="/rekentoestel" className="inline-flex h-12 items-center justify-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary">Naar het rekentoestel</Link>
       </main>
@@ -300,7 +302,7 @@ export function ExamScreen({ code }: { code: string }) {
   if (phase === "denied") {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-3 px-4">
-        <h1 className="text-2xl font-semibold">Geen toegang tot deze toets</h1>
+        <HeadingMark icon={ShieldAlert}>Geen toegang tot deze toets</HeadingMark>
         <p className="text-sm text-muted">{notice}</p>
         <Link to="/" className="text-sm font-semibold text-ihh-blue">Terug naar de start</Link>
       </main>

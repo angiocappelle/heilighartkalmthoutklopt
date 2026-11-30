@@ -1,0 +1,1 @@
+- User has self-made school management software (TanStack Start/React full-stack with Postgres + better-auth) in private GitHub repos: heilighartkalmthoutklopt and honey-eagle-summit-green. Deploy target is Vercel. Features include attendance, grades, reports, planner, parent contacts for Heilig Hart Kalmthout school. [2026-10-28]

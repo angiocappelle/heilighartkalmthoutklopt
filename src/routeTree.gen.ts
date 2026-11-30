@@ -10,10 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AanvraagRouteImport } from './routes/aanvraag'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AfwezighedenRouteImport } from './routes/afwezigheden'
 import { Route as BerichtenRouteImport } from './routes/berichten'
 import { Route as HandleidingRouteImport } from './routes/handleiding'
+import { Route as LeerplandoelenRouteImport } from './routes/leerplandoelen'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MijnVakkenRouteImport } from './routes/mijn-vakken'
 import { Route as OudercontactRouteImport } from './routes/oudercontact'
@@ -34,10 +36,17 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiMicrosoftCallbackRouteImport } from './routes/api/microsoft/callback'
 import { Route as ApiMicrosoftStartRouteImport } from './routes/api/microsoft/start'
 import { Route as ApiPlannerTokenRouteImport } from './routes/api/planner/$token'
+import { Route as ApiSmartschoolCallbackRouteImport } from './routes/api/smartschool/callback'
+import { Route as ApiSmartschoolStartRouteImport } from './routes/api/smartschool/start'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AanvraagRoute = AanvraagRouteImport.update({
+  id: '/aanvraag',
+  path: '/aanvraag',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -58,6 +67,11 @@ const BerichtenRoute = BerichtenRouteImport.update({
 const HandleidingRoute = HandleidingRouteImport.update({
   id: '/handleiding',
   path: '/handleiding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LeerplandoelenRoute = LeerplandoelenRouteImport.update({
+  id: '/leerplandoelen',
+  path: '/leerplandoelen',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -160,13 +174,25 @@ const ApiPlannerTokenRoute = ApiPlannerTokenRouteImport.update({
   path: '/api/planner/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSmartschoolCallbackRoute = ApiSmartschoolCallbackRouteImport.update({
+  id: '/api/smartschool/callback',
+  path: '/api/smartschool/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSmartschoolStartRoute = ApiSmartschoolStartRouteImport.update({
+  id: '/api/smartschool/start',
+  path: '/api/smartschool/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/aanvraag': typeof AanvraagRoute
   '/admin': typeof AdminRouteWithChildren
   '/afwezigheden': typeof AfwezighedenRoute
   '/berichten': typeof BerichtenRoute
   '/handleiding': typeof HandleidingRoute
+  '/leerplandoelen': typeof LeerplandoelenRoute
   '/login': typeof LoginRoute
   '/mijn-vakken': typeof MijnVakkenRoute
   '/oudercontact': typeof OudercontactRoute
@@ -187,12 +213,16 @@ export interface FileRoutesByFullPath {
   '/api/microsoft/callback': typeof ApiMicrosoftCallbackRoute
   '/api/microsoft/start': typeof ApiMicrosoftStartRoute
   '/api/planner/$token': typeof ApiPlannerTokenRoute
+  '/api/smartschool/callback': typeof ApiSmartschoolCallbackRoute
+  '/api/smartschool/start': typeof ApiSmartschoolStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/aanvraag': typeof AanvraagRoute
   '/afwezigheden': typeof AfwezighedenRoute
   '/berichten': typeof BerichtenRoute
   '/handleiding': typeof HandleidingRoute
+  '/leerplandoelen': typeof LeerplandoelenRoute
   '/login': typeof LoginRoute
   '/mijn-vakken': typeof MijnVakkenRoute
   '/oudercontact': typeof OudercontactRoute
@@ -213,14 +243,18 @@ export interface FileRoutesByTo {
   '/api/microsoft/callback': typeof ApiMicrosoftCallbackRoute
   '/api/microsoft/start': typeof ApiMicrosoftStartRoute
   '/api/planner/$token': typeof ApiPlannerTokenRoute
+  '/api/smartschool/callback': typeof ApiSmartschoolCallbackRoute
+  '/api/smartschool/start': typeof ApiSmartschoolStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/aanvraag': typeof AanvraagRoute
   '/admin': typeof AdminRouteWithChildren
   '/afwezigheden': typeof AfwezighedenRoute
   '/berichten': typeof BerichtenRoute
   '/handleiding': typeof HandleidingRoute
+  '/leerplandoelen': typeof LeerplandoelenRoute
   '/login': typeof LoginRoute
   '/mijn-vakken': typeof MijnVakkenRoute
   '/oudercontact': typeof OudercontactRoute
@@ -241,15 +275,19 @@ export interface FileRoutesById {
   '/api/microsoft/callback': typeof ApiMicrosoftCallbackRoute
   '/api/microsoft/start': typeof ApiMicrosoftStartRoute
   '/api/planner/$token': typeof ApiPlannerTokenRoute
+  '/api/smartschool/callback': typeof ApiSmartschoolCallbackRoute
+  '/api/smartschool/start': typeof ApiSmartschoolStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/aanvraag'
     | '/admin'
     | '/afwezigheden'
     | '/berichten'
     | '/handleiding'
+    | '/leerplandoelen'
     | '/login'
     | '/mijn-vakken'
     | '/oudercontact'
@@ -270,12 +308,16 @@ export interface FileRouteTypes {
     | '/api/microsoft/callback'
     | '/api/microsoft/start'
     | '/api/planner/$token'
+    | '/api/smartschool/callback'
+    | '/api/smartschool/start'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/aanvraag'
     | '/afwezigheden'
     | '/berichten'
     | '/handleiding'
+    | '/leerplandoelen'
     | '/login'
     | '/mijn-vakken'
     | '/oudercontact'
@@ -296,13 +338,17 @@ export interface FileRouteTypes {
     | '/api/microsoft/callback'
     | '/api/microsoft/start'
     | '/api/planner/$token'
+    | '/api/smartschool/callback'
+    | '/api/smartschool/start'
   id:
     | '__root__'
     | '/'
+    | '/aanvraag'
     | '/admin'
     | '/afwezigheden'
     | '/berichten'
     | '/handleiding'
+    | '/leerplandoelen'
     | '/login'
     | '/mijn-vakken'
     | '/oudercontact'
@@ -323,14 +369,18 @@ export interface FileRouteTypes {
     | '/api/microsoft/callback'
     | '/api/microsoft/start'
     | '/api/planner/$token'
+    | '/api/smartschool/callback'
+    | '/api/smartschool/start'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AanvraagRoute: typeof AanvraagRoute
   AdminRoute: typeof AdminRouteWithChildren
   AfwezighedenRoute: typeof AfwezighedenRoute
   BerichtenRoute: typeof BerichtenRoute
   HandleidingRoute: typeof HandleidingRoute
+  LeerplandoelenRoute: typeof LeerplandoelenRoute
   LoginRoute: typeof LoginRoute
   MijnVakkenRoute: typeof MijnVakkenRoute
   OudercontactRoute: typeof OudercontactRoute
@@ -349,6 +399,8 @@ export interface RootRouteChildren {
   ApiMicrosoftCallbackRoute: typeof ApiMicrosoftCallbackRoute
   ApiMicrosoftStartRoute: typeof ApiMicrosoftStartRoute
   ApiPlannerTokenRoute: typeof ApiPlannerTokenRoute
+  ApiSmartschoolCallbackRoute: typeof ApiSmartschoolCallbackRoute
+  ApiSmartschoolStartRoute: typeof ApiSmartschoolStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -358,6 +410,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aanvraag': {
+      id: '/aanvraag'
+      path: '/aanvraag'
+      fullPath: '/aanvraag'
+      preLoaderRoute: typeof AanvraagRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -386,6 +445,13 @@ declare module '@tanstack/react-router' {
       path: '/handleiding'
       fullPath: '/handleiding'
       preLoaderRoute: typeof HandleidingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/leerplandoelen': {
+      id: '/leerplandoelen'
+      path: '/leerplandoelen'
+      fullPath: '/leerplandoelen'
+      preLoaderRoute: typeof LeerplandoelenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -528,6 +594,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPlannerTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/smartschool/callback': {
+      id: '/api/smartschool/callback'
+      path: '/api/smartschool/callback'
+      fullPath: '/api/smartschool/callback'
+      preLoaderRoute: typeof ApiSmartschoolCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/smartschool/start': {
+      id: '/api/smartschool/start'
+      path: '/api/smartschool/start'
+      fullPath: '/api/smartschool/start'
+      preLoaderRoute: typeof ApiSmartschoolStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -545,10 +625,12 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AanvraagRoute: AanvraagRoute,
   AdminRoute: AdminRouteWithChildren,
   AfwezighedenRoute: AfwezighedenRoute,
   BerichtenRoute: BerichtenRoute,
   HandleidingRoute: HandleidingRoute,
+  LeerplandoelenRoute: LeerplandoelenRoute,
   LoginRoute: LoginRoute,
   MijnVakkenRoute: MijnVakkenRoute,
   OudercontactRoute: OudercontactRoute,
@@ -567,6 +649,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMicrosoftCallbackRoute: ApiMicrosoftCallbackRoute,
   ApiMicrosoftStartRoute: ApiMicrosoftStartRoute,
   ApiPlannerTokenRoute: ApiPlannerTokenRoute,
+  ApiSmartschoolCallbackRoute: ApiSmartschoolCallbackRoute,
+  ApiSmartschoolStartRoute: ApiSmartschoolStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

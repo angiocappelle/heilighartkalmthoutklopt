@@ -1,4 +1,6 @@
+import { FileText, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
 import { deleteReportPhrase, getReportHome, getReportPrint, listReportPhrases, saveClassComment, saveCouncilComment, saveReportPhrase, saveSubjectComment } from "@/features/reports/api";
@@ -41,7 +43,7 @@ export function ReportsPage({ period, classes, print }: { period: string; classe
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Rapporten</h1>
+      <HeadingMark icon={FileText}>Rapporten</HeadingMark>
       <p className="text-sm text-muted">Meld je aan om een rapport te zien of commentaar te schrijven.</p>
       <OutlookSignIn callbackURL="/rapporten" />
     </section>
@@ -94,10 +96,11 @@ function Desk({ period }: { period: string }) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-ihh-blue">Rapporten</p>
-          <h1 className="text-2xl font-semibold tracking-tight">{home.role === "student" || home.role === "parent" ? "Mijn rapport" : "Commentaar en voorbeeld"}</h1>
+          <HeadingMark icon={FileText}>{home.role === "student" || home.role === "parent" ? "Mijn rapport" : "Commentaar en voorbeeld"}</HeadingMark>
         </div>
         {home.role === "admin" || home.role === "teacher" ? (
-          <Link to="/rapporten" search={{ period: home.periodId, classes: home.classId, afdruk: "1" }} className="inline-flex h-10 items-center rounded-xl border border-line bg-surface px-3 text-sm font-semibold">
+          <Link to="/rapporten" search={{ period: home.periodId, classes: home.classId, afdruk: "1" }} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm font-semibold">
+            <Printer className="size-4" aria-hidden />
             Deze klas afdrukken
           </Link>
         ) : null}

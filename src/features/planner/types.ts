@@ -59,9 +59,23 @@ export type PlanDayItem = {
   period: number;
   title: string;
   detail: string;
-  tone: "personal" | "remind" | "meeting" | "extra";
+  tone: "personal" | "remind" | "meeting" | "extra" | "pupil";
   mine: boolean;
   subject: string;
+};
+
+export type OwnPlan = {
+  id: string;
+  kind: "personal" | "meeting" | "pupils" | "extra";
+  title: string;
+  note: string;
+  date: string;
+  time: string;
+  period: number;
+  remind: boolean;
+  classId: string;
+  students: { id: string; name: string }[];
+  teachers: { id: string; name: string }[];
 };
 
 export type SubjectColor = { subject: string; color: string };

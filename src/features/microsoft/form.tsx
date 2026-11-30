@@ -13,6 +13,8 @@ export function MicrosoftForm() {
   const [clientId, setClientId] = useState("");
   const [secret, setSecret] = useState("");
   const [enabled, setEnabled] = useState(false);
+  const [sharepoint, setSharepoint] = useState("");
+  const [teams, setTeams] = useState("");
   const [hasSecret, setHasSecret] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,6 +26,8 @@ export function MicrosoftForm() {
       setTenant(next.tenant);
       setClientId(next.clientId);
       setEnabled(next.enabled);
+      setSharepoint(next.sharepoint);
+      setTeams(next.teams);
       setHasSecret(next.hasSecret);
     }).catch((caught) => setError(errorText(caught)));
   }, []);
@@ -34,10 +38,12 @@ export function MicrosoftForm() {
       setBusy(true);
       setSaved(false);
       setError(null);
-      saveMicrosoftSettings({ data: { tenant, clientId, secret, enabled } })
+      saveMicrosoftSettings({ data: { tenant, clientId, secret, enabled, sharepoint, teams } })
         .then(() => getMicrosoftSettings())
         .then((next) => {
           setHasSecret(next.hasSecret);
+          setSharepoint(next.sharepoint);
+          setTeams(next.teams);
           setSecret("");
           setSaved(true);
         })
@@ -52,7 +58,7 @@ export function MicrosoftForm() {
         <li>Vul hier de directory-id, de application-id en het clientgeheim in. Zet daarna de knop aan.</li>
       </ol>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      {saved ? <p className="mt-2 text-sm text-ok">Bewaard. De knop Aanmelden met Microsoft 365 staat op het aanmeldscherm als dit aan staat.</p> : null}
+      {saved ? <p className="mt-2 text-sm text-ok">Bewaard. De knop Aanmelden via Outlook staat op het aanmeldscherm.</p> : null}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Input label="Directory-id (tenant)" value={tenant} onChange={(event) => setTenant(event.target.value)} placeholder="organizations of een id" />
         <Input label="Application-id" value={clientId} onChange={(event) => setClientId(event.target.value)} />
@@ -61,7 +67,10 @@ export function MicrosoftForm() {
           <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
           Aanmelden met Microsoft 365
         </label>
+        <Input label="SharePoint" value={sharepoint} onChange={(event) => setSharepoint(event.target.value)} placeholder="https://school.sharepoint.com/sites/Leerlingen" />
+        <Input label="Teams" value={teams} onChange={(event) => setTeams(event.target.value)} placeholder="https://teams.microsoft.com" />
       </div>
+      <p className="mt-2 text-sm text-muted">Deze twee knoppen verschijnen op de startpagina en in het menu. SharePoint en Teams laten zich niet in Klopt plakken. Op een school-iPad die al bij Microsoft is aangemeld, opent de knop zonder nieuw wachtwoord. Wie nog nooit bij Microsoft zat, ziet één keer het Microsoft-scherm.</p>
       <Button type="submit" className="mt-3" loading={busy}>Microsoft bewaren</Button>
     </form>
   );

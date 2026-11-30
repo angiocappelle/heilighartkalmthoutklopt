@@ -1,4 +1,6 @@
+import { HeartHandshake } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { PlatformShell } from "@/features/platform/shell";
 import { addCareMember, deleteCareNote, getCareDesk, markStudentLeft, removeCareMember, saveCareMeasure, saveCareNote, saveIncident, setMeasureFlags } from "@/features/care/api";
 import type { CareAudience, CareCategory, CareDesk, MeasureKind } from "@/features/care/types";
@@ -64,7 +66,7 @@ export function CarePage() {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Leerlingvolgsysteem</h1>
+      <HeadingMark icon={HeartHandshake}>Leerlingvolgsysteem</HeadingMark>
       <p className="text-sm text-muted">Meld je aan om het leerlingvolgsysteem te openen.</p>
       <OutlookSignIn callbackURL="/zorg" />
     </section>
@@ -109,7 +111,7 @@ function Desk() {
       <aside className="flex flex-col gap-3">
         <div>
           <p className="text-sm font-medium text-ihh-blue">Opvolging</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Leerlingvolgsysteem</h1>
+          <HeadingMark icon={HeartHandshake}>Leerlingvolgsysteem</HeadingMark>
           <HelpNote>
             <p>
               {desk?.role === "family"

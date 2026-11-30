@@ -433,7 +433,7 @@ export const saveStudentPhoto = createServerFn({ method: "POST" })
 
 export const saveSettings = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { phone: string; language: Language; notifyMail: boolean; notifyPlanner: boolean; notifyGrades: boolean }) => {
+  .validator((input: { phone: string; language: Language; notifyMail?: boolean; notifyPlanner?: boolean; notifyGrades?: boolean; keepNotices?: boolean }) => {
     const phone = text(input.phone, 30);
     if (phone && !/^[0-9+().\s-]{6,30}$/.test(phone)) throw new Error("Telefoonnummer is ongeldig.");
     return {
@@ -442,6 +442,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       notifyMail: flag(input.notifyMail, true),
       notifyPlanner: flag(input.notifyPlanner, true),
       notifyGrades: flag(input.notifyGrades, true),
+      keepNotices: input.keepNotices === true,
     };
   })
   .handler(async ({ context, data }) => {
@@ -451,7 +452,13 @@ export const saveSettings = createServerFn({ method: "POST" })
     const lens = await readLens(sql, context.userId);
     if (lens?.kind === "parent") throw new Error("Je bekijkt een ouder. Vanuit dit account wijzig je die gegevens niet.");
     const sink = await sinkFor(sql, context.userId);
-    if (sink.userId) {
+    if (sink.userId && data.keepNotices) {
+      await sql`
+        insert into user_settings (user_id, phone, language)
+        values (${sink.userId}, ${data.phone}, ${data.language})
+        on conflict (user_id) do update set phone = excluded.phone, language = excluded.language, updated_at = now()
+      `;
+    } else if (sink.userId) {
       await sql`
         insert into user_settings (user_id, phone, language, notify_mail, notify_planner, notify_grades)
         values (${sink.userId}, ${data.phone}, ${data.language}, ${data.notifyMail}, ${data.notifyPlanner}, ${data.notifyGrades})
@@ -465,18 +472,26 @@ export const saveSettings = createServerFn({ method: "POST" })
       `;
     }
     if (sink.studentId) {
-      await sql`
-        update students set phone = ${data.phone}, language = ${data.language},
-          notify_mail = ${data.notifyMail}, notify_planner = ${data.notifyPlanner}, notify_grades = ${data.notifyGrades}
-        where id = ${sink.studentId}
-      `;
+      if (data.keepNotices) {
+        await sql`update students set phone = ${data.phone}, language = ${data.language} where id = ${sink.studentId}`;
+      } else {
+        await sql`
+          update students set phone = ${data.phone}, language = ${data.language},
+            notify_mail = ${data.notifyMail}, notify_planner = ${data.notifyPlanner}, notify_grades = ${data.notifyGrades}
+          where id = ${sink.studentId}
+        `;
+      }
     }
     if (sink.teacherId) {
-      await sql`
-        update teachers set phone = ${data.phone}, language = ${data.language},
-          notify_mail = ${data.notifyMail}, notify_planner = ${data.notifyPlanner}, notify_grades = ${data.notifyGrades}
-        where id = ${sink.teacherId}
-      `;
+      if (data.keepNotices) {
+        await sql`update teachers set phone = ${data.phone}, language = ${data.language} where id = ${sink.teacherId}`;
+      } else {
+        await sql`
+          update teachers set phone = ${data.phone}, language = ${data.language},
+            notify_mail = ${data.notifyMail}, notify_planner = ${data.notifyPlanner}, notify_grades = ${data.notifyGrades}
+          where id = ${sink.teacherId}
+        `;
+      }
     }
   });
 

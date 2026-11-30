@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
+import { BookOpen, Calculator, ClipboardList, Dumbbell, Folder, Globe, Heart, Languages, Leaf, Link2, Megaphone, Monitor, NotebookPen, Palette, PenLine, Target, Upload, Users, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { PlatformShell } from "@/features/platform/shell";
 import {
   downloadCourseBlob,
@@ -14,6 +16,9 @@ import {
   saveCoursePost,
   saveCourseTask,
   saveQuiz,
+  setCourseFileVisible,
+  setCourseFileWindow,
+  removeCourseFile,
   submitQuiz,
 } from "@/features/courses/api";
 import type { CourseCard, CourseRoom, QuizPaper, QuizQuestion } from "@/features/courses/types";
@@ -78,25 +83,61 @@ export function CourseRoomPage({ courseId }: { courseId: string }) {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Vakken</h1>
+      <HeadingMark icon={BookOpen}>Vakken</HeadingMark>
       <p className="text-sm text-muted">Meld je aan om je vakken te openen.</p>
       <OutlookSignIn callbackURL="/vakken" />
     </section>
   );
 }
 
+function yearOf(course: CourseCard): string {
+  const named = course.groupLabel.match(/^(\d+(?:ste|de) jaar|Zonder jaar)/);
+  if (named) return named[1];
+  const first = course.groupLabel.split("·")[0]?.trim() ?? "";
+  const digit = first.match(/^(\d)/);
+  if (!digit) return "Andere";
+  return digit[1] === "1" ? "1ste jaar" : `${digit[1]}de jaar`;
+}
+
+function yearRank(label: string): number {
+  const number = Number(label.match(/\d+/)?.[0]);
+  return Number.isFinite(number) ? number : 99;
+}
+
+function courseIcon(name: string) {
+  const text = name.toLowerCase();
+  if (/wiskunde|statistiek|reken/.test(text)) return Calculator;
+  if (/nederlands|frans|engels|duits|spaans|taal|latijn/.test(text)) return Languages;
+  if (/biologie|natuur|wetenschap|chemie|fysica/.test(text)) return Leaf;
+  if (/lichamel|sport|l\.o/.test(text)) return Dumbbell;
+  if (/techniek|techno|hout|elektr/.test(text)) return Wrench;
+  if (/geschiedenis|aardrijk|maatschappij/.test(text)) return Globe;
+  if (/godsdienst|levensbeschouw/.test(text)) return Heart;
+  if (/muziek|kunst|plastisch|esthet/.test(text)) return Palette;
+  if (/informatica|ict|computer/.test(text)) return Monitor;
+  if (/nederlands|schrijven/.test(text)) return PenLine;
+  return BookOpen;
+}
+
 function CourseList() {
   const [courses, setCourses] = useState<CourseCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   useEffect(() => { getMyCourses().then(setCourses).catch((caught) => setError(errorText(caught))); }, []);
+  const needle = query.trim().toLowerCase();
+  const shown = (courses ?? []).filter((course) => !needle || `${course.name} ${course.groupLabel}`.toLowerCase().includes(needle));
+  const groups = [...shown.reduce((map, course) => {
+    const year = yearOf(course);
+    map.set(year, [...(map.get(year) ?? []), course]);
+    return map;
+  }, new Map<string, CourseCard[]>())].sort((a, b) => yearRank(a[0]) - yearRank(b[0]) || a[0].localeCompare(b[0], "nl"));
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-5 sm:px-4">
       <header>
-        <p className="text-sm font-medium text-ihh-blue">E-learning</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Vakken</h1>
+        <HeadingMark icon={BookOpen}>Vakken</HeadingMark>
         <p className="mt-1 text-sm text-muted">Een vak is niet per klas. Geef je techniek aan heel het eerste jaar, dan staat alles één keer klaar voor al die klassen.</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link to="/mijn-vakken" className="inline-flex h-10 items-center rounded-xl border border-line bg-surface px-3 text-sm font-semibold hover:bg-ihh-blue-soft">Klassen en collega's</Link>
+          <Link to="/mijn-vakken" className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm font-semibold hover:bg-ihh-blue-soft"><Users className="size-4 text-ihh-blue" aria-hidden />Klassen en collega's</Link>
         </div>
       </header>
       <GoalsDesk />
@@ -104,17 +145,32 @@ function CourseList() {
       {!courses ? <div className="h-40 animate-pulse rounded-2xl bg-chip" /> : courses.length === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">Nog geen vakken. Een leerkracht hangt klassen aan een vak via Klassen en collega's.</p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {courses.map((course) => (
-            <li key={course.id}>
-              <Link to="/vak/$courseId" params={{ courseId: course.id }} className="block rounded-2xl border border-line bg-surface p-4 shadow-card hover:bg-ihh-blue-soft">
-                <p className="font-semibold">{course.name}</p>
-                <p className="text-sm text-muted">{course.groupLabel}</p>
-                {course.shared && course.groupLabel.includes("·") ? <p className="mt-2 text-xs font-medium text-ihh-blue">Gedeeld over deze klassen</p> : null}
-              </Link>
-            </li>
+        <>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Zoek op vak, klas of leerkracht" className="h-11 rounded-xl border border-line bg-surface px-3 text-sm" aria-label="Zoek op vak, klas of leerkracht" />
+          {shown.length === 0 ? <p className="text-sm text-muted">Geen vak met die zoekterm.</p> : groups.map(([year, list]) => (
+            <section key={year} className="flex flex-col gap-2">
+              <h2 className="px-1 text-sm font-semibold text-muted">{year}</h2>
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {list.map((course) => {
+                  const Icon = courseIcon(course.name);
+                  const detail = course.groupLabel.replace(/^(\d+(?:ste|de) jaar|Zonder jaar)\s*·\s*/, "");
+                  return (
+                    <li key={course.id}>
+                      <Link to="/vak/$courseId" params={{ courseId: course.id }} className="flex h-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft hover:bg-ihh-blue-soft">
+                        <span className="min-w-0">
+                          <span className="block text-xl font-semibold">{course.name}</span>
+                          <span className="mt-1 block text-sm text-muted">{detail}</span>
+                          {course.shared && course.groupLabel.includes("·") ? <span className="mt-2 block text-xs font-medium text-ihh-blue">Gedeeld over deze klassen</span> : null}
+                        </span>
+                        <Icon className="size-8 shrink-0 text-ihh-blue" strokeWidth={1.75} aria-hidden />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </>
       )}
     </div>
   );
@@ -129,25 +185,54 @@ function Room({ courseId }: { courseId: string }) {
   }
   useEffect(() => { void load(); }, [courseId]);
   if (!room) return <div className="mx-auto max-w-3xl px-4 py-6">{error ? <p className="text-sm text-danger">{error}</p> : <div className="h-64 animate-pulse rounded-2xl bg-chip" />}</div>;
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "nieuws", label: "Nieuws" },
-    { id: "documenten", label: "Documenten" },
-    { id: "links", label: "Links" },
-    { id: "uploadzone", label: "Uploadzone" },
-    { id: "oefeningen", label: "Oefeningen" },
-    ...(room.canEdit ? [{ id: "lesfiches" as const, label: "Lesfiches" }, { id: "doelen" as const, label: "Doelendekking" }] : []),
-    { id: "deelnemers", label: "Deelnemers" },
+  const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
+    { id: "nieuws", label: "Nieuws", icon: Megaphone },
+    { id: "documenten", label: "Documenten", icon: Folder },
+    { id: "links", label: "Links", icon: Link2 },
+    { id: "uploadzone", label: "Uploadzone", icon: Upload },
+    { id: "oefeningen", label: "Oefeningen", icon: ClipboardList },
+    ...(room.canEdit ? [{ id: "lesfiches" as const, label: "Lesfiches", icon: NotebookPen }, { id: "doelen" as const, label: "Doelendekking", icon: Target }] : []),
+    { id: "deelnemers", label: "Deelnemers", icon: Users },
+  ];
+  const pupils = room.people.filter((person) => person.kind === "student").length;
+  const tiles: { id: Tab; label: string; value: string; hint: string; icon: typeof BookOpen }[] = [
+    { id: "nieuws", label: "Nieuws", value: String(room.posts.length), hint: "berichten in dit vak", icon: Megaphone },
+    { id: "documenten", label: "Documenten", value: String(room.files.length), hint: "bestanden", icon: Folder },
+    { id: "oefeningen", label: "Oefeningen", value: String(room.quizzes.length), hint: "toetsen en oefeningen", icon: ClipboardList },
+    { id: "deelnemers", label: "Deelnemers", value: String(pupils || room.people.length), hint: "in dit vak", icon: Users },
   ];
   return (
-    <div className="mx-auto grid w-full max-w-6xl items-start gap-4 px-3 py-4 lg:grid-cols-[240px_minmax(0,1fr)] lg:px-4">
-      <aside className="flex flex-col gap-1 lg:sticky lg:top-4">
-        <Link to="/vakken" className="mb-2 text-sm font-medium text-ihh-blue">Alle vakken</Link>
-        <h1 className="text-xl font-semibold tracking-tight">{room.title}</h1>
-        <p className="mb-2 text-sm text-muted">{room.shared ? `Dit jaar: ${room.coverage}` : room.coverage}</p>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4">
+      <div>
+        <Link to="/vakken" className="text-sm font-medium text-ihh-blue">Alle vakken</Link>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{room.title}</h1>
+        <p className="text-sm text-muted">{room.shared ? `Dit jaar: ${room.coverage}` : room.coverage}</p>
+        {room.canEdit ? <Link to="/leerplandoelen" className="mt-2 inline-flex h-10 items-center gap-2 text-sm font-semibold text-ihh-blue"><Target className="size-4" aria-hidden />Leerplandoelen van dit vak</Link> : null}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {tiles.map((item) => {
+          const Icon = item.icon;
+          const on = tab === item.id;
+          return (
+            <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`flex min-h-24 items-center justify-between gap-3 rounded-2xl border bg-surface px-4 py-3 text-left shadow-soft ${on ? "border-ihh-blue" : "border-line"}`}>
+              <span className="min-w-0">
+                <span className="block text-sm text-muted">{item.label}</span>
+                <span className="mt-1 block text-2xl font-semibold leading-tight">{item.value}</span>
+                <span className="block truncate text-sm text-muted">{item.hint}</span>
+              </span>
+              <Icon className="size-8 shrink-0 text-ihh-blue" strokeWidth={1.75} aria-hidden />
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex gap-1 overflow-x-auto border-b border-line" role="tablist" aria-label="Onderdelen van dit vak">
         {tabs.map((item) => (
-          <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`rounded-xl px-3 py-2 text-left text-sm font-medium ${tab === item.id ? "bg-ihh-blue text-on-primary" : "bg-surface text-ink hover:bg-ihh-blue-soft"}`}>{item.label}</button>
+          <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)} className={`inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold ${tab === item.id ? "border-ihh-blue text-ihh-blue" : "border-transparent text-ink"}`}>
+            <item.icon className="size-4 shrink-0" aria-hidden />
+            {item.label}
+          </button>
         ))}
-      </aside>
+      </div>
       <div className="flex min-w-0 flex-col gap-4">
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         {tab === "nieuws" ? <News room={room} onChanged={load} /> : null}
@@ -217,11 +302,15 @@ function Documents({ room, onChanged }: { room: CourseRoom; onChanged: () => Pro
   const [visibleFrom, setVisibleFrom] = useState("");
   const [share, setShare] = useState(room.shared || room.multi);
   const [error, setError] = useState<string | null>(null);
+  const [sure, setSure] = useState<string | null>(null);
   useEffect(() => {
     if (!open && room.folders[0]) setOpen(room.folders[0].id);
   }, [open, room.folders]);
   const folder = room.folders.find((item) => item.id === open) ?? null;
   const files = folder ? room.files.filter((file) => file.folderId === folder.id) : room.files;
+  function fail(caught: unknown) {
+    setError(errorText(caught));
+  }
   return (
     <section className="flex flex-col gap-3">
       {room.canEdit ? (
@@ -233,10 +322,10 @@ function Documents({ room, onChanged }: { room: CourseRoom; onChanged: () => Pro
           readFile(picked)
             .then((file) => saveCourseFile({ data: { courseId: room.id, folderId: folder?.id, share: room.shared || share, name: file.fileName, mime: file.fileMime, content: file.fileBase64 } }))
             .then(() => { form.reset(); return onChanged(); })
-            .catch((caught) => setError(errorText(caught)));
+            .catch(fail);
         }}>
           <h2 className="font-semibold">Document uploaden</h2>
-          <p className="text-sm text-muted">Pdf, presentatie of een ander bestand voor de les. Leerlingen kunnen het daarna downloaden.</p>
+          <p className="text-sm text-muted">Een nieuw bestand is meteen zichtbaar. Zet het vinkje uit, of kies een periode. Buiten die periode zien leerlingen het niet.</p>
           <input name="file" type="file" className="text-sm" required />
           <ShareNote room={room} share={share} onShare={setShare} />
           {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -246,30 +335,64 @@ function Documents({ room, onChanged }: { room: CourseRoom; onChanged: () => Pro
       {room.canEdit ? (
         <form className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-4" onSubmit={(event) => {
           event.preventDefault();
-          saveCourseFolder({ data: { courseId: room.id, parentId: open ?? "", name, visibleFrom, share: room.shared || share } }).then(() => { setName(""); return onChanged(); }).catch((caught) => setError(errorText(caught)));
+          saveCourseFolder({ data: { courseId: room.id, parentId: open ?? "", name, visibleFrom, share: room.shared || share } }).then(() => { setName(""); return onChanged(); }).catch(fail);
         }}>
           <Input label={open ? "Nieuwe submap" : "Nieuwe map"} value={name} onChange={(event) => setName(event.target.value)} required />
-          <Input label="Zichtbaar vanaf" type="date" value={visibleFrom} onChange={(event) => setVisibleFrom(event.target.value)} hint="Leeg = meteen zichtbaar" />
+          <Input label="Map zichtbaar vanaf" type="date" value={visibleFrom} onChange={(event) => setVisibleFrom(event.target.value)} hint="Leeg = meteen. Dit geldt voor de hele map." />
           <Button type="submit" variant="outline">Map maken</Button>
         </form>
       ) : null}
-      <div className="flex flex-col gap-1">
+      <div className="flex gap-1 overflow-x-auto">
         {room.folders.map((item) => (
-          <button key={item.id} type="button" onClick={() => setOpen(item.id)} className={`rounded-xl border px-3 py-2 text-left text-sm ${open === item.id ? "border-ihh-blue bg-ihh-blue-soft" : "border-line bg-surface"}`}>
-            <span className="font-medium">{item.name}</span>
-            {item.hidden ? <span className="ml-2 text-xs text-ihh-orange-ink">verborgen tot {item.visibleFrom}</span> : null}
+          <button key={item.id} type="button" onClick={() => setOpen(item.id)} className={`h-10 shrink-0 rounded-xl border px-3 text-sm ${open === item.id ? "border-ihh-blue bg-ihh-blue-soft font-semibold" : "border-line bg-surface"}`}>
+            {item.name}
+            {item.hidden ? <span className="ml-2 text-xs text-ihh-orange-ink">tot {item.visibleFrom}</span> : null}
           </button>
         ))}
       </div>
       <div className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="font-semibold">{folder ? folder.name : "Documenten"}</h2>
-        <ul className="mt-3 flex flex-col gap-2">
-          {files.length === 0 ? <li className="text-sm text-muted">Nog geen documenten in deze map.</li> : files.map((file) => (
-            <li key={file.id}>
-              <button type="button" className="font-medium text-ihh-blue" onClick={() => download("file", file.id).catch((caught) => setError(errorText(caught)))}>{file.name}</button>
-            </li>
-          ))}
-        </ul>
+        {files.length === 0 ? <p className="mt-3 text-sm text-muted">Nog geen documenten in deze map.</p> : (
+          <ul className="mt-2">
+            {files.map((file) => (
+              <li key={file.id} className={`border-t border-line py-3 ${file.shown ? "" : "text-muted"}`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <button type="button" className="text-left font-medium text-ihh-blue" onClick={() => download("file", file.id).catch(fail)}>{file.name}</button>
+                  {room.canEdit ? (
+                    <label className="flex items-center gap-2 text-sm text-ink">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-ihh-blue"
+                        checked={file.visible}
+                        aria-label={file.visible ? `${file.name} verbergen` : `${file.name} zichtbaar maken`}
+                        onChange={() => {
+                          setCourseFileVisible({ data: { id: file.id, visible: !file.visible } }).then(() => onChanged()).catch(fail);
+                        }}
+                      />
+                      Zichtbaar
+                    </label>
+                  ) : null}
+                </div>
+                {room.canEdit ? (
+                  <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                    <Input label="Van" type="date" value={file.visibleFrom} onChange={(event) => {
+                      setCourseFileWindow({ data: { id: file.id, visibleFrom: event.target.value, visibleUntil: file.visibleUntil } }).then(() => onChanged()).catch(fail);
+                    }} />
+                    <Input label="Tot" type="date" value={file.visibleUntil} onChange={(event) => {
+                      setCourseFileWindow({ data: { id: file.id, visibleFrom: file.visibleFrom, visibleUntil: event.target.value } }).then(() => onChanged()).catch(fail);
+                    }} />
+                    {sure === file.id ? (
+                      <Button type="button" variant="outline" onClick={() => removeCourseFile({ data: file.id }).then(() => onChanged()).catch(fail)}>Zeker, weg</Button>
+                    ) : (
+                      <button type="button" className="h-11 text-left text-sm font-medium text-danger" onClick={() => setSure(file.id)}>Verwijderen</button>
+                    )}
+                  </div>
+                ) : null}
+                {room.canEdit && !file.shown ? <p className="mt-1 text-xs">Leerlingen zien dit nu niet.</p> : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );

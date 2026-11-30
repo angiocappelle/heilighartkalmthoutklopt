@@ -214,6 +214,7 @@ export function PasswordDesk() {
         }}
       >
         <h3 className="font-semibold sm:col-span-2">Mailserver</h3>
+        {link && !host.trim() ? <p className="rounded-xl bg-ihh-orange/15 px-3 py-2 text-sm text-ihh-orange-ink sm:col-span-2">De mailserver is nog leeg. Welkomstmails en wachtwoordcodes vertrekken niet. Ze blijven hier staan tot je de SMTP van de school invult.</p> : null}
         <p className="text-sm text-muted sm:col-span-2">
           Zonder server blijft de code hier staan. Dat is alleen om te testen: die code is het wachtwoord. Met de SMTP van de school (vaak smtp.office365.com, poort 587) vertrekt de mail echt, en dan staat de code hier niet meer. Het wachtwoord van de mailserver wordt versleuteld bewaard.
         </p>

@@ -1,4 +1,6 @@
+import { ChevronLeft, ChevronRight, GraduationCap, MessageSquare } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { PlatformShell } from "@/features/platform/shell";
 import { countedPoints, median, parseMarkInput, spreadBuckets, subjectResult, type RoundMode, type RoundTo, type ScoreKind } from "@/features/scores/calc";
 import { deleteAssessment, deletePeriod, getScoreBook, publishPeriod, saveAssessment, saveConduct, savePeriod, savePeriodMeta, saveScoreRule, saveScores, setScoreBlackout, setScoreRelease } from "@/features/scores/api";
@@ -14,7 +16,7 @@ import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { GoalPicker } from "@/features/lessons/panel";
 
 const kindLabel: Record<ScoreKind, string> = {
-  quiz: "Overhoring",
+  quiz: "Toets",
   synthesis: "Synthese",
   task: "Taak",
   practice: "Praktijk",
@@ -84,7 +86,7 @@ export function ScoresPage({ klas = "", vak = "" }: { klas?: string; vak?: strin
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Punten</h1>
+      <HeadingMark icon={GraduationCap}>Punten</HeadingMark>
       <p className="text-sm text-muted">Meld je aan om het puntenboek of je rapport te zien.</p>
       <OutlookSignIn callbackURL="/punten" />
     </section>
@@ -123,7 +125,7 @@ function Book({ klas, vak }: { klas: string; vak: string }) {
       <header className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-ihh-blue">Punten</p>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{book?.role === "student" || book?.role === "parent" ? "Resultaten" : "Puntenboek"}</h1>
+          <HeadingMark icon={GraduationCap} className="text-xl sm:text-2xl">{book?.role === "student" || book?.role === "parent" ? "Resultaten" : "Puntenboek"}</HeadingMark>
         </div>
         {book && book.periods.length > 0 ? (
           <select
@@ -357,6 +359,8 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
   const [copyTo, setCopyTo] = useState("");
   const [noteKey, setNoteKey] = useState("");
   const [undo, setUndo] = useState<{ assessmentId: string; studentId: string; name: string; before: string; comment: string } | null>(null);
+  const [view, setView] = useState<"toets" | "rooster">("toets");
+  const [columnId, setColumnId] = useState("");
   const beforeRef = useRef<Record<string, string>>({});
   const noteBefore = useRef<Record<string, string>>({});
 
@@ -371,6 +375,10 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
     setDraft(next);
     setComments(notes);
   }, [book]);
+
+  useEffect(() => {
+    if (!book.columns.some((column) => column.id === columnId)) setColumnId(book.columns[0]?.id ?? "");
+  }, [book, columnId]);
 
   function marksFor(studentId: string) {
     return book.columns.map((column) => {
@@ -542,9 +550,12 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
             <p className="mt-1">Groen is minstens de helft. Enter of pijltje omlaag gaat naar de volgende leerling. Plakken vanuit Excel mag. Het bolletje op een klas toont hoeveel cijfers al ingevuld zijn.</p>
             <p className="mt-1">Onder elke taak: klasgemiddelde, mediaan, laagste en hoogste. De staafjes zijn 0–50, 50–70, 70–85 en 85–100 procent.{book.ruleScope === "klas" ? " Deze klas heeft een eigen rekenregel." : ""}</p>
           </HelpNote>
-          {book.canEdit ? (
-            <button type="button" className="ml-auto h-10 rounded-full bg-ihh-blue px-4 text-sm font-semibold text-on-primary" onClick={() => setAdding((open) => !open)}>{adding ? "Sluiten" : "Nieuwe evaluatie"}</button>
-          ) : null}
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button type="button" className="h-10 rounded-full border border-line bg-surface px-4 text-sm font-semibold" onClick={() => setView((current) => current === "toets" ? "rooster" : "toets")}>{view === "toets" ? "Heel het rooster" : "Eén toets"}</button>
+            {book.canEdit ? (
+              <button type="button" className="h-10 rounded-full bg-ihh-blue px-4 text-sm font-semibold text-on-primary" onClick={() => setAdding((open) => !open)}>{adding ? "Sluiten" : "Nieuwe evaluatie"}</button>
+            ) : null}
+          </div>
         </div>
       </div>
       {book.frozen ? (
@@ -614,6 +625,97 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
           <div className="flex items-end"><Button type="submit">Toevoegen</Button></div>
         </form>
       ) : null}
+      {view === "toets" && book.columns.length > 0 ? (() => {
+        const index = Math.max(0, book.columns.findIndex((column) => column.id === columnId));
+        const column = book.columns[index];
+        if (!column) return null;
+        const stat = stats[index];
+        return (
+          <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
+            <div className="flex gap-1 overflow-x-auto border-b border-line px-2">
+              {book.columns.map((item) => (
+                <button key={item.id} type="button" onClick={() => setColumnId(item.id)} className={`inline-flex h-11 shrink-0 items-center border-b-2 px-3 text-sm font-semibold ${item.id === column.id ? "border-ihh-blue text-ihh-blue" : "border-transparent"}`}>
+                  {item.title}
+                </button>
+              ))}
+            </div>
+            <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+              <div>
+                <h2 className="text-base font-semibold">{column.title}</h2>
+                <p className="text-sm text-muted">{kindLabel[column.kind]} · op {column.maxScore} · gewicht {String(column.weight).replace(".", ",")}{column.date ? ` · ${nice(column.date)}` : ""}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {book.canEdit ? (
+                  <DateField ariaLabel={`Zichtbaar vanaf ${column.title}`} value={column.visibleOn} className="h-10 rounded-xl border border-line px-2 text-sm" onChange={(iso) => setScoreRelease({ data: { id: column.id, visibleOn: iso } }).catch((caught) => setError(errorText(caught)))} />
+                ) : null}
+                {book.canEdit ? <button type="button" className="text-sm font-semibold text-danger" onClick={() => deleteAssessment({ data: column.id }).then(onChanged).catch((caught) => setError(errorText(caught)))}>Schrappen</button> : null}
+              </div>
+            </header>
+            <ul>
+              {book.students.map((student, row) => {
+                const key = cellKey(column.id, student.id);
+                const result = outcomes[row];
+                const openNote = noteKey === key;
+                return (
+                  <li key={student.id} className="border-t border-line px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <span className="min-w-0 flex-1 font-semibold">{student.alert ? <span title={student.alert} className="mr-1 text-ihh-orange">●</span> : null}{student.name}</span>
+                      <span className={`rounded-full px-2 py-1 text-sm ${toneClass(markTone(result?.total ?? null, book.rule.reportBase))}`}>{result?.total ?? "—"}</span>
+                      <input
+                        value={draft[key] ?? ""}
+                        disabled={!book.canEdit}
+                        inputMode="text"
+                        aria-label={`${student.name} ${column.title}`}
+                        data-col={index}
+                        data-row={row}
+                        tabIndex={row + 1}
+                        onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
+                        onFocus={() => rememberCell(column.id, student.id)}
+                        onBlur={() => saveCell(column.id, student.id)}
+                        onPaste={(event) => { if (pasteGrid(index, row, event.clipboardData.getData("text"))) event.preventDefault(); }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === "ArrowDown") {
+                            event.preventDefault();
+                            focusCell(index, row + 1);
+                          } else if (event.key === "ArrowUp" && row > 0) {
+                            event.preventDefault();
+                            focusCell(index, row - 1);
+                          }
+                        }}
+                        className={`h-12 w-24 shrink-0 rounded-xl border text-center text-base ${toneFor(draft[key] ?? "", column.maxScore)} ${focus?.assessmentId === column.id && focus.studentId === student.id ? "border-ihh-blue ring-2 ring-ihh-blue" : "border-line"}`}
+                      />
+                      {book.canEdit ? (
+                        <button type="button" className={`grid size-10 shrink-0 place-items-center rounded-xl ${comments[key] ? "text-ihh-blue" : "text-muted"}`} aria-label={`Opmerking bij ${student.name}`} aria-pressed={openNote} onClick={() => setNoteKey(openNote ? "" : key)}>
+                          <MessageSquare className="size-5" aria-hidden />
+                        </button>
+                      ) : null}
+                    </div>
+                    {openNote || comments[key] ? (
+                      <input
+                        value={comments[key] ?? ""}
+                        placeholder="Opmerking voor de ouder"
+                        onFocus={() => rememberCell(column.id, student.id)}
+                        onChange={(event) => setComments((current) => ({ ...current, [key]: event.target.value }))}
+                        onBlur={() => saveCell(column.id, student.id)}
+                        className="mt-2 h-10 w-full rounded-xl border border-line px-3 text-sm"
+                      />
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
+              <p className="text-sm text-muted">Gemiddelde {stat?.average ?? "—"} · mediaan {stat?.median ?? "—"} · min {stat?.lowest ?? "—"} · max {stat?.highest ?? "—"}</p>
+              <div className="flex gap-2">
+                <button type="button" className="inline-flex h-10 items-center gap-1 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-40" disabled={index === 0} onClick={() => setColumnId(book.columns[index - 1]?.id ?? column.id)}><ChevronLeft className="size-4" aria-hidden />Vorige toets</button>
+                <button type="button" className="inline-flex h-10 items-center gap-1 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-40" disabled={index >= book.columns.length - 1} onClick={() => setColumnId(book.columns[index + 1]?.id ?? column.id)}>Volgende toets<ChevronRight className="size-4" aria-hidden /></button>
+              </div>
+            </footer>
+          </section>
+        );
+      })() : null}
+      {view === "rooster" ? (
+      <>
       <div className="flex flex-col gap-2 lg:hidden">
         {book.students.map((student, row) => {
           const result = outcomes[row];
@@ -751,6 +853,8 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
           </tfoot>
         </table>
       </div>
+      </>
+      ) : null}
       {focus && focusedStudent && focusedColumn && book.canEdit ? (
         <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="text-sm font-semibold">{focusedStudent.name}</p>

@@ -30,6 +30,14 @@ function day(value) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value).slice(0, 10);
 }
+function fileOpen(file, today) {
+  if (file.visible === false || file.visible === "f" || file.visible === 0) return false;
+  const from = day(file.visible_from);
+  const until = day(file.visible_until);
+  if (from && from > today) return false;
+  if (until && until < today) return false;
+  return true;
+}
 function num(value) {
   if (value === null || value === void 0 || value === "") return null;
   const parsed = typeof value === "number" ? value : Number(value);
@@ -219,9 +227,11 @@ export const getMyCourses = createServerFn({ method: "GET" }).middleware([authMi
   const sql = await getSql();
   const viewer = await viewerOf(sql, context.userId);
   const rows = await sql`
-      select distinct s.id as subject_id, s.name as subject, c.id as class_id, c.name as class_name, coalesce(c.grade, '') as grade, ts.teacher_id
+      select distinct s.id as subject_id, s.name as subject, c.id as class_id, c.name as class_name, coalesce(c.grade, '') as grade, ts.teacher_id,
+        trim(t.first_name || ' ' || t.last_name) as teacher_name
       from teacher_subject_classes tsc
       join teacher_subjects ts on ts.id = tsc.teacher_subject_id
+      join teachers t on t.id = ts.teacher_id
       join subjects s on s.id = ts.subject_id
       join school_classes c on c.id = tsc.class_id and c.closed_on = ''
       where ${viewer.isAdmin}
@@ -234,12 +244,14 @@ export const getMyCourses = createServerFn({ method: "GET" }).middleware([authMi
       order by s.name, c.name
     `;
   const cards = [];
-  const grouped = viewer.teacherId && !viewer.studentId;
-  if (grouped && viewer.teacherId) {
+  const overview = viewer.isAdmin && !viewer.studentId;
+  const grouped = !overview && viewer.teacherId && !viewer.studentId;
+  const buckets = overview || (grouped && viewer.teacherId);
+  if (buckets) {
     const bySubject = /* @__PURE__ */ new Map();
     for (const row of rows) {
-      if (row.teacher_id !== viewer.teacherId) continue;
-      const bucket = `${row.subject_id}~${row.grade}`;
+      if (!overview && row.teacher_id !== viewer.teacherId) continue;
+      const bucket = `${row.teacher_id}~${row.subject_id}~${row.grade}`;
       const list = bySubject.get(bucket) ?? [];
       list.push(row);
       bySubject.set(bucket, list);
@@ -247,17 +259,18 @@ export const getMyCourses = createServerFn({ method: "GET" }).middleware([authMi
     for (const [, list] of bySubject) {
       const names = [...new Set(list.map((row) => row.class_name))].sort((a, b) => a.localeCompare(b, "nl"));
       const grade = list[0].grade;
+      const teacher = overview ? list[0].teacher_name : "";
       cards.push({
-        id: `gedeeld~${viewer.teacherId}~${list[0].subject_id}~${encodeURIComponent(grade || "-")}`,
+        id: `gedeeld~${list[0].teacher_id}~${list[0].subject_id}~${encodeURIComponent(grade || "-")}`,
         name: list[0].subject,
-        groupLabel: `${yearLabel(grade)} · ${names.join(" · ")}`,
+        groupLabel: [yearLabel(grade), names.join(" · "), teacher].filter(Boolean).join(" · "),
         shared: true
       });
     }
   }
   const classCards = /* @__PURE__ */ new Map();
   for (const row of rows) {
-    if (grouped && row.teacher_id === viewer.teacherId) continue;
+    if ((overview || grouped) && (overview || row.teacher_id === viewer.teacherId)) continue;
     const id = `${row.class_id}~${row.subject_id}`;
     if (!classCards.has(id)) classCards.set(id, {
       id,
@@ -350,7 +363,7 @@ export const getCourseRoom = createServerFn({ method: "GET" }).middleware([authM
     `;
   const visible = new Set(folders.filter((folder) => canEdit || !folder.visible_from || day(folder.visible_from) <= today).map((folder) => folder.id));
   const files = await sql`
-      select f.id, f.folder_id, f.name, f.link_url
+      select f.id, f.folder_id, f.name, f.link_url, f.visible, f.visible_from, f.visible_until
       from course_files f
       join course_folders d on d.id = f.folder_id
       where d.subject_id = ${subjectId}
@@ -425,7 +438,7 @@ export const getCourseRoom = createServerFn({ method: "GET" }).middleware([authM
       where s.class_id = any(${classIds}::text[])
       order by c.name, s.last_name, s.first_name
     `;
-  const shownFiles = files.filter((file) => visible.has(file.folder_id));
+  const shownFiles = files.filter((file) => visible.has(file.folder_id) && (canEdit || fileOpen(file, today)));
   return {
     id: data.courseId,
     title,
@@ -451,7 +464,11 @@ export const getCourseRoom = createServerFn({ method: "GET" }).middleware([authM
       id: file.id,
       folderId: file.folder_id,
       name: file.name,
-      link: ""
+      link: "",
+      visible: file.visible !== false,
+      visibleFrom: day(file.visible_from),
+      visibleUntil: day(file.visible_until),
+      shown: fileOpen(file, today)
     })),
     links: [...linkRows.map((row) => ({
       id: row.id,
@@ -627,9 +644,56 @@ export const saveCourseFile = createServerFn({ method: "POST" }).middleware([aut
   } else if (data.key) folderId = await folderFor(sql, await placeOf(sql, viewer, data.key, data.share));
   if (!folderId) throw new Error("Kies eerst een map.");
   await sql`
-      insert into course_files (id, folder_id, name, mime, content, link_url)
-      values (${crypto.randomUUID()}, ${folderId}, ${data.file.name}, ${data.file.mime}, ${data.file.content}, '')
+      insert into course_files (id, folder_id, name, mime, content, link_url, visible)
+      values (${crypto.randomUUID()}, ${folderId}, ${data.file.name}, ${data.file.mime}, ${data.file.content}, '', true)
     `;
+});
+export const setCourseFileVisible = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+  const id = plain(input?.id, 80);
+  if (!id) throw new Error("Kies een bestand.");
+  return { id, visible: Boolean(input?.visible) };
+}).handler(async ({ context, data }) => {
+  const { sql, viewer } = await openDb(context.userId);
+  const row = (await sql`
+      select d.class_id, d.subject_id, d.audience, d.owner_teacher_id, coalesce(d.grade, '') as grade
+      from course_files f join course_folders d on d.id = f.folder_id
+      where f.id = ${data.id} limit 1
+    `)[0];
+  if (!row || !await canEditRow(sql, viewer, row)) throw new Error("Je mag dit bestand niet aanpassen.");
+  await sql`update course_files set visible = ${data.visible} where id = ${data.id}`;
+});
+export const setCourseFileWindow = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+  const id = plain(input?.id, 80);
+  if (!id) throw new Error("Kies een bestand.");
+  const from = input?.visibleFrom ? String(input.visibleFrom) : "";
+  const until = input?.visibleUntil ? String(input.visibleUntil) : "";
+  if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error("Kies een geldige begindatum.");
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error("Kies een geldige einddatum.");
+  if (from && until && until < from) throw new Error("De einddatum ligt voor de begindatum.");
+  return { id, from, until };
+}).handler(async ({ context, data }) => {
+  const { sql, viewer } = await openDb(context.userId);
+  const row = (await sql`
+      select d.class_id, d.subject_id, d.audience, d.owner_teacher_id, coalesce(d.grade, '') as grade
+      from course_files f join course_folders d on d.id = f.folder_id
+      where f.id = ${data.id} limit 1
+    `)[0];
+  if (!row || !await canEditRow(sql, viewer, row)) throw new Error("Je mag dit bestand niet aanpassen.");
+  await sql`update course_files set visible_from = ${data.from || null}, visible_until = ${data.until || null} where id = ${data.id}`;
+});
+export const removeCourseFile = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
+  const id = plain(typeof input === "string" ? input : input?.id, 80);
+  if (!id) throw new Error("Kies een bestand.");
+  return id;
+}).handler(async ({ context, data }) => {
+  const { sql, viewer } = await openDb(context.userId);
+  const row = (await sql`
+      select d.class_id, d.subject_id, d.audience, d.owner_teacher_id, coalesce(d.grade, '') as grade
+      from course_files f join course_folders d on d.id = f.folder_id
+      where f.id = ${data} limit 1
+    `)[0];
+  if (!row || !await canEditRow(sql, viewer, row)) throw new Error("Je mag dit bestand niet verwijderen.");
+  await sql`delete from course_files where id = ${data}`;
 });
 export const saveCourseLink = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input) => {
   const title = plain(input.title, 140);
@@ -975,12 +1039,13 @@ export const downloadCourseBlob = createServerFn({ method: "GET" }).middleware([
   const viewer = await viewerOf(sql, context.userId);
   if (data.kind === "file") {
     const row = (await sql`
-        select f.name, f.mime, f.content, d.class_id, d.subject_id, d.audience, d.owner_teacher_id, coalesce(d.grade, '') as grade, d.visible_from
+        select f.name, f.mime, f.content, f.visible, f.visible_from, f.visible_until, d.class_id, d.subject_id, d.audience, d.owner_teacher_id, coalesce(d.grade, '') as grade, d.visible_from as folder_from
         from course_files f join course_folders d on d.id = f.folder_id
         where f.id = ${data.id} limit 1
       `)[0];
     if (!row || !await canReadRow(sql, viewer, row)) throw new Error("Geen toegang.");
-    if (Boolean(row.visible_from) && day(row.visible_from) > todayIso() && !await canEditRow(sql, viewer, row)) throw new Error("Deze map is nog verborgen.");
+    if (Boolean(row.folder_from) && day(row.folder_from) > todayIso() && !await canEditRow(sql, viewer, row)) throw new Error("Deze map is nog verborgen.");
+    if (!fileOpen(row, todayIso()) && !await canEditRow(sql, viewer, row)) throw new Error("Dit bestand is nog niet zichtbaar.");
     return {
       name: String(row.name),
       mime: String(row.mime ?? ""),

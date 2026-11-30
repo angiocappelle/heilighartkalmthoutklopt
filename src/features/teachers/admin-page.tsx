@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { deleteTeacher, getStaff, removeAssignment, saveAssignment, saveTeacher } from "@/features/teachers/api";
+import { deleteTeacher, deleteTeachers, getStaff, removeAssignment, saveAssignment, saveTeacher } from "@/features/teachers/api";
 import type { StaffBoard, Teacher, TeacherSubject } from "@/features/teachers/types";
 import { SchoolFiles } from "@/features/intake/panel";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ export function LeerkrachtenAdmin() {
   const [assignmentOpen, setAssignmentOpen] = useState<TeacherSubject | "new" | null>(null);
   const [removeTeacherId, setRemoveTeacherId] = useState<string | null>(null);
   const [removeAssignmentId, setRemoveAssignmentId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   async function reload() {
     const next = await getStaff();
@@ -71,6 +73,20 @@ export function LeerkrachtenAdmin() {
 
   const teacher = board?.teachers.find((item) => item.id === selected) ?? null;
   const className = (id: string) => board?.classes.find((item) => item.id === id)?.name ?? "Klas";
+  const visibleIds = visible.map((item) => item.id);
+  const allVisible = visibleIds.length > 0 && visibleIds.every((id) => picked.has(id));
+
+  function toggleAll() {
+    setPicked((current) => {
+      const next = new Set(current);
+      if (visibleIds.every((id) => next.has(id))) {
+        for (const id of visibleIds) next.delete(id);
+      } else {
+        for (const id of visibleIds) next.add(id);
+      }
+      return next;
+    });
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -86,7 +102,7 @@ export function LeerkrachtenAdmin() {
       {!board ? <div className="h-64 animate-pulse rounded-2xl bg-chip" /> : null}
       {board ? (
         <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <aside className="rounded-2xl border border-line bg-surface p-3 shadow-soft">
+          <aside className="flex max-h-[70vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-soft lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Leerkrachten</h2>
               <Button size="sm" leftIcon={<UserPlus className="size-4" aria-hidden />} onClick={() => setTeacherOpen("new")}>
@@ -96,13 +112,38 @@ export function LeerkrachtenAdmin() {
             <div className="mt-3">
               <Input label="Zoek" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Naam, klas of vak" />
               {query.trim() ? <p className="mt-1 text-xs text-muted">{visible.length} resultaten</p> : null}
+            {visible.length > 0 ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={allVisible} onChange={toggleAll} aria-label="Alles in deze lijst selecteren" />
+                  Alles in deze lijst
+                </label>
+                {picked.size > 0 ? (
+                  <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+                    Verwijder {picked.size}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             </div>
             {visible.length === 0 ? <p className="mt-3 text-sm text-muted">Nog geen leerkrachten.</p> : null}
-            <ul className="mt-3 flex flex-col gap-1">
+            <ul className="mt-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-y-contain">
               {visible.map((item) => {
                 const active = item.id === selected;
                 return (
-                  <li key={item.id}>
+                  <li key={item.id} className="flex items-start gap-1">
+                    <input
+                      type="checkbox"
+                      className="mt-3"
+                      checked={picked.has(item.id)}
+                      aria-label={`${item.lastName} ${item.firstName} selecteren`}
+                      onChange={() => setPicked((current) => {
+                        const next = new Set(current);
+                        if (next.has(item.id)) next.delete(item.id);
+                        else next.add(item.id);
+                        return next;
+                      })}
+                    />
                     <button
                       type="button"
                       onClick={() => setSelected(item.id)}
@@ -237,13 +278,32 @@ export function LeerkrachtenAdmin() {
       <Confirm
         open={removeTeacherId !== null}
         title="Leerkracht verwijderen?"
-        body="De persoon verdwijnt. Vakken die iemand anders nog geeft, blijven bestaan."
+        body="Het account, de berichten, de bijlagen en de persoonlijke to do's verdwijnen. Een rooster, een klas, een rapport of oudercontact blijft staan. Hangt de leerkracht daar nog aan, dan stopt het wissen."
         busy={busy}
         onCancel={() => setRemoveTeacherId(null)}
         onConfirm={() =>
           void run(async () => {
             if (removeTeacherId) await deleteTeacher({ data: removeTeacherId });
+            setPicked((current) => {
+              const next = new Set(current);
+              if (removeTeacherId) next.delete(removeTeacherId);
+              return next;
+            });
             setRemoveTeacherId(null);
+          })
+        }
+      />
+      <Confirm
+        open={bulkOpen}
+        title={picked.size === 1 ? "1 leerkracht verwijderen?" : `${picked.size} leerkrachten verwijderen?`}
+        body="Dit gebeurt in één keer. Accounts, berichten, bijlagen en persoonlijke to do's verdwijnen. Roosters, klassen, rapporten en oudercontact blijven. Hangt iemand daar nog aan, dan wordt niemand gewist."
+        busy={busy}
+        onCancel={() => setBulkOpen(false)}
+        onConfirm={() =>
+          void run(async () => {
+            await deleteTeachers({ data: [...picked] });
+            setPicked(new Set());
+            setBulkOpen(false);
           })
         }
       />

@@ -1,6 +1,5 @@
-import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { getExamGate } from "@/features/exam/api";
+import { loadExamGate } from "@/features/exam/gate-cache";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 const HINT = "klopt-exam-hold";
@@ -14,7 +13,6 @@ function sameExam(path: string, code: string): boolean {
  * De vlag in sessionStorage verbergt alleen; ze geeft nooit toegang.
  */
 export function ExamHold({ children }: { children: ReactNode }) {
-  const path = useRouterState({ select: (state) => state.location.pathname });
   const { user, isPending } = useCurrentUserState();
   const [blocked, setBlocked] = useState(false);
 
@@ -23,7 +21,7 @@ export function ExamHold({ children }: { children: ReactNode }) {
     let stop = false;
     const tick = async () => {
       try {
-        const gate = await getExamGate();
+        const gate = await loadExamGate();
         if (stop) return;
         if (gate.locked && gate.code) {
           sessionStorage.setItem(HINT, gate.code);
@@ -53,7 +51,7 @@ export function ExamHold({ children }: { children: ReactNode }) {
       window.removeEventListener("pageshow", onShow);
       document.removeEventListener("visibilitychange", onShow);
     };
-  }, [path, isPending, user?.id]);
+  }, [isPending, user?.id]);
 
   if (blocked) {
     return (

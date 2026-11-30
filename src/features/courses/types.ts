@@ -2,7 +2,7 @@ export type CourseCard = { id: string; name: string; groupLabel: string; shared:
 
 export type CoursePost = { id: string; title: string; body: string; at: string };
 export type CourseFolder = { id: string; parentId: string | null; name: string; visibleFrom: string; hidden: boolean };
-export type CourseFile = { id: string; folderId: string; name: string; link: string };
+export type CourseFile = { id: string; folderId: string; name: string; link: string; visible: boolean; visibleFrom: string; visibleUntil: string; shown: boolean };
 export type CourseLink = { id: string; title: string; url: string; note: string };
 export type CourseHandIn = { id: string; at: string; late: boolean; fileName: string; feedback: string; score: number | null; hasReturn: boolean };
 export type CourseInbox = { id: string; studentId: string; name: string; className: string; at: string; late: boolean; fileName: string; feedback: string; score: number | null };

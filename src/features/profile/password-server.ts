@@ -200,17 +200,41 @@ export async function wipeAndMail(sql: Sql, actorId: string, kind: Kind, id: str
   return sent;
 }
 
+async function personByEmail(sql: Sql, email: string): Promise<{ name: string } | null> {
+  const students = await sql<{ first_name: string; last_name: string }>`
+    select first_name, last_name from students where lower(email) = ${email} and email <> '' limit 1
+  `;
+  if (students[0]) return { name: `${students[0].first_name} ${students[0].last_name}`.trim() };
+  const teachers = await sql<{ first_name: string; last_name: string }>`
+    select first_name, last_name from teachers where lower(email) = ${email} and email <> '' limit 1
+  `;
+  if (teachers[0]) return { name: `${teachers[0].first_name} ${teachers[0].last_name}`.trim() };
+  const guardians = await sql<{ name: string }>`
+    select name from guardians where lower(email) = ${email} and email <> '' limit 1
+  `;
+  if (guardians[0]) return { name: guardians[0].name.trim() };
+  return null;
+}
+
 export async function requestByEmail(sql: Sql, email: string): Promise<void> {
-  const users = await sql<{ id: string; name: string }>`select id, name from "user" where lower(email) = ${email} limit 1`;
+  const address = email.trim().toLowerCase();
+  const person = await personByEmail(sql, address);
+  let users = await sql<{ id: string; name: string }>`select id, name from "user" where lower(email) = ${address} limit 1`;
+  if (!users[0]) {
+    if (!person) return;
+    const userId = await ensureUser(sql, address, person.name || "Gebruiker");
+    users = await sql<{ id: string; name: string }>`select id, name from "user" where id = ${userId} limit 1`;
+  }
   const user = users[0];
   if (!user) return;
+  if (person) await linkPeople(sql, user.id, address);
   const recent = await sql<{ id: string }>`
     select id from password_resets
-    where lower(email) = ${email} and used_at is null and created_at > now() - interval '60 seconds'
+    where lower(email) = ${address} and used_at is null and created_at > now() - interval '60 seconds'
     limit 1
   `;
   if (recent[0]) return;
-  await issue(sql, email, user.name, false);
+  await issue(sql, address, user.name || "daar", false);
 }
 
 export async function resetWithToken(sql: Sql, token: string, password: string): Promise<{ email: string }> {

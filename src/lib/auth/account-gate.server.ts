@@ -6,6 +6,7 @@ const setupFns = new Set([
   "resendMailCode",
   "getMfaStatus",
   "beginMfa",
+  "replaceMfa",
   "confirmMfa",
   "verifyMfa",
 ]);

@@ -1,4 +1,6 @@
+import { ClipboardCheck } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { PlatformShell } from "@/features/platform/shell";
 import { confirmRoll, exportAttendance, exportEnrolments, getAttendance, saveAbsenceNotice, saveAttendance } from "@/features/attendance/api";
 import type { AttendanceHome, AttendanceRoll, AttendanceStatus, OfficeRow, RollStudent } from "@/features/attendance/types";
@@ -44,7 +46,7 @@ export function AttendancePage({ slotId, date }: { slotId: string; date: string 
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Afwezigheden</h1>
+      <HeadingMark icon={ClipboardCheck}>Afwezigheden</HeadingMark>
       <p className="text-sm text-muted">Meld je aan om de klaslijst of je overzicht te zien.</p>
       <OutlookSignIn callbackURL="/afwezigheden" />
     </section>
@@ -88,7 +90,7 @@ function Desk({ initialSlot, initialDate }: { initialSlot: string; initialDate: 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-ihh-blue">Klasboek</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Afwezigheden</h1>
+          <HeadingMark icon={ClipboardCheck}>Afwezigheden</HeadingMark>
         </div>
         {home && home.role !== "student" && home.role !== "parent" ? (
           <Input label="Datum" type="date" value={date} onChange={(event) => { setDate(event.target.value); setSlotId(""); void load({ date: event.target.value, slotId: "" }); }} />

@@ -1,6 +1,8 @@
+import { KeyRound, LogIn, Mail, QrCode, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { Link } from "@tanstack/react-router";
-import { beginMfa, confirmMfa, disableMfa, getMfaStatus, replaceOwnerPassword, verifyMfa, type MfaState } from "@/features/mfa/api";
+import { beginMfa, confirmMfa, disableMfa, getMfaStatus, replaceMfa, replaceOwnerPassword, verifyMfa, type MfaState } from "@/features/mfa/api";
 import { confirmMailCode, getMailConfirm, resendMailCode } from "@/features/profile/api";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { Button } from "@/components/ui/button";
@@ -38,7 +40,7 @@ function MailCode({ email, mailed, onDone }: { email: string; mailed: boolean; o
     <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
       <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
       <p className="text-sm font-medium text-ihh-blue">Eerste keer</p>
-      <h1 className="text-2xl font-semibold tracking-tight">Bevestig je schoolmail</h1>
+      <HeadingMark icon={Mail}>Bevestig je schoolmail</HeadingMark>
       <p className="text-sm text-muted">
         {sent
           ? `We stuurden een code naar ${email}. Kopieer de 6 cijfers hier. Daarna kom je binnen met je wachtwoord.`
@@ -88,7 +90,7 @@ function OwnerPassword() {
     <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
       <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
       <p className="text-sm font-medium text-ihh-blue">Beheerder</p>
-      <h1 className="text-2xl font-semibold tracking-tight">Kies je eigen wachtwoord</h1>
+      <HeadingMark icon={KeyRound}>Kies je eigen wachtwoord</HeadingMark>
       <p className="text-sm text-muted">Je bent binnen als beheerder. Kies nu een wachtwoord dat alleen jij kent. Minstens 10 tekens, met een letter en een cijfer.</p>
       <form
         className="flex flex-col gap-3"
@@ -120,7 +122,7 @@ function SchoolSignIn() {
     <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
       <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
       <p className="text-sm font-medium text-ihh-blue">Eerst aanmelden</p>
-      <h1 className="text-2xl font-semibold tracking-tight">Aanmelden</h1>
+      <HeadingMark icon={LogIn}>Aanmelden</HeadingMark>
       <p className="text-sm text-muted">Meld aan met Microsoft 365 als de school dat aanzet, of met je Klopt-wachtwoord. Wie het wachtwoord gebruikt, vult daarna de authenticator in.</p>
       <OutlookSignIn callbackURL="/" initialEmail="angiocappelle@gmail.com" />
     </section>
@@ -176,7 +178,7 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
   if (!mail) {
     return (
       <section className="mx-auto flex max-w-md flex-col gap-3 px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Schoolmail</h1>
+        <HeadingMark icon={Mail}>Schoolmail</HeadingMark>
         <p className="text-sm text-danger">{error}</p>
         <Button type="button" onClick={() => window.location.reload()}>Opnieuw proberen</Button>
       </section>
@@ -194,7 +196,7 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
   if (!state) {
     return (
       <section className="mx-auto flex max-w-md flex-col gap-3 px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Tweestapsverificatie</h1>
+        <HeadingMark icon={ShieldCheck}>Tweestapsverificatie</HeadingMark>
         <p className="text-sm text-danger">{error}</p>
         <Button type="button" onClick={reload}>Opnieuw proberen</Button>
       </section>
@@ -207,7 +209,7 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
       <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
         <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
         <p className="text-sm font-medium text-ihh-blue">Dit toestel</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Code nog eens invullen</h1>
+        <HeadingMark icon={ShieldCheck}>Code nog eens invullen</HeadingMark>
         <p className="text-sm text-muted">De authenticator staat al aan, maar dit toestel is nog niet bevestigd. Zonder die 6 cijfers blijven beheer en leerkrachtenpagina's dicht.</p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <Verify onDone={reload} onError={setError} />
@@ -221,7 +223,7 @@ export function MfaGate({ chrome, children }: { chrome?: ReactNode; children: Re
       <section className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-3 px-4 py-10">
         <img src="/logo-ihh.png" alt="Instituut Heilig Hart. Klopt voor jou." className="h-24 w-auto" />
         <p className="text-sm font-medium text-ihh-blue">Opnieuw koppelen</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Nieuwe QR-code</h1>
+        <HeadingMark icon={QrCode}>Nieuwe QR-code</HeadingMark>
         <p className="text-sm text-muted">De oude code op je telefoon werkt daarna niet meer. Scan de nieuwe en vul de 6 cijfers in.</p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <Enroll initial={null} onDone={() => { setFreshQr(false); reload(); }} onError={setError} />
@@ -397,7 +399,7 @@ export function MfaSetup() {
           <li>Scan die met Google Authenticator, Microsoft Authenticator of 1Password.</li>
           <li>Vul de 6 cijfers in en schrijf de 8 herstelcodes op papier.</li>
         </ol>
-        <p className="mt-2 text-sm text-muted">Telefoon kwijt? Een herstelcode werkt één keer. Zonder codes zet een andere beheerder de authenticator uit onder Beveiliging, waarna je ze opnieuw koppelt.</p>
+        <p className="mt-2 text-sm text-muted">Een nieuwe telefoon koppelen kan alleen met de huidige 6 cijfers of een herstelcode. Zonder die code blijft de oude authenticator aan. Is de telefoon weg, dan zet een andere beheerder ze uit onder Beveiliging.</p>
         <p className="mt-2 text-sm">{state.enrolled ? (state.verified ? "Dit toestel is bevestigd." : "Dit toestel moet nog een code invullen.") : "De startpagina blijft open. Punten, zorg, rapporten en beheer blijven dicht tot de authenticator aan staat."}</p>
         <Button type="button" className="mt-3" onClick={() => setOpen(true)}>{state.enrolled ? "Authenticator beheren" : "Authenticator instellen"}</Button>
       </section>
@@ -406,33 +408,31 @@ export function MfaSetup() {
   return (
     <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
       <h2 className="font-semibold">Authenticator</h2>
-      <p className="mt-1 text-sm text-muted">De code blijft 4 uur geldig op dit toestel. Na 4 uur zonder gebruik, of op een ander toestel, vul je ze opnieuw in. Een andere telefoon koppel je door de code hier uit te zetten en daarna opnieuw te scannen.</p>
+      <p className="mt-1 text-sm text-muted">De code blijft 4 uur geldig op dit toestel. Een nieuwe QR-code vervangt de oude pas nadat je de nieuwe 6 cijfers bevestigt. Daarvoor heb je de huidige code of een herstelcode nodig.</p>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      {codes ? <div className="mt-3"><RecoverySheet codes={codes} onDone={() => window.location.reload()} /></div> : !state?.enrolled || setup ? (
-        <div className="mt-3 flex flex-col gap-2">
-          {setup ? (
-            <SetupForm
-              setup={setup}
-              code={code}
-              onCode={setCode}
-              onSubmit={() => confirmMfa({ data: code }).then((result) => setCodes(result.codes)).catch((caught) => setError(errorText(caught)))}
-            />
-          ) : (
-            <Button type="button" variant="outline" onClick={() => beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)))}>QR-code maken</Button>
-          )}
+      {codes ? <div className="mt-3"><RecoverySheet codes={codes} onDone={() => window.location.reload()} /></div> : setup ? (
+        <div className="mt-3">
+          <SetupForm
+            setup={setup}
+            code={code}
+            onCode={setCode}
+            onSubmit={() => confirmMfa({ data: code }).then((result) => setCodes(result.codes)).catch((caught) => setError(errorText(caught)))}
+          />
         </div>
-      ) : state.mode === "required" ? (
-        <p className="mt-3 text-sm text-muted">Uitzetten kan niet. Een andere beheerder doet dat onder Beveiliging als je telefoon weg is.</p>
+      ) : !state.enrolled ? (
+        <Button type="button" className="mt-3" variant="outline" onClick={() => beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)))}>QR-code maken</Button>
       ) : (
         <form className="mt-3 flex flex-col gap-2" onSubmit={(event) => {
           event.preventDefault();
-          disableMfa({ data: code }).then(() => window.location.reload()).catch((caught) => setError(errorText(caught)));
+          replaceMfa({ data: code }).then((next) => { setSetup(next); setCode(""); }).catch((caught) => setError(errorText(caught)));
         }}>
-          <Input label="Code uit de app, of een herstelcode" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
-          <Button type="submit" variant="outline">Uitzetten</Button>
-          <button type="button" className="text-left text-sm font-medium text-ihh-blue" onClick={() => beginMfa().then(setSetup).catch((caught) => setError(errorText(caught)))}>
-            Nieuwe QR-code maken
-          </button>
+          <Input label="Huidige code of herstelcode" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
+          <Button type="submit">Nieuwe QR-code</Button>
+          {state.mode === "required" ? (
+            <p className="text-sm text-muted">Uitzetten kan niet. Zonder telefoon en zonder herstelcode doet een andere beheerder dat onder Beveiliging.</p>
+          ) : (
+            <Button type="button" variant="outline" onClick={() => disableMfa({ data: code }).then(() => window.location.reload()).catch((caught) => setError(errorText(caught)))}>Uitzetten</Button>
+          )}
         </form>
       )}
     </section>

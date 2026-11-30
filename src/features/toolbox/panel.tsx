@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { getAuditLog, type AuditLine } from "@/features/audit/api";
 import { clearStaffMfa, listMfaStaff, type MfaPerson } from "@/features/mfa/api";
+import { getSchoolSwitches, setCalculatorOpen } from "@/features/school/switches";
 import { getToolbox, runDueToolboxSync, saveToolbox, syncToolbox, syncToolboxFile, type ToolboxState } from "@/features/toolbox/api";
 import { Button } from "@/components/ui/button";
 import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
 import { PasswordDesk } from "@/features/profile/passwords";
 import { MicrosoftForm } from "@/features/microsoft/form";
+import { SmartschoolForm } from "@/features/smartschool/form";
 
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
@@ -89,11 +91,13 @@ export function ToolboxPanel() {
 export function SecurityPanel() {
   const [staff, setStaff] = useState<MfaPerson[]>([]);
   const [lines, setLines] = useState<AuditLine[]>([]);
+  const [calculator, setCalculator] = useState(false);
   const [error, setError] = useState<string | null>(null);
   function reload() {
-    return Promise.all([listMfaStaff(), getAuditLog()]).then(([people, audit]) => {
+    return Promise.all([listMfaStaff(), getAuditLog(), getSchoolSwitches()]).then(([people, audit, switches]) => {
       setStaff(people);
       setLines(audit);
+      setCalculator(switches.calculator);
     });
   }
   useEffect(() => {
@@ -115,6 +119,16 @@ export function SecurityPanel() {
         </ul>
       </HelpNote>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-3 py-3">
+        <div>
+          <p className="text-sm font-semibold">Rekentoestel</p>
+          <p className="text-sm text-muted">{calculator ? "Zichtbaar voor leerlingen en leerkrachten." : "Uit voor iedereen. De knop en de pagina zijn verborgen."}</p>
+        </div>
+        <Button type="button" variant={calculator ? "outline" : "primary"} onClick={() => {
+          const next = !calculator;
+          setCalculatorOpen({ data: next }).then((saved) => setCalculator(saved.calculator)).catch((caught) => setError(errorText(caught)));
+        }}>{calculator ? "Uitzetten" : "Aanzetten"}</Button>
+      </div>
       <p className="mt-3 text-sm text-muted">De authenticator is verplicht. Zelf uitzetten kan niet. Een andere beheerder zet ze hier uit als telefoon en herstelcodes weg zijn.</p>
       {staff.length > 0 ? (
         <div className="mt-4">
@@ -134,6 +148,7 @@ export function SecurityPanel() {
       ) : null}
       <PasswordDesk />
       <MicrosoftForm />
+      <SmartschoolForm />
       <div className="mt-4 border-t border-line pt-4">
         <h3 className="text-sm font-semibold">Logboek</h3>
         <p className="mt-1 text-sm text-muted">Wie een punt, een afwezigheid, een zorgfiche of een wachtwoord wijzigde.</p>

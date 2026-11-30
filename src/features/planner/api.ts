@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import { parseUntis } from "@/features/planner/parse-untis";
-import type { ImportReport, PlanCell, PlanDayItem, PlanHour, PlanMark, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
+import type { ImportReport, OwnPlan, PlanCell, PlanDayItem, PlanHour, PlanMark, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { parentFamily, readLens } from "@/features/preview/lens";
 import { rebuildMailGroups } from "@/features/messages/groups-build";
@@ -18,6 +18,7 @@ type Viewer = {
   isAdmin: boolean;
   classId: string | null;
   className: string | null;
+  studentId: string | null;
   children: { id: string; name: string; classId: string | null; className: string | null }[];
 };
 
@@ -84,8 +85,8 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
   await linkPeople(sql, userId);
   const admin = await sql<{ user_id: string }>`select user_id from staff_roles where user_id = ${userId} and role = 'admin' limit 1`;
   const teachers = await sql<{ id: string }>`select id from teachers where user_id = ${userId} limit 1`;
-  const students = await sql<{ class_id: string | null; class_name: string | null }>`
-    select s.class_id, c.name as class_name from students s
+  const students = await sql<{ id: string; class_id: string | null; class_name: string | null }>`
+    select s.id, s.class_id, c.name as class_name from students s
     left join school_classes c on c.id = s.class_id
     where s.user_id = ${userId} limit 1
   `;
@@ -114,10 +115,10 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
       left join school_classes c on c.id = s.class_id
       where s.id = ${lens.personId} limit 1
     `;
-    return { role: "student", teacherId: null, isAdmin: false, classId: rows[0]?.class_id ?? null, className: rows[0]?.class_name ?? null, children: [] };
+    return { role: "student", teacherId: null, isAdmin: false, studentId: lens.personId, classId: rows[0]?.class_id ?? null, className: rows[0]?.class_name ?? null, children: [] };
   }
   if (lens?.kind === "teacher") {
-    return { role: "teacher", teacherId: lens.personId, isAdmin: false, classId: null, className: null, children: [] };
+    return { role: "teacher", teacherId: lens.personId, isAdmin: false, studentId: null, classId: null, className: null, children: [] };
   }
   if (lens?.kind === "parent") {
     const rows = await parentFamily(sql, lens);
@@ -125,6 +126,7 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
       role: "parent",
       teacherId: null,
       isAdmin: false,
+      studentId: null,
       classId: null,
       className: null,
       children: rows.map((person) => ({
@@ -139,6 +141,7 @@ async function readViewer(sql: Sql, userId: string): Promise<Viewer> {
     role,
     teacherId,
     isAdmin,
+    studentId: student?.id ?? null,
     classId: student?.class_id ?? null,
     className: student?.class_name ?? null,
     children: kids,
@@ -326,6 +329,7 @@ export const getPlannerWeek = createServerFn({ method: "GET" })
       userId: context.userId,
       role: viewer.role,
       childId: child?.id ?? "",
+      studentId: viewer.role === "parent" ? (child?.id ?? "") : (viewer.studentId ?? ""),
     });
     const colorRows = await sql<{ subject_key: string; color: string }>`
       select subject_key, color from subject_colors where user_id = ${context.userId}
@@ -391,6 +395,7 @@ async function dayItemsFor(
     userId: string;
     role: PlannerWeek["role"];
     childId: string;
+    studentId: string;
   },
 ): Promise<PlanDayItem[]> {
   let ownerUserId = scope.userId;
@@ -425,6 +430,26 @@ async function dayItemsFor(
             and occurs_on between ${scope.weekStart} and ${scope.end}
         `
       : [];
+  const pupilId = scope.role === "student" || scope.role === "parent" ? scope.studentId : "";
+  const pupils = await sql<{ id: string; title: string; body: string; topic: string; occurs_on: string | null; period: number | string | null; created_by: string; names: string | null }>`
+    select p.id, p.title, p.body, p.topic, p.occurs_on::text as occurs_on, p.period, p.created_by,
+      case when ${scope.role} in ('teacher', 'admin') then (
+        select string_agg(s.first_name || ' ' || s.last_name, ', ' order by s.last_name)
+        from planner_pupil_members m
+        join students s on s.id = m.student_id
+        where m.item_id = p.id
+      ) else '' end as names
+    from planner_items p
+    where p.audience = 'pupils'
+      and p.occurs_on between ${scope.weekStart} and ${scope.end}
+      and (
+        (${scope.role} in ('teacher', 'admin') and ${scope.focusTeacher} <> '' and p.teacher_id = ${scope.focusTeacher})
+        or (${scope.role} in ('teacher', 'admin') and ${scope.focusTeacher} = '' and p.created_by = ${scope.userId})
+        or (${pupilId} <> '' and exists (
+          select 1 from planner_pupil_members m where m.item_id = p.id and m.student_id = ${pupilId}
+        ))
+      )
+  `;
   const extras = await sql<{ id: string; title: string; occurs_on: string | null; period: number | string | null; created_by: string; class_name: string | null }>`
     select p.id, p.title, p.occurs_on::text as occurs_on, p.period, p.created_by, c.name as class_name
     from planner_items p
@@ -458,6 +483,20 @@ async function dayItemsFor(
         title: row.title,
         detail: [row.topic, row.body].filter(Boolean).join(" · "),
         tone: "meeting" as const,
+        mine: writable && row.created_by === scope.userId,
+        subject: "",
+      };
+    }),
+    ...pupils.map((row) => {
+      const stored = asPeriod(row.period);
+      const names = scope.role === "teacher" || scope.role === "admin" ? row.names ?? "" : "";
+      return {
+        id: row.id,
+        date: String(row.occurs_on ?? "").slice(0, 10),
+        period: stored || periodFromTime(row.topic),
+        title: row.title,
+        detail: names || row.body || "Alleen voor jou",
+        tone: "pupil" as const,
         mine: writable && row.created_by === scope.userId,
         subject: "",
       };
@@ -765,7 +804,77 @@ export const saveAssessment = createServerFn({ method: "POST" })
         }
       }
     }
+    const { notifyAgenda } = await import("@/features/profile/notify");
+    await notifyAgenda(sql, {
+      classId: slot.class_id,
+      actorId: context.userId,
+      kind: data.kind === "test" ? "test" : "task",
+      title: data.title,
+      subjectLabel: slot.subject_label,
+      date: data.occursOn,
+    }).catch(() => undefined);
     return { id };
+  });
+
+export const updateAssessment = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; slotId: string; occursOn: string; kind: string; scale?: string; title: string; body: string; linkUrl: string }) => {
+    if (typeof input.id !== "string" || input.id.length < 8) throw new Error("Die taak staat er niet.");
+    if (input.kind !== "task" && input.kind !== "test") throw new Error("Kies een taak of een toets.");
+    const scale = scaleOf(typeof input.scale === "string" ? input.scale : "");
+    const title = plain(input.title, 160);
+    if (title.length < 2) throw new Error("Geef de taak of toets een naam.");
+    return {
+      id: input.id,
+      slotId: input.slotId,
+      occursOn: iso(input.occursOn) ?? "",
+      kind: input.kind as "task" | "test",
+      scale,
+      title,
+      body: plain(input.body, 2000),
+      linkUrl: linkOf(input.linkUrl),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    if (!data.occursOn || !data.slotId) throw new Error("Lesuur ontbreekt.");
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    await editableSlot(sql, context.userId, data.slotId);
+    const rows = await sql<{ id: string }>`
+      select id from planner_items
+      where id = ${data.id} and slot_id = ${data.slotId} and occurs_on = ${data.occursOn} and kind in ('task', 'test')
+      limit 1
+    `;
+    if (!rows[0]) throw new Error("Die taak staat niet op dit uur.");
+    await sql`
+      update planner_items
+      set title = ${data.title}, body = ${data.body}, homework = ${data.body}, kind = ${data.kind}, scale = ${data.scale}, link_url = ${data.linkUrl}
+      where id = ${data.id}
+    `;
+    return { id: data.id };
+  });
+
+export const deleteAssessment = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; slotId: string }) => {
+    if (typeof input.id !== "string" || input.id.length < 8) throw new Error("Die taak staat er niet.");
+    return { id: input.id, slotId: plain(input.slotId, 80) };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    await editableSlot(sql, context.userId, data.slotId);
+    const rows = await sql<{ id: string }>`
+      select id from planner_items
+      where id = ${data.id} and slot_id = ${data.slotId} and kind in ('task', 'test')
+      limit 1
+    `;
+    if (!rows[0]) throw new Error("Die taak staat niet op dit uur.");
+    await sql`delete from item_goals where item_id = ${data.id}`;
+    await sql`delete from planner_files where item_id = ${data.id}`;
+    await sql`delete from planner_items where id = ${data.id}`;
   });
 
 function fileOf(name: unknown, mime: unknown, content: unknown): { name: string; mime: string; content: string } | null {
@@ -949,6 +1058,87 @@ export const saveMeeting = createServerFn({ method: "POST" })
     }
   });
 
+export const searchPlannerPupils = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: { query?: string } | undefined) => ({
+    query: plain(input?.query, 80),
+  }))
+  .handler(async ({ context, data }) => {
+    const needle = data.query.trim();
+    if (needle.length < 2) return [] as { id: string; name: string; className: string }[];
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const viewer = await readViewer(sql, context.userId);
+    if (!viewer.teacherId && !viewer.isAdmin) return [];
+    const like = `%${needle.replace(/[%_\\]/g, "")}%`;
+    const rows = await sql<{ id: string; first_name: string; last_name: string; class_name: string | null }>`
+      select s.id, s.first_name, s.last_name, c.name as class_name
+      from students s
+      left join school_classes c on c.id = s.class_id
+      where (c.id is null or c.closed_on = '')
+        and (s.first_name || ' ' || s.last_name) ilike ${like}
+        and (
+          ${viewer.isAdmin}
+          or exists (
+            select 1 from schedule_slots sl
+            where sl.class_id = s.class_id and sl.teacher_id = ${viewer.teacherId}
+          )
+        )
+      order by s.last_name, s.first_name
+      limit 8
+    `;
+    return rows.map((row) => ({
+      id: row.id,
+      name: `${row.first_name} ${row.last_name}`,
+      className: row.class_name ?? "",
+    }));
+  });
+
+export const savePupilPlan = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { date: string; time: string; title: string; note: string; studentIds: string[]; period?: number }) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "")) throw new Error("Kies een datum.");
+    const title = plain(input.title, 140);
+    if (title.length < 2) throw new Error("Geef het een naam.");
+    const studentIds = Array.isArray(input.studentIds) ? [...new Set(input.studentIds.filter((id) => typeof id === "string" && id.length > 0))].slice(0, 40) : [];
+    if (studentIds.length === 0) throw new Error("Kies minstens één leerling.");
+    const time = plain(input.time, 8);
+    const chosen = asPeriod(input.period ?? 0);
+    return { date: input.date, time, title, note: plain(input.note, 400), studentIds, period: chosen || periodFromTime(time) };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const viewer = await readViewer(sql, context.userId);
+    if (!viewer.teacherId && !viewer.isAdmin) throw new Error("Enkel een leerkracht zet dit in de agenda.");
+    const known = await sql<{ id: string }>`
+      select s.id
+      from students s
+      where s.id = any(${data.studentIds}::text[])
+        and (
+          ${viewer.isAdmin}
+          or exists (
+            select 1 from schedule_slots sl
+            where sl.class_id = s.class_id and sl.teacher_id = ${viewer.teacherId}
+          )
+        )
+    `;
+    const picked = known.map((row) => row.id);
+    if (picked.length !== data.studentIds.length) throw new Error("Je kan alleen leerlingen uit je eigen klassen kiezen.");
+    const id = crypto.randomUUID();
+    await sql`
+      insert into planner_items (id, class_id, title, body, due_on, created_by, kind, occurs_on, topic, owner_user_id, audience, teacher_id, period)
+      values (${id}, null, ${data.title}, ${data.note}, ${data.date}, ${context.userId}, 'pupil', ${data.date}, ${data.time}, ${context.userId}, 'pupils', ${viewer.teacherId}, ${data.period})
+    `;
+    for (const studentId of picked) {
+      await sql`insert into planner_pupil_members (item_id, student_id) values (${id}, ${studentId}) on conflict do nothing`;
+    }
+    const { notifyPupilNote } = await import("@/features/profile/notify");
+    await notifyPupilNote(sql, { actorId: context.userId, studentIds: picked, title: data.title, note: data.note, date: data.date }).catch(() => undefined);
+  });
+
 export const saveExtraLesson = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { date: string; period: number; classId: string; topic: string; homework?: string }) => {
@@ -1014,7 +1204,162 @@ export const removeOwnPlan = createServerFn({ method: "POST" })
       delete from planner_items
       where id = ${data}
         and created_by = ${context.userId}
-        and (audience in ('personal', 'meeting') or kind = 'extra')
+        and (audience in ('personal', 'meeting', 'pupils') or kind = 'extra')
+    `;
+  });
+
+export const getOwnPlan = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => {
+    if (typeof id !== "string" || id.length < 8) throw new Error("Dat punt staat er niet.");
+    return id;
+  })
+  .handler(async ({ context, data }): Promise<OwnPlan> => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{ id: string; title: string; body: string; occurs_on: string | null; topic: string; period: number | string | null; scale: string; audience: string; kind: string; class_id: string | null; homework: string; teacher_id: string | null }>`
+      select id, title, body, occurs_on::text as occurs_on, topic, period, scale, audience, kind, class_id, homework, teacher_id
+      from planner_items
+      where id = ${data} and created_by = ${context.userId}
+        and (audience in ('personal', 'meeting', 'pupils') or kind = 'extra')
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw new Error("Dit punt kan je niet wijzigen.");
+    const kind: OwnPlan["kind"] = row.audience === "pupils" ? "pupils" : row.audience === "meeting" ? "meeting" : row.kind === "extra" ? "extra" : "personal";
+    const students = kind === "pupils"
+      ? await sql<{ id: string; first_name: string; last_name: string; class_name: string | null }>`
+          select s.id, s.first_name, s.last_name, c.name as class_name
+          from planner_pupil_members m
+          join students s on s.id = m.student_id
+          left join school_classes c on c.id = s.class_id
+          where m.item_id = ${row.id}
+          order by s.last_name, s.first_name
+        `
+      : [];
+    const teachers = kind === "meeting"
+      ? await sql<{ id: string; first_name: string; last_name: string }>`
+          select t.id, t.first_name, t.last_name
+          from planner_meeting_members m
+          join teachers t on t.id = m.teacher_id
+          where m.item_id = ${row.id} and t.id is distinct from ${row.teacher_id}
+          order by t.last_name, t.first_name
+        `
+      : [];
+    return {
+      id: row.id,
+      kind,
+      title: row.title,
+      note: kind === "extra" ? row.homework || row.body : row.body,
+      date: String(row.occurs_on ?? "").slice(0, 10),
+      time: kind === "meeting" || kind === "pupils" ? row.topic : "",
+      period: asPeriod(row.period),
+      remind: row.scale === "material",
+      classId: row.class_id ?? "",
+      students: students.map((pupil) => ({ id: pupil.id, name: pupil.class_name ? `${pupil.first_name} ${pupil.last_name} · ${pupil.class_name}` : `${pupil.first_name} ${pupil.last_name}` })),
+      teachers: teachers.map((teacher) => ({ id: teacher.id, name: `${teacher.first_name} ${teacher.last_name}`.trim() })),
+    };
+  });
+
+export const updateOwnPlan = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; title: string; note?: string; date: string; time?: string; period?: number; remind?: boolean; classId?: string; studentIds?: string[]; teacherIds?: string[] }) => {
+    if (typeof input.id !== "string" || input.id.length < 8) throw new Error("Dat punt staat er niet.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "")) throw new Error("Kies een datum.");
+    const title = plain(input.title, 140);
+    if (title.length < 2) throw new Error("Geef het een naam.");
+    const time = plain(input.time ?? "", 8);
+    const period = asPeriod(input.period ?? 0) || periodFromTime(time);
+    const studentIds = Array.isArray(input.studentIds) ? [...new Set(input.studentIds.filter((id) => typeof id === "string" && id.length > 0))].slice(0, 40) : [];
+    const teacherIds = Array.isArray(input.teacherIds) ? [...new Set(input.teacherIds.filter((id) => typeof id === "string" && id.length > 0))].slice(0, 40) : [];
+    return {
+      id: input.id,
+      title,
+      note: plain(input.note ?? "", 400),
+      date: input.date,
+      time,
+      period,
+      remind: Boolean(input.remind),
+      classId: plain(input.classId ?? "", 80),
+      studentIds,
+      teacherIds,
+    };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const viewer = await readViewer(sql, context.userId);
+    const rows = await sql<{ id: string; audience: string; kind: string; teacher_id: string | null }>`
+      select id, audience, kind, teacher_id
+      from planner_items
+      where id = ${data.id} and created_by = ${context.userId}
+        and (audience in ('personal', 'meeting', 'pupils') or kind = 'extra')
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw new Error("Dit punt kan je niet wijzigen.");
+    if (row.audience === "personal") {
+      await sql`
+        update planner_items
+        set title = ${data.title}, occurs_on = ${data.date}, due_on = ${data.date}, period = ${data.period}, scale = ${data.remind ? "material" : ""}
+        where id = ${row.id}
+      `;
+      return;
+    }
+    if (row.audience === "meeting") {
+      if (!viewer.teacherId && !viewer.isAdmin) throw new Error("Enkel een leerkracht wijzigt een vergadering.");
+      if (data.teacherIds.length === 0) throw new Error("Kies minstens één collega.");
+      const known = await sql<{ id: string }>`select id from teachers where id = any(${data.teacherIds}::text[])`;
+      const picked = known.map((item) => item.id);
+      if (picked.length === 0) throw new Error("Kies minstens één collega.");
+      await sql`
+        update planner_items
+        set title = ${data.title}, body = ${data.note}, topic = ${data.time}, occurs_on = ${data.date}, due_on = ${data.date}, period = ${data.period}
+        where id = ${row.id}
+      `;
+      await sql`delete from planner_meeting_members where item_id = ${row.id}`;
+      const members = row.teacher_id ? [row.teacher_id, ...picked] : picked;
+      for (const teacherId of [...new Set(members)]) {
+        await sql`insert into planner_meeting_members (item_id, teacher_id) values (${row.id}, ${teacherId}) on conflict do nothing`;
+      }
+      return;
+    }
+    if (row.audience === "pupils") {
+      if (!viewer.teacherId && !viewer.isAdmin) throw new Error("Enkel een leerkracht wijzigt dit.");
+      if (data.studentIds.length === 0) throw new Error("Kies minstens één leerling.");
+      const known = await sql<{ id: string }>`
+        select s.id from students s
+        where s.id = any(${data.studentIds}::text[])
+          and (
+            ${viewer.isAdmin}
+            or exists (
+              select 1 from schedule_slots sl
+              where sl.class_id = s.class_id and sl.teacher_id = ${viewer.teacherId}
+            )
+          )
+      `;
+      const picked = known.map((item) => item.id);
+      if (picked.length !== data.studentIds.length) throw new Error("Je kan alleen leerlingen uit je eigen klassen kiezen.");
+      await sql`
+        update planner_items
+        set title = ${data.title}, body = ${data.note}, topic = ${data.time}, occurs_on = ${data.date}, due_on = ${data.date}, period = ${data.period}
+        where id = ${row.id}
+      `;
+      await sql`delete from planner_pupil_members where item_id = ${row.id}`;
+      for (const studentId of picked) {
+        await sql`insert into planner_pupil_members (item_id, student_id) values (${row.id}, ${studentId}) on conflict do nothing`;
+      }
+      return;
+    }
+    if (data.period < 1) throw new Error("Kies een lesuur.");
+    const classes = await sql<{ id: string }>`select id from school_classes where id = ${data.classId} and closed_on = '' limit 1`;
+    if (!classes[0]) throw new Error("Kies een klas.");
+    await sql`
+      update planner_items
+      set title = ${data.title}, topic = ${data.title}, body = ${data.note}, homework = ${data.note}, class_id = ${data.classId}, occurs_on = ${data.date}, due_on = ${data.date}, period = ${data.period}
+      where id = ${row.id}
     `;
   });
 
@@ -1089,11 +1434,18 @@ export const saveLessonNote = createServerFn({ method: "POST" })
     const { slot } = await editableSlot(sql, context.userId, data.slotId);
     const pupil = await sql<{ id: string }>`select id from students where id = ${data.studentId} and class_id = ${slot.class_id} limit 1`;
     if (!pupil[0]) throw new Error("Deze leerling zit niet in de klas.");
+    const existing = await sql<{ id: string }>`
+      select id from lesson_remarks where slot_id = ${data.slotId} and occurs_on = ${data.occursOn} and student_id = ${data.studentId} limit 1
+    `;
     await sql`
       insert into lesson_remarks (id, slot_id, occurs_on, student_id, author_id, body)
       values (${crypto.randomUUID()}, ${data.slotId}, ${data.occursOn}, ${data.studentId}, ${context.userId}, ${data.body})
       on conflict (slot_id, occurs_on, student_id) do update set body = excluded.body, author_id = excluded.author_id
     `;
+    if (!existing[0]) {
+      const { notifyPupilNote } = await import("@/features/profile/notify");
+      await notifyPupilNote(sql, { actorId: context.userId, studentIds: [data.studentId], title: "Opmerking bij de les", note: data.body, date: data.occursOn }).catch(() => undefined);
+    }
   });
 
 export const deleteLessonNote = createServerFn({ method: "POST" })

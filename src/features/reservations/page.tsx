@@ -1,4 +1,6 @@
+import { Monitor } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { PlatformShell } from "@/features/platform/shell";
 import { addBookable, cancelBooking, getReservations, removeBookable, saveBookable, saveBooking, saveTicket, setTicketStatus } from "@/features/reservations/api";
 import type { ReservationDesk } from "@/features/reservations/types";
@@ -31,7 +33,7 @@ export function ReservationsPage() {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Reservaties</h1>
+      <HeadingMark icon={Monitor}>Reservaties</HeadingMark>
       <p className="text-sm text-muted">Meld je aan om een lokaal te reserveren of een kapot toestel te melden.</p>
       <OutlookSignIn callbackURL="/reservaties" />
     </section>
@@ -51,7 +53,7 @@ function Desk() {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-3 py-4 sm:px-4">
       <header>
         <p className="text-sm font-medium text-ihh-blue">Reservaties</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Aanvragen</h1>
+        <HeadingMark icon={Monitor}>Aanvragen</HeadingMark>
         <p className="mt-1 text-sm text-muted">Kies eerst voor wie het is. Daarna reserveer je iets, of je meldt een probleem.</p>
       </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}

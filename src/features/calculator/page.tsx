@@ -1,7 +1,10 @@
+import { Calculator, ChartLine, Sigma, Table2 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { HeadingMark } from "@/components/ui/heading";
 import { useEffect, useRef, useState } from "react";
 import { linearRegression, parseData, quadraticRegression, summarize } from "@/features/calculator/analyze";
 import { loadCalcWorkspace, saveCalcWorkspace } from "@/features/calculator/api";
+import { getSchoolSwitches } from "@/features/school/switches";
 import { evaluate, formatNumber, type Answer, type EvalResult } from "@/features/calculator/engine";
 import { GraphPanel } from "@/features/calculator/graph";
 import { clampView, emptyBody, isBlank, localKey, pickWorkspace, sanitizeBody, type CalcBody, type CalcTab, type StoredWorkspace } from "@/features/calculator/model";
@@ -19,6 +22,7 @@ function decimalOf(result: Extract<EvalResult, { ok: true }>): string {
 
 export function CalculatorPage() {
   const { user, isPending } = useCurrentUserState();
+  const [calcOn, setCalcOn] = useState<boolean | null>(null);
   const [allowed, setAllowed] = useState<"unknown" | "yes" | "no">("unknown");
   const [body, setBody] = useState<CalcBody>(emptyBody);
   const [revision, setRevision] = useState(0);
@@ -43,6 +47,10 @@ export function CalculatorPage() {
     sync();
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    getSchoolSwitches().then((next) => setCalcOn(next.calculator)).catch(() => setCalcOn(false));
   }, []);
 
   useEffect(() => {
@@ -201,6 +209,17 @@ export function CalculatorPage() {
   const showStats = body.tab === "statistiek";
   const graphVisible = wide ? body.tab !== "tabel" && body.tab !== "statistiek" : body.tab === "grafiek";
 
+  if (calcOn === false) {
+    return (
+      <PlatformShell>
+        <section className="mx-auto max-w-lg px-4 py-10">
+          <HeadingMark icon={Calculator}>Rekentoestel</HeadingMark>
+          <p className="mt-2 text-sm text-muted">Dit staat uit voor de hele school. Een beheerder zet het aan onder Administratie, bij Beveiliging.</p>
+        </section>
+      </PlatformShell>
+    );
+  }
+
   if (isPending || (user && allowed === "unknown")) {
     return (
       <PlatformShell>
@@ -212,7 +231,7 @@ export function CalculatorPage() {
     return (
       <PlatformShell>
         <section className="mx-auto max-w-lg px-4 py-10">
-          <h1 className="text-2xl font-semibold">Rekentoestel</h1>
+          <HeadingMark icon={Calculator}>Rekentoestel</HeadingMark>
           <p className="mt-2 text-sm text-muted">Meld je aan met je schoolaccount. Het rekentoestel is voor leerlingen en leerkrachten.</p>
           <Link to="/login" className="mt-4 inline-flex h-11 items-center rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-white">Aanmelden</Link>
         </section>
@@ -223,7 +242,7 @@ export function CalculatorPage() {
     return (
       <PlatformShell>
         <section className="mx-auto max-w-lg px-4 py-10">
-          <h1 className="text-2xl font-semibold">Rekentoestel</h1>
+          <HeadingMark icon={Calculator}>Rekentoestel</HeadingMark>
           <p className="mt-2 text-sm text-muted">Dit onderdeel is voor leerlingen en leerkrachten. Ouderaccounts gebruiken het puntenboek en de berichten.</p>
         </section>
       </PlatformShell>
@@ -236,7 +255,7 @@ export function CalculatorPage() {
         <TeacherExamPanel />
         <header className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-semibold tracking-tight">Rekentoestel</h1>
+            <HeadingMark icon={Calculator} className="text-xl">Rekentoestel</HeadingMark>
             <p className="text-sm text-muted">{status}</p>
           </div>
           <div className="flex rounded-2xl bg-white p-1 shadow-soft" role="group" aria-label="Hoekmaat">
@@ -246,7 +265,8 @@ export function CalculatorPage() {
         </header>
         <div className={wide ? "hidden" : "grid grid-cols-4 gap-1 rounded-2xl bg-white p-1 shadow-soft"} role="tablist">
           {(["rekenen", "grafiek", "tabel", "statistiek"] as const).map((tab) => (
-            <button key={tab} type="button" role="tab" aria-selected={body.tab === tab} className={body.tab === tab ? tabOn : tabOff} onClick={() => patch({ tab })}>
+            <button key={tab} type="button" role="tab" aria-selected={body.tab === tab} className={`inline-flex items-center justify-center gap-1 ${body.tab === tab ? tabOn : tabOff}`} onClick={() => patch({ tab })}>
+              {tab === "rekenen" ? <Calculator className="size-4" aria-hidden /> : tab === "grafiek" ? <ChartLine className="size-4" aria-hidden /> : tab === "tabel" ? <Table2 className="size-4" aria-hidden /> : <Sigma className="size-4" aria-hidden />}
               {tabLabel[tab]}
             </button>
           ))}
@@ -254,7 +274,8 @@ export function CalculatorPage() {
         {wide ? (
           <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 shadow-soft" role="tablist" aria-label="Rechterpaneel">
             {(["grafiek", "tabel", "statistiek"] as const).map((tab) => (
-              <button key={tab} type="button" role="tab" aria-selected={body.tab === tab || (tab === "grafiek" && body.tab === "rekenen")} className={(body.tab === tab || (tab === "grafiek" && body.tab === "rekenen")) ? tabOn : tabOff} onClick={() => patch({ tab })}>
+              <button key={tab} type="button" role="tab" aria-selected={body.tab === tab || (tab === "grafiek" && body.tab === "rekenen")} className={`inline-flex items-center justify-center gap-1 ${(body.tab === tab || (tab === "grafiek" && body.tab === "rekenen")) ? tabOn : tabOff}`} onClick={() => patch({ tab })}>
+                {tab === "grafiek" ? <ChartLine className="size-4" aria-hidden /> : <Table2 className="size-4" aria-hidden />}
                 {tabLabel[tab]}
               </button>
             ))}

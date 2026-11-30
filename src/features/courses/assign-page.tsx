@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Users, X } from "lucide-react";
+import { Target, Users, X } from "lucide-react";
+import { HeadingMark } from "@/components/ui/heading";
 import { useEffect, useState } from "react";
 import { PlatformShell } from "@/features/platform/shell";
 import {
@@ -42,7 +43,7 @@ export function AssignPage() {
 function SignedOut() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Klassen en collega's</h1>
+      <HeadingMark icon={Users}>Klassen en collega's</HeadingMark>
       <p className="text-sm text-muted">Meld je aan als leerkracht om klassen aan je vak te hangen.</p>
       <OutlookSignIn callbackURL="/mijn-vakken" />
     </section>
@@ -79,11 +80,9 @@ function Desk() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-4">
       <header>
         <Link to="/vakken" className="text-sm font-medium text-ihh-blue">Alle vakken</Link>
-        <div className="mt-2 flex items-center gap-2">
-          <Users className="size-6 text-ihh-blue" aria-hidden />
-          <h1 className="text-2xl font-semibold tracking-tight">Klassen en collega's</h1>
-        </div>
+        <HeadingMark icon={Users} className="mt-2">Klassen en collega's</HeadingMark>
         <p className="mt-1 text-sm text-muted">Hang zelf een klas aan je vak. Een collega die je toevoegt, krijgt dezelfde klassen. Je kan er meer dan één toevoegen.</p>
+        <Link to="/leerplandoelen" className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-ihh-blue px-4 text-sm font-semibold text-on-primary"><Target className="size-4" aria-hidden />Leerplandoelen van je vakken</Link>
       </header>
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
       {!board ? <div className="h-40 animate-pulse rounded-2xl bg-chip" /> : !board.ready ? (

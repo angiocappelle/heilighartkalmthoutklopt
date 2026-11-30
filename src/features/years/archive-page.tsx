@@ -1,4 +1,6 @@
+import { Archive } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HeadingMark } from "@/components/ui/heading";
 import { Link } from "@tanstack/react-router";
 import { PlatformShell } from "@/features/platform/shell";
 import { getArchive, type ArchiveHome } from "@/features/years/api";
@@ -39,7 +41,7 @@ function Desk() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-4 sm:px-4">
       <div>
         <p className="text-sm font-medium text-ihh-blue">Archief</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Vorig schooljaar</h1>
+        <HeadingMark icon={Archive}>Vorig schooljaar</HeadingMark>
         <p className="mt-1 text-sm text-muted">Eind augustus blijft dit jaar zichtbaar, ook als de administratie het volgende jaar al heeft klaargezet of gestart. Het lopende jaar staat op de gewone pagina's.</p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
