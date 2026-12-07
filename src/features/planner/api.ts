@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "@/features/admin/access";
 import { parseUntis } from "@/features/planner/parse-untis";
-import type { ImportReport, OwnPlan, PlanCell, PlanDayItem, PlanHour, PlanMark, PlanTodo, PlannerWeek, SubjectColor } from "@/features/planner/types";
+import type { ImportReport, OwnPlan, PlanCell, PlanDayItem, PlanHour, PlanMark, PlanTodo, PlannerWeek, SubjectColor, TimetableBoard } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
 import { parentFamily, readLens } from "@/features/preview/lens";
 import { rebuildMailGroups } from "@/features/messages/groups-build";
@@ -1505,3 +1505,91 @@ export async function icsForToken(token: string): Promise<string | null> {
 function escapeIcs(value: string): string {
   return value.replace(/[,;\\]/g, " ").slice(0, 120);
 }
+
+export const getTimetable = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: { mode?: string; classId?: string; room?: string } | undefined) => ({
+    mode: input?.mode === "lokaal" ? "lokaal" as const : "klas" as const,
+    classId: typeof input?.classId === "string" ? input.classId.slice(0, 80) : "",
+    room: typeof input?.room === "string" ? input.room.slice(0, 40) : "",
+  }))
+  .handler(async ({ context, data }): Promise<TimetableBoard> => {
+    await ensureSchoolSchema();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const viewer = await readViewer(sql, context.userId);
+    const classes = await sql<{ id: string; name: string }>`select id, name from school_classes where closed_on = '' order by name`;
+    const roomRows = await sql<{ room: string }>`
+      select distinct s.room as room
+      from schedule_slots s
+      join school_classes c on c.id = s.class_id
+      where c.closed_on = '' and s.room <> ''
+      order by s.room
+    `;
+    const rooms = roomRows.map((row) => row.room);
+    const ownClassIds = new Set(
+      [viewer.classId, ...viewer.children.map((child) => child.classId)].filter((id): id is string => Boolean(id)),
+    );
+    const limited = viewer.role === "student" || viewer.role === "parent";
+    const visible = limited ? classes.filter((item) => ownClassIds.has(item.id)) : classes;
+    let classId = data.classId;
+    if (limited) {
+      if (!visible.some((item) => item.id === classId)) classId = visible[0]?.id ?? "";
+    } else if (!classes.some((item) => item.id === classId)) {
+      classId = "";
+    }
+    const room = rooms.find((item) => item.toLowerCase() === data.room.toLowerCase()) ?? rooms[0] ?? "";
+    type Row = {
+      day: number;
+      period: number;
+      subject: string;
+      teacher: string;
+      teacher_name: string;
+      room: string;
+      class_name: string;
+    };
+    const rows = data.mode === "lokaal"
+      ? room === ""
+        ? []
+        : await sql<Row>`
+            select s.day_of_week as day, s.period, s.subject_label as subject, s.teacher_label as teacher,
+              trim(both ' ' from coalesce(t.first_name, '') || ' ' || coalesce(t.last_name, '')) as teacher_name,
+              s.room, c.name as class_name
+            from schedule_slots s
+            join school_classes c on c.id = s.class_id
+            left join teachers t on t.id = s.teacher_id
+            where c.closed_on = '' and lower(s.room) = lower(${room})
+            order by s.day_of_week, s.period
+          `
+      : classId === ""
+        ? []
+        : await sql<Row>`
+            select s.day_of_week as day, s.period, s.subject_label as subject, s.teacher_label as teacher,
+              trim(both ' ' from coalesce(t.first_name, '') || ' ' || coalesce(t.last_name, '')) as teacher_name,
+              s.room, c.name as class_name
+            from schedule_slots s
+            join school_classes c on c.id = s.class_id
+            left join teachers t on t.id = s.teacher_id
+            where s.class_id = ${classId}
+            order by s.day_of_week, s.period
+          `;
+    const className = visible.find((item) => item.id === classId)?.name ?? "";
+    return {
+      mode: data.mode,
+      title: data.mode === "lokaal" ? (room ? `Lokaal ${room}` : "Lokaal") : className || "Klas",
+      classId,
+      room,
+      classes: visible,
+      rooms,
+      lessons: rows.map((row) => ({
+        day: Number(row.day),
+        period: Number(row.period),
+        subject: row.subject,
+        teacher: row.teacher,
+        teacherName: row.teacher_name.trim(),
+        room: row.room,
+        className: row.class_name,
+      })),
+    };
+  });
+

@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { CalendarClock, Lock } from "lucide-react";
 import { PlatformShell } from "@/features/platform/shell";
 import { ContactBoard } from "@/features/contacts/board";
-import { cancelContact, closeBlock, declinePause, getContactDesk, openBlock, planPause, saveEvening, setEveningOpen, type ContactView } from "@/features/contacts/api";
+import { cancelContact, closeBlock, declinePause, getContactDesk, mailEvening, openBlock, planPause, removeEvening, saveEvening, setEveningOpen, setEveningRemind, type ContactBooking, type ContactView } from "@/features/contacts/api";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +62,8 @@ function Desk() {
   const [blockTeacher, setBlockTeacher] = useState("");
   const [blockFrom, setBlockFrom] = useState("18:00");
   const [blockTo, setBlockTo] = useState("19:00");
+  const [dropId, setDropId] = useState<string | null>(null);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
 
   function load() {
     getContactDesk().then((next) => {
@@ -126,9 +128,34 @@ function Desk() {
             <h2 className="font-semibold">{evening.title}</h2>
             <p className="text-sm text-muted">{evening.occursOn} · {evening.startsAt}–{evening.endsAt} · {evening.minutes} min {evening.open ? "" : "· gesloten"}</p>
           </div>
-          <button type="button" className="mt-2 text-sm font-medium text-ihh-blue" onClick={() => setEveningOpen({ data: { id: evening.id, open: !evening.open } }).then(load).catch((caught) => setError(errorText(caught)))}>
+          <button type="button" className="mt-2 text-sm font-medium text-ihh-blue" onClick={() => setEveningOpen({ data: { id: evening.id, open: !evening.open } }).then((result) => { setNote(result.note); load(); }).catch((caught) => setError(errorText(caught)))}>
             {evening.open ? "Sluiten voor nieuwe afspraken" : "Openzetten voor ouders"}
           </button>
+          {evening.occursOn < today ? (
+            dropId === evening.id ? (
+              <p className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+                <span>De afspraken van deze avond verdwijnen mee.</span>
+                <button type="button" className="font-medium text-ihh-orange" onClick={() => removeEvening({ data: evening.id }).then(() => { setDropId(null); setNote("De avond is gewist."); load(); }).catch((caught) => setError(errorText(caught)))}>Ja, wissen</button>
+                <button type="button" className="font-medium text-muted" onClick={() => setDropId(null)}>Nee</button>
+              </p>
+            ) : (
+              <button type="button" className="mt-2 block text-sm font-medium text-ihh-orange" onClick={() => setDropId(evening.id)}>Wis deze voorbije avond</button>
+            )
+          ) : null}
+          {evening.open && evening.occursOn >= today ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <button type="button" className="font-medium text-ihh-blue" onClick={() => mailEvening({ data: { id: evening.id, kind: "open" } }).then((result) => setNote(result.note)).catch((caught) => setError(errorText(caught)))}>Mail naar ouders</button>
+              <button type="button" className="font-medium text-ihh-blue" onClick={() => mailEvening({ data: { id: evening.id, kind: "remind" } }).then((result) => setNote(result.note)).catch((caught) => setError(errorText(caught)))}>Herinner wie nog niet boekte</button>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={evening.remind} onChange={() => setEveningRemind({ data: { id: evening.id, remind: !evening.remind } }).then(load).catch((caught) => setError(errorText(caught)))} />
+                Automatisch herinneren, de dag voordien
+              </label>
+            </div>
+          ) : null}
+          <ArrivalLists
+            bookings={view.bookings.filter((item) => item.eveningId === evening.id)}
+            waiting={view.waiting.filter((item) => item.eveningId === evening.id)}
+          />
           {view.pauses.filter((pause) => pause.eveningId === evening.id && pause.status === "open").length > 0 ? (
             <ul className="mt-3 flex flex-col gap-2">
               {view.pauses.filter((pause) => pause.eveningId === evening.id && pause.status === "open").map((pause) => (
@@ -172,6 +199,7 @@ function Desk() {
               <thead>
                 <tr className="border-b border-line text-muted">
                   <th className="py-2 pr-3 font-medium">Uur</th>
+                  <th className="py-2 pr-3 font-medium">Klas</th>
                   <th className="py-2 pr-3 font-medium">Leerling</th>
                   <th className="py-2 pr-3 font-medium">Ouder</th>
                   <th className="py-2 font-medium">Leerkracht</th>
@@ -179,10 +207,11 @@ function Desk() {
               </thead>
               <tbody>
                 {view.bookings.filter((item) => item.eveningId === evening.id).length === 0 ? (
-                  <tr><td colSpan={4} className="py-2 text-muted">Nog geen afspraken.</td></tr>
+                  <tr><td colSpan={5} className="py-2 text-muted">Nog geen afspraken.</td></tr>
                 ) : view.bookings.filter((item) => item.eveningId === evening.id).map((item) => (
                   <tr key={item.id} className="border-b border-line/70">
                     <td className="py-2 pr-3">{item.time}</td>
+                    <td className="py-2 pr-3">{item.className || "—"}</td>
                     <td className="py-2 pr-3">{item.child}</td>
                     <td className="py-2 pr-3">{item.parentName || item.parents || "—"}</td>
                     <td className="py-2">
@@ -198,4 +227,52 @@ function Desk() {
       ))}
     </div>
   );
+}
+
+function ArrivalLists({ bookings, waiting }: { bookings: ContactBooking[]; waiting: { className: string; count: number }[] }) {
+  const teachers = group(bookings, (item) => item.teacher);
+  const classes = group(bookings, (item) => item.className || "Zonder klas");
+  const still = waiting.filter((item) => item.count > 0);
+  return (
+    <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <section className="rounded-xl bg-page p-3">
+        <h3 className="text-sm font-semibold">Per leerkracht</h3>
+        {teachers.length === 0 ? <p className="mt-2 text-sm text-muted">Nog niemand ingepland.</p> : teachers.map(([name, items]) => (
+          <div key={name} className="mt-2">
+            <p className="text-sm font-semibold">{name}</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              {items.map((item) => (
+                <li key={item.id} className="text-sm text-muted">{item.time} · {item.className || "—"} · {item.child} · {item.parentName || item.parents || "—"}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+      <section className="rounded-xl bg-page p-3">
+        <h3 className="text-sm font-semibold">Per klas</h3>
+        {classes.length === 0 ? <p className="mt-2 text-sm text-muted">Nog niemand ingepland.</p> : classes.map(([name, items]) => (
+          <div key={name} className="mt-2">
+            <p className="text-sm font-semibold">{name}</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              {items.map((item) => (
+                <li key={item.id} className="text-sm text-muted">{item.time} · {item.teacher} · {item.child}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {still.length > 0 ? <p className="mt-3 text-sm text-muted">Nog zonder afspraak: {still.map((item) => `${item.className} ${item.count}`).join(", ")}</p> : null}
+      </section>
+    </div>
+  );
+}
+
+function group(items: ContactBooking[], key: (item: ContactBooking) => string): [string, ContactBooking[]][] {
+  const map = new Map<string, ContactBooking[]>();
+  for (const item of items) {
+    const name = key(item);
+    const list = map.get(name) ?? [];
+    list.push(item);
+    map.set(name, list);
+  }
+  return [...map.entries()].sort(([left], [right]) => left.localeCompare(right, "nl"));
 }

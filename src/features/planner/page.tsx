@@ -36,6 +36,8 @@ import type {
   SubjectColor,
 } from "@/features/planner/types";
 import { subjectKey, subjectPalette } from "@/features/planner/types";
+import { RosterBoard } from "@/features/planner/roster-board";
+import { bells, pauseBefore } from "@/features/planner/bells";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SignInGate } from "@/lib/auth/gates";
@@ -115,6 +117,7 @@ function Board() {
   const [teacherId, setTeacherId] = useState("");
   const [childId, setChildId] = useState("");
   const [filter, setFilter] = useState<PlanFilter>("all");
+  const [sheet, setSheet] = useState<"agenda" | "klas" | "lokaal">("agenda");
   const [week, setWeek] = useState<PlannerWeek | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PlanCell | null>(null);
@@ -319,6 +322,24 @@ function Board() {
             <LookSwitch look={look} onChange={setLook} />
           </div>
         </div>
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Rooster">
+          {([
+            ["agenda", "Agenda"],
+            ["klas", "Klasrooster"],
+            ["lokaal", "Lokaalrooster"],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={sheet === id}
+              onClick={() => setSheet(id)}
+              className={`inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold ${sheet === id ? "bg-ink text-on-primary" : "border border-line bg-surface text-ink"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {week && (week.role === "admin" || week.role === "teacher") ? (
           <div className={`relative ${look === "nieuw" ? "order-3" : "mt-3"}`}>
             <Input
@@ -389,7 +410,11 @@ function Board() {
 
       {error ? <p className="text-sm text-ihh-orange">{error}</p> : null}
 
-      {week && week.hours.length > 0 ? (
+      {week && sheet !== "agenda" ? (
+        <RosterBoard mode={sheet} classId={classId || week.activeClassId} />
+      ) : null}
+
+      {week && sheet === "agenda" && week.hours.length > 0 ? (
         <p className="flex flex-wrap gap-1.5 text-xs text-muted">
           {week.hours.map((hour) => (
             <span
@@ -404,7 +429,7 @@ function Board() {
 
       {!week ? (
         <div className="h-64 animate-pulse rounded-2xl bg-chip" />
-      ) : (
+      ) : sheet !== "agenda" ? null : (
         <div className="flex min-w-0 flex-col gap-3">
             {week.cells.length === 0 ? (
               <p className="text-sm text-muted">
@@ -540,18 +565,7 @@ function edgeColor(subject: string, colors: SubjectColor[]): string {
   return colors.find((item) => item.subject === subjectKey(subject))?.color ?? "";
 }
 
-/** Gewone lesdag op school. Het lesuurnummer uit Untis blijft leidend. */
-const bells: Record<number, { start: string; end: string }> = {
-  1: { start: "08:25", end: "09:15" },
-  2: { start: "09:15", end: "10:05" },
-  3: { start: "10:20", end: "11:10" },
-  4: { start: "11:10", end: "12:00" },
-  5: { start: "12:00", end: "12:50" },
-  6: { start: "12:50", end: "13:40" },
-  7: { start: "13:40", end: "14:30" },
-  8: { start: "14:30", end: "15:20" },
-  9: { start: "15:20", end: "16:10" },
-};
+/** Lesuren van de school. Het lesuurnummer uit Untis blijft leidend. */
 
 function addIso(iso: string, days: number): string {
   const [year, month, day] = iso.split("-").map(Number);
@@ -682,9 +696,9 @@ function WeekGrid({
           <div className="flex flex-col">
             {rows.map((period) => (
               <div key={period} className="border-t border-line first:border-t-0">
-                {period === 3 ? (
+                {pauseBefore[period] ? (
                   <p className="bg-page px-2 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
-                    Speeltijd · 10:05–10:20
+                    {pauseBefore[period]}
                   </p>
                 ) : null}
                 <PhoneSlot
@@ -771,14 +785,15 @@ function WeekGrid({
                   ))}
                 </tr>
               );
-              if (period !== 3) return [lesson];
+              const pause = pauseBefore[period];
+              if (!pause) return [lesson];
               return [
-                <tr key="break">
+                <tr key={`break-${period}`}>
                   <td
                     colSpan={6}
                     className="border-t border-line bg-page px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase"
                   >
-                    Speeltijd · 10:05–10:20
+                    {pause}
                   </td>
                 </tr>,
                 lesson,

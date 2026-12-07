@@ -1601,7 +1601,7 @@ export const getCoverage = createServerFn({ method: "GET" })
     if (data.className) {
       const classes = await sql<{
         id: string;
-      }>`select id from school_classes where name = ${data.className} limit 1`;
+      }>`select id from school_classes where name = ${data.className} and closed_on = '' limit 1`;
       const lesson = classes[0]
         ? await contextForClass(sql, classes[0].id, subjects[0]?.id ?? "", data.subject)
         : null;

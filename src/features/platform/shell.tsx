@@ -10,7 +10,7 @@ import type { StartDashboard } from "@/features/start/types";
 import { getMyCourses } from "@/features/courses/api";
 import type { CourseCard } from "@/features/courses/types";
 import { getUnreadCount } from "@/features/messages/api";
-import { guide, chapterAnchor, audienceLabel, type GuideAudience } from "@/features/guide/chapters";
+import { guideAudience, visibleChapters, chapterAnchor, audienceLabel, type GuideAudience } from "@/features/guide/chapters";
 import { getNotices, type NoticeItem } from "@/features/platform/notices";
 import { clearView, getViewState, setView } from "@/features/preview/api";
 import { getFamilySwitch } from "@/features/profile/api";
@@ -87,7 +87,7 @@ function barePath(path: string): boolean {
   return here === "/login" || here === "/aanvraag" || here.startsWith("/toets/");
 }
 
-function searchHits(data: StartDashboard | undefined, query: string, path: string, staff: boolean): Hit[] {
+function searchHits(data: StartDashboard | undefined, query: string, path: string, staff: boolean, audience: GuideAudience | null, admin: boolean): Hit[] {
   const needle = query.trim().toLowerCase();
   const pages: Hit[] = [
     { id: "start", title: "Start", detail: "Na het aanmelden", href: "/" },
@@ -102,19 +102,20 @@ function searchHits(data: StartDashboard | undefined, query: string, path: strin
     { id: "vakken", title: "Vakken", detail: "Lesmateriaal en opdrachten", href: "/vakken" },
     { id: "mijn-vakken", title: "Klassen en collega's", detail: "Klassen en collega's bij je vak", href: "/mijn-vakken" },
     ...(staff ? [{ id: "leerplandoelen", title: "Leerplandoelen", detail: "Doelen per vak en lesfiches", href: "/leerplandoelen" }] : []),
-    { id: "handleiding", title: "Handleiding", detail: "Voor leerlingen, ouders en leerkrachten", href: "/handleiding" },
+    { id: "handleiding", title: "Handleiding", detail: audience === "ouder" ? "Voor ouders" : audience === "leerkracht" ? "Voor leerkrachten" : audience === "leerling" ? "Voor leerlingen" : "Meld je aan", href: "/handleiding" },
+    ...(audience === "leerkracht" ? [{ id: "handleiding-volledig", title: "Uitgebreide handleiding", detail: admin ? "Leerkracht en beheer" : "Alles voor leerkrachten", href: "/handleiding#uitgebreid" }] : []),
     { id: "archief", title: "Vorig schooljaar", detail: "Een afgesloten jaar bekijken", href: "/vorig-jaar" },
     { id: "profiel", title: "Profiel", detail: "Account en beheer", href: "/profiel" },
     { id: "rekentoestel", title: "Rekentoestel", detail: "Rekenen, grafieken en statistiek", href: "/rekentoestel" },
   ];
-  const chapters: Hit[] = (["leerling", "ouder", "leerkracht"] as const).flatMap((audience: GuideAudience) =>
-    guide[audience].map((chapter) => ({
+  const chapters: Hit[] = audience
+    ? visibleChapters(audience, admin).map((chapter) => ({
       id: chapterAnchor(audience, chapter.id),
       title: chapter.title,
       detail: `Handleiding ${audienceLabel[audience].toLowerCase()}`,
       href: `/handleiding#${chapterAnchor(audience, chapter.id)}`,
-    })),
-  );
+    }))
+    : [];
   const jumps: Hit[] = jumpTargets.map((target) => ({
     id: target.href,
     title: target.label,
@@ -786,24 +787,26 @@ function SearchDialog({ data, path }: { data?: StartDashboard; path: string }) {
   const [query, setQuery] = useState("");
   const [contact, setContact] = useState(false);
   const [staff, setStaff] = useState(false);
+  const [desk, setDesk] = useState(false);
   const [calcOn, setCalcOn] = useState(false);
   const { user, isPending } = useCurrentUserState();
   useEffect(() => {
     if (isPending) return;
     getSchoolSwitches().then((next) => setCalcOn(next.calculator)).catch(() => setCalcOn(false));
     if (!user) {
-      setContact(true);
+      setContact(false);
       setStaff(false);
+      setDesk(false);
       return;
     }
-    getNavBar().then((bar) => { setContact(bar.contact); setStaff(bar.staff); }).catch(() => { setContact(false); setStaff(false); });
+    getNavBar().then((bar) => { setContact(bar.contact); setStaff(bar.staff); setDesk(bar.desk); }).catch(() => { setContact(false); setStaff(false); setDesk(false); });
   }, [user?.id, isPending]);
   const hits = useMemo(
-    () => searchHits(data, query, path, staff).filter((hit) => {
+    () => searchHits(data, query, path, staff, user ? guideAudience({ staff, contact }) : null, desk).filter((hit) => {
       if (!calcOn && (hit.id === "rekentoestel" || hit.href.startsWith("/rekentoestel"))) return false;
       return contact || (hit.id !== "oudercontact" && !hit.id.endsWith("-oudercontact") && hit.href !== "/oudercontact");
     }),
-    [data, query, path, contact, staff, calcOn],
+    [data, query, path, contact, staff, desk, calcOn, user?.id],
   );
 
   return (

@@ -14,13 +14,19 @@ export type YearStudent = {
   classId: string;
 };
 
-export type YearClass = { id: string; name: string; grade: string; count: number };
+export type YearClass = { id: string; name: string; grade: string; count: number; carried: boolean };
 
 export type YearDesk = {
   open: { id: string; label: string; startsOn: string; endsOn: string; classes: number; students: number };
   next: { id: string; label: string; startsOn: string; endsOn: string };
   classes: YearClass[];
   students: YearStudent[];
+  teachers: number;
+  returning: number;
+  fresh: number;
+  leaving: number;
+  leavingNames: string[];
+  unplaced: number;
 };
 
 export type ArchiveYear = { id: string; label: string; startsOn: string; endsOn: string };
@@ -84,12 +90,12 @@ export const getYearDesk = createServerFn({ method: "GET" })
         (select count(*) from school_classes where closed_on = '') as classes,
         (select count(*) from students s join school_classes c on c.id = s.class_id where c.closed_on = '') as students
     `;
-    const classes = await sql<{ id: string; name: string; grade: string; count: number | string }>`
-      select c.id, c.name, c.grade, count(s.id) as count
+    const classes = await sql<{ id: string; name: string; grade: string; count: number | string; source_class_id: string }>`
+      select c.id, c.name, c.grade, c.source_class_id, count(s.id) as count
       from year_classes c
       left join year_students s on s.class_id = c.id
       where c.year_id = ${next.id}
-      group by c.id, c.name, c.grade
+      group by c.id, c.name, c.grade, c.source_class_id
       order by c.name
     `;
     const students = await sql<{ id: string; first_name: string; last_name: string; student_number: string; email: string; class_id: string | null }>`
@@ -97,11 +103,54 @@ export const getYearDesk = createServerFn({ method: "GET" })
       from year_students where year_id = ${next.id}
       order by last_name, first_name
     `;
+    const teachers = await sql<{ n: number | string }>`select count(*) as n from teachers`;
+    const flow = await sql<{ returning: number | string; fresh: number | string; unplaced: number | string }>`
+      select
+        count(*) filter (
+          where source_student_id is not null
+             or exists (
+               select 1 from students s
+               where year_students.student_number <> '' and s.student_number = year_students.student_number
+             )
+        )::int as returning,
+        count(*) filter (
+          where source_student_id is null
+            and not exists (
+              select 1 from students s
+              where year_students.student_number <> '' and s.student_number = year_students.student_number
+            )
+        )::int as fresh,
+        count(*) filter (where class_id is null)::int as unplaced
+      from year_students where year_id = ${next.id}
+    `;
+    const leavers = await sql<{ name: string }>`
+      select last_name || ' ' || first_name as name
+      from year_students
+      where year_id = ${next.id} and class_id is null
+      order by last_name, first_name
+      limit 13
+    `;
+    const leaverCount = await sql<{ n: number | string }>`
+      select count(*) as n
+      from students s
+      join school_classes c on c.id = s.class_id and c.closed_on = ''
+      where not exists (
+        select 1 from year_students y
+        where y.year_id = ${next.id}
+          and (y.source_student_id = s.id or (y.student_number <> '' and y.student_number = s.student_number))
+      )
+    `;
     return {
       open: { id: open.id, label: open.label, startsOn: stamp(open.starts_on), endsOn: stamp(open.ends_on), classes: Number(live[0]?.classes ?? 0), students: Number(live[0]?.students ?? 0) },
       next: { id: next.id, label: next.label, startsOn: stamp(next.starts_on), endsOn: stamp(next.ends_on) },
-      classes: classes.map((row) => ({ id: row.id, name: row.name, grade: row.grade, count: Number(row.count) })),
+      classes: classes.map((row) => ({ id: row.id, name: row.name, grade: row.grade, count: Number(row.count), carried: Boolean(row.source_class_id) })),
       students: students.map((row) => ({ id: row.id, firstName: row.first_name, lastName: row.last_name, number: row.student_number, email: row.email, classId: row.class_id ?? "" })),
+      teachers: Number(teachers[0]?.n ?? 0),
+      returning: Number(flow[0]?.returning ?? 0),
+      fresh: Number(flow[0]?.fresh ?? 0),
+      leaving: Number(leaverCount[0]?.n ?? 0),
+      leavingNames: leavers.slice(0, 12).map((row) => row.name),
+      unplaced: Number(flow[0]?.unplaced ?? 0),
     };
   });
 
@@ -182,6 +231,23 @@ export const saveNextStudent = createServerFn({ method: "POST" })
     `;
   });
 
+export const placeNextStudent = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; classId: string }) => ({
+    id: plain(input.id, 80),
+    classId: plain(input.classId, 80),
+  }))
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    if (!data.id) throw new Error("Leerling ontbreekt.");
+    if (data.classId) {
+      const found = await sql<{ id: string }>`select id from year_classes where id = ${data.classId} limit 1`;
+      if (!found[0]) throw new Error("Die klas staat niet in de voorbereiding.");
+    }
+    await sql`update year_students set class_id = ${data.classId || null} where id = ${data.id}`;
+  });
+
 export const deleteNextStudent = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((id: string) => plain(id, 80))
@@ -193,9 +259,10 @@ export const deleteNextStudent = createServerFn({ method: "POST" })
 
 export const importNextStudents = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((text: string) => {
+  .validator((input: string | { text?: string; full?: boolean }) => {
+    const text = typeof input === "string" ? input : input?.text;
     if (typeof text !== "string" || text.length < 2 || text.length > 1_000_000) throw new Error("Het bestand is leeg of te groot.");
-    return text;
+    return { text, full: typeof input === "string" ? false : Boolean(input?.full) };
   })
   .handler(async ({ context, data }) => {
     await ensureSchoolSchema();
@@ -203,40 +270,108 @@ export const importNextStudents = createServerFn({ method: "POST" })
     await ensureYears(sql);
     const next = await sql<{ id: string }>`select id from school_years where phase = 'next' limit 1`;
     const yearId = next[0]?.id ?? "";
-    const lines = data.split(/\r?\n/).filter((line) => line.trim());
+    const lines = data.text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim());
     const head = (lines[0] ?? "").split(/[;,]/).map((cell) => cell.trim().toLowerCase());
     const at = (names: string[]) => head.findIndex((cell) => names.includes(cell));
     const first = at(["voornaam", "firstname"]);
     const last = at(["achternaam", "naam", "lastname"]);
     const klas = at(["klas", "class"]);
-    const number = at(["leerlingnummer", "nummer"]);
+    const number = at(["leerlingnummer", "nummer", "stamnummer"]);
     const email = at(["email", "e-mail"]);
-    if (first < 0 || last < 0 || klas < 0) throw new Error("De CSV heeft voornaam, achternaam en klas nodig.");
-    let created = 0;
+    if (first < 0 || last < 0 || klas < 0) throw new Error("De CSV heeft voornaam, achternaam en klas nodig. Leerlingnummer mag erbij.");
+    const seen = new Set<string>();
+    let placed = 0;
     for (const line of lines.slice(1)) {
       const cells = line.split(/[;,]/).map((cell) => cell.trim());
-      const firstName = cells[first] ?? "";
-      const lastName = cells[last] ?? "";
-      const className = cells[klas] ?? "";
+      const firstName = (cells[first] ?? "").slice(0, 60);
+      const lastName = (cells[last] ?? "").slice(0, 60);
+      const className = (cells[klas] ?? "").slice(0, 20);
       if (!firstName || !lastName || !className) continue;
       let classRow = await sql<{ id: string }>`select id from year_classes where year_id = ${yearId} and lower(name) = lower(${className}) limit 1`;
       if (!classRow[0]) {
+        const live = await sql<{ id: string; grade: string }>`
+          select id, grade from school_classes where closed_on = '' and lower(name) = lower(${className}) limit 1
+        `;
         const id = crypto.randomUUID();
-        await sql`insert into year_classes (id, year_id, name) values (${id}, ${yearId}, ${className.slice(0, 20)})`;
+        await sql`
+          insert into year_classes (id, year_id, name, grade, source_class_id)
+          values (${id}, ${yearId}, ${className}, ${live[0]?.grade ?? ""}, ${live[0]?.id ?? ""})
+        `;
         classRow = [{ id }];
       }
       const studentNumber = number >= 0 ? (cells[number] ?? "").slice(0, 32) : "";
       const mail = email >= 0 ? (cells[email] ?? "").toLowerCase().slice(0, 120) : "";
       const source = studentNumber
         ? await sql<{ id: string }>`select id from students where student_number = ${studentNumber} limit 1`
-        : [];
-      await sql`
-        insert into year_students (id, year_id, class_id, source_student_id, first_name, last_name, student_number, email)
-        values (${crypto.randomUUID()}, ${yearId}, ${classRow[0].id}, ${source[0]?.id ?? null}, ${firstName.slice(0, 60)}, ${lastName.slice(0, 60)}, ${studentNumber}, ${mail})
-      `;
-      created += 1;
+        : await sql<{ id: string }>`
+            select id from students
+            where lower(first_name) = lower(${firstName}) and lower(last_name) = lower(${lastName})
+            limit 1
+          `;
+      const existing = studentNumber
+        ? await sql<{ id: string }>`
+            select id from year_students
+            where year_id = ${yearId} and student_number = ${studentNumber}
+            limit 1
+          `
+        : source[0]
+          ? await sql<{ id: string }>`
+              select id from year_students
+              where year_id = ${yearId} and source_student_id = ${source[0].id}
+              limit 1
+            `
+          : await sql<{ id: string }>`
+              select id from year_students
+              where year_id = ${yearId} and lower(first_name) = lower(${firstName}) and lower(last_name) = lower(${lastName})
+              limit 1
+            `;
+      if (existing[0]) {
+        await sql`
+          update year_students
+          set class_id = ${classRow[0].id},
+              first_name = ${firstName},
+              last_name = ${lastName},
+              student_number = case when ${studentNumber} = '' then student_number else ${studentNumber} end,
+              email = case when ${mail} = '' then email else ${mail} end,
+              source_student_id = coalesce(source_student_id, ${source[0]?.id ?? null})
+          where id = ${existing[0].id}
+        `;
+        seen.add(existing[0].id);
+      } else {
+        const id = crypto.randomUUID();
+        await sql`
+          insert into year_students (id, year_id, class_id, source_student_id, first_name, last_name, student_number, email)
+          values (${id}, ${yearId}, ${classRow[0].id}, ${source[0]?.id ?? null}, ${firstName}, ${lastName}, ${studentNumber}, ${mail})
+        `;
+        seen.add(id);
+      }
+      placed += 1;
     }
-    return `${created} leerlingen in de voorbereiding gezet.`;
+    let left = 0;
+    if (data.full) {
+      const current = await sql<{ id: string }>`select id from year_students where year_id = ${yearId}`;
+      for (const row of current) {
+        if (seen.has(row.id)) continue;
+        await sql`update year_students set class_id = null where id = ${row.id}`;
+        left += 1;
+      }
+    }
+    return data.full
+      ? `${placed} leerlingen in hun klas gezet. ${left} staan niet op de lijst en hebben geen volgende klas.`
+      : `${placed} leerlingen in hun klas gezet. De anderen bleven staan. Vink de volledige lijst aan als wie ontbreekt geen klas meer krijgt.`;
+  });
+
+export const carryLiveYear = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    await ensureYears(sql);
+    const next = await sql<{ id: string }>`select id from school_years where phase = 'next' limit 1`;
+    if (!next[0]) throw new Error("Er is geen volgend schooljaar.");
+    const { carryLiveIntoNext } = await import("@/features/years/rollover");
+    const moved = await carryLiveIntoNext(sql, next[0].id);
+    return `${moved.classes} klassen en ${moved.students} leerlingen overgenomen. Ze staan in dezelfde klas. Lees daarna de nieuwe klaslijst in, of zet iemand met de hand op een andere klas.`;
   });
 
 export const startNextYear = createServerFn({ method: "POST" })
@@ -251,8 +386,12 @@ export const startNextYear = createServerFn({ method: "POST" })
     const open = years.find((row) => row.phase === "open");
     const next = years.find((row) => row.phase === "next");
     if (!open || !next) throw new Error("Schooljaren ontbreken.");
-    const draftClasses = await sql<{ id: string; name: string; grade: string }>`select id, name, grade from year_classes where year_id = ${next.id}`;
+    const draftClasses = await sql<{ id: string; name: string; grade: string; source_class_id: string }>`
+      select id, name, grade, source_class_id from year_classes where year_id = ${next.id}
+    `;
     if (draftClasses.length === 0) throw new Error("Zet eerst klassen in het volgend schooljaar.");
+    const drafted = await sql<{ n: number | string }>`select count(*) as n from year_students where year_id = ${next.id} and class_id is not null`;
+    if (Number(drafted[0]?.n ?? 0) === 0) throw new Error("Zet eerst de leerlingen in een klas. Zonder die lijst weet Klopt niet wie blijft en wie stopt.");
     const live = await sql<{ id: string; class_id: string; class_name: string }>`
       select s.id, s.class_id, c.name as class_name
       from students s join school_classes c on c.id = s.class_id
@@ -271,11 +410,19 @@ export const startNextYear = createServerFn({ method: "POST" })
       set year_label = ${open.label}
       where year_label = '' and starts_on <= ${stamp(open.ends_on)}
     `;
+    const { openCarriedClass } = await import("@/features/years/rollover");
     const classMap = new Map<string, string>();
     for (const item of draftClasses) {
       const id = crypto.randomUUID();
       classMap.set(item.id, id);
-      await sql`insert into school_classes (id, name, grade) values (${id}, ${item.name}, ${item.grade})`;
+      let sourceId = item.source_class_id;
+      if (!sourceId) {
+        const match = await sql<{ id: string }>`
+          select id from school_classes where closed_on = ${open.id} and lower(name) = lower(${item.name}) limit 1
+        `;
+        sourceId = match[0]?.id ?? "";
+      }
+      await openCarriedClass(sql, sourceId, id, item.name, item.grade);
     }
     const drafts = await sql<{ id: string; class_id: string | null; source_student_id: string | null; first_name: string; last_name: string; student_number: string; email: string }>`
       select id, class_id, source_student_id, first_name, last_name, student_number, email from year_students where year_id = ${next.id}
@@ -304,12 +451,34 @@ export const startNextYear = createServerFn({ method: "POST" })
     }
     await sql`update school_years set phase = 'archive' where id = ${open.id}`;
     await sql`update school_years set phase = 'open' where id = ${next.id}`;
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
+    const grace = new Date(`${today}T12:00:00Z`);
+    grace.setUTCDate(grace.getUTCDate() + 21);
+    const leavesOn = grace.toISOString().slice(0, 10);
+    await sql`
+      update students s
+      set leaves_on = null
+      where exists (select 1 from school_classes c where c.id = s.class_id and c.closed_on = '')
+    `;
+    await sql`
+      update students s
+      set leaves_on = ${leavesOn}
+      where s.id in (select student_id from year_memberships where year_id = ${open.id})
+        and not exists (select 1 from school_classes c where c.id = s.class_id and c.closed_on = '')
+    `;
+    await sql`
+      delete from schedule_slots s
+      using school_classes c
+      where s.class_id = c.id and c.closed_on <> ''
+    `;
+    const { rebuildMailGroups } = await import("@/features/messages/groups-build");
+    await rebuildMailGroups(sql);
     const startYear = Number(stamp(next.starts_on).slice(0, 4)) + 1;
     await sql`
       insert into school_years (id, label, phase, starts_on, ends_on)
       values (${crypto.randomUUID()}, ${`${startYear}-${startYear + 1}`}, 'next', ${`${startYear}-09-01`}, ${`${startYear + 1}-06-30`})
     `;
-    return `${next.label} is nu het lopende jaar. ${open.label} blijft beschikbaar voor leerlingen en ouders.`;
+    return `${next.label} is nu het lopende jaar. ${open.label} staat in Vorig schooljaar, met punten, rapporten en documenten. Wie geen klas kreeg, blijft nog 3 weken en hoort daarna niet meer bij de actieve school. Laad nog het Untis-rooster.`;
   });
 
 export const getArchive = createServerFn({ method: "GET" })

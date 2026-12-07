@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, GraduationCap, MessageSquare } from "lucide-
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HeadingMark } from "@/components/ui/heading";
 import { PlatformShell } from "@/features/platform/shell";
-import { countedPoints, median, parseMarkInput, spreadBuckets, subjectResult, type RoundMode, type RoundTo, type ScoreKind } from "@/features/scores/calc";
+import { countedPoints, median, parseMarkInput, spreadBuckets, subjectResult, yearReport, type ReportKind, type RoundMode, type RoundTo, type ScoreKind } from "@/features/scores/calc";
 import { deleteAssessment, deletePeriod, getScoreBook, publishPeriod, saveAssessment, saveConduct, savePeriod, savePeriodMeta, saveScoreRule, saveScores, setScoreBlackout, setScoreRelease } from "@/features/scores/api";
 import type { ScoreBook, ScoreCell } from "@/features/scores/types";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,12 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
 import { GoalPicker } from "@/features/lessons/panel";
 
+const reportKindLabel: Record<ReportKind, string> = {
+  tussentijds: "Tussentijds",
+  trimester: "Trimester",
+  jaar: "Jaarrapport",
+};
+
 const kindLabel: Record<ScoreKind, string> = {
   quiz: "Toets",
   synthesis: "Synthese",
@@ -22,6 +28,17 @@ const kindLabel: Record<ScoreKind, string> = {
   practice: "Praktijk",
   exam: "Examen",
 };
+
+function ruleTitle(rule: { noExam: boolean; dwShare: number }): string {
+  if (rule.noExam) return "Permanente evaluatie";
+  return `Dagelijks werk ${rule.dwShare}% · examen ${100 - rule.dwShare}%`;
+}
+
+function weightHint(rule: { noExam: boolean }): string {
+  return rule.noExam
+    ? "2 telt dubbel zo zwaar als 1. Het is geen procent van het rapport."
+    : "2 telt dubbel zo zwaar als 1, alleen binnen dagelijks werk of binnen het examen.";
+}
 
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message && !error.message.includes("\n")) return error.message;
@@ -138,7 +155,7 @@ function Book({ klas, vak }: { klas: string; vak: string }) {
           >
             {book.periods.map((period) => (
               <option key={period.id} value={period.id}>
-                {period.name}{period.published ? " · rapport" : ""}{period.frozen ? " · bevroren" : ""}{period.weight !== 1 ? ` · gewicht ${period.weight}` : ""}
+                {period.name} · {reportKindLabel[period.kind]}{period.published ? " · rapport" : ""}{period.frozen ? " · bevroren" : ""}{period.weight !== 1 ? ` · gewicht ${period.weight}` : ""}
               </option>
             ))}
           </select>
@@ -162,6 +179,9 @@ function Book({ klas, vak }: { klas: string; vak: string }) {
               blackout={book.hideScores}
               frozen={book.frozen}
               periodWeight={book.periodWeight}
+              periodKind={book.periodKind}
+              periods={book.periods}
+              carry={book.carry}
               periodName={book.periods.find((period) => period.id === book.periodId)?.name ?? ""}
               startsOn={book.periodStarts}
               endsOn={book.periodEnds}
@@ -185,7 +205,7 @@ function Book({ klas, vak }: { klas: string; vak: string }) {
   );
 }
 
-function PeriodForm({ compact, published, periodId, periodName, blackout, frozen, periodWeight, startsOn, endsOn, onDone }: {
+function PeriodForm({ compact, published, periodId, periodName, blackout, frozen, periodWeight, periodKind, periods, carry, startsOn, endsOn, onDone }: {
   compact?: boolean;
   published?: boolean;
   periodId?: string;
@@ -193,6 +213,9 @@ function PeriodForm({ compact, published, periodId, periodName, blackout, frozen
   blackout?: boolean;
   frozen?: boolean;
   periodWeight?: number;
+  periodKind?: ReportKind;
+  periods?: { id: string; name: string; kind: ReportKind }[];
+  carry?: { id: string }[];
   startsOn?: string;
   endsOn?: string;
   onDone: () => void;
@@ -200,16 +223,21 @@ function PeriodForm({ compact, published, periodId, periodName, blackout, frozen
   const [name, setName] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [kind, setKind] = useState<ReportKind>(periodKind ?? "trimester");
+  const [sources, setSources] = useState<string[]>(carry?.map((item) => item.id) ?? []);
   const [weight, setWeight] = useState(String(periodWeight ?? 1).replace(".", ","));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wipe, setWipe] = useState(false);
   const [typed, setTyped] = useState("");
   useEffect(() => { setWeight(String(periodWeight ?? 1).replace(".", ",")); }, [periodWeight]);
+  const carryKey = (carry ?? []).map((item) => item.id).join(",");
+  useEffect(() => { setKind(periodKind ?? "trimester"); }, [periodKind]);
+  useEffect(() => { setSources(carryKey ? carryKey.split(",") : []); }, [periodId, carryKey]);
   function saveMeta(nextFrozen: boolean) {
     if (!periodId) return;
     setBusy(true);
-    savePeriodMeta({ data: { periodId, weight: Number(weight.replace(",", ".")), frozen: nextFrozen } })
+    savePeriodMeta({ data: { periodId, weight: Number(weight.replace(",", ".")), frozen: nextFrozen, kind, sourceIds: sources } })
       .then(onDone)
       .catch((caught) => setError(errorText(caught)))
       .finally(() => setBusy(false));
@@ -236,26 +264,55 @@ function PeriodForm({ compact, published, periodId, periodName, blackout, frozen
           {startsOn && endsOn ? <p>Deze periode loopt van {nice(startsOn)} tot {nice(endsOn)}. Punten opent vanzelf de periode waarin vandaag valt.</p> : null}
           <p>Publiceren toont het rapport aan leerlingen en ouders. Intrekken verbergt het weer. Per schooljaar stel je dat apart in bij Administratie, onder Rapporten. De punten zelf blijven staan.</p>
           <p>Bevriezen sluit het puntenboek voor leerkrachten, na de deliberatie. Beheerder, secretariaat en directie kunnen nog wijzigen tot het boek weer open gaat.</p>
-          <p>Tijdens examens geen punten tonen geldt voor de hele school, niet voor één periode. Het gewicht zegt hoeveel deze periode meetelt in het jaartotaal.</p>
+          <p>Tussentijds en trimester gebruiken alleen de punten van die periode. Een jaarrapport neemt de aangevinkte periodes over, volgens hun gewicht, en telt de examens van het jaarrapport erbij. Een ontbrekende periode telt niet als nul.</p>
         </div>
       ) : null}
       <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]" onSubmit={(event) => {
         event.preventDefault();
         setBusy(true);
-        savePeriod({ data: { name, startsOn: from, endsOn: to } }).then(() => { setName(""); onDone(); }).catch((caught) => setError(errorText(caught))).finally(() => setBusy(false));
+        savePeriod({ data: { name, startsOn: from, endsOn: to, kind } }).then(() => { setName(""); onDone(); }).catch((caught) => setError(errorText(caught))).finally(() => setBusy(false));
       }}>
         <Input label="Nieuwe periode" value={name} onChange={(event) => setName(event.target.value)} placeholder="Trimester 1" required />
+        <label className="flex flex-col gap-1.5 text-sm font-medium">Soort
+          <select value={kind} onChange={(event) => setKind(event.target.value as ReportKind)} className="h-11 rounded-xl border border-line bg-surface px-3 font-normal">
+            <option value="tussentijds">Tussentijds rapport</option>
+            <option value="trimester">Trimesterrapport</option>
+            <option value="jaar">Jaarrapport</option>
+          </select>
+        </label>
         <Input label="Van" type="date" value={from} onChange={(event) => setFrom(event.target.value)} required />
         <Input label="Tot" type="date" value={to} onChange={(event) => setTo(event.target.value)} required />
         <div className="flex items-end"><Button type="submit" loading={busy}>Periode</Button></div>
       </form>
       {compact && periodId ? (
+        <>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <Input label="Gewicht in het jaar" value={weight} onChange={(event) => setWeight(event.target.value)} hint="30, 30 en 40 telt zo mee in het jaartotaal." />
           <Button type="button" variant="secondary" loading={busy} onClick={() => saveMeta(Boolean(frozen))}>Gewicht bewaren</Button>
           <Button type="button" variant={frozen ? "secondary" : "outline"} loading={busy} onClick={() => saveMeta(!frozen)}>{frozen ? "Puntenboek openen" : "Puntenboek bevriezen"}</Button>
           <Button type="button" variant="outline" onClick={() => { setWipe((open) => !open); setTyped(""); setError(null); }}>Periode verwijderen</Button>
         </div>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1.5 text-sm font-medium">Soort rapport
+            <select value={kind} onChange={(event) => setKind(event.target.value as ReportKind)} className="h-11 rounded-xl border border-line bg-surface px-3 font-normal">
+              <option value="tussentijds">Tussentijds rapport</option>
+              <option value="trimester">Trimesterrapport</option>
+              <option value="jaar">Jaarrapport</option>
+            </select>
+          </label>
+          {kind === "jaar" ? (
+            <fieldset className="flex flex-wrap gap-2">
+              <legend className="text-sm font-medium">Punten overnemen uit</legend>
+              {(periods ?? []).filter((item) => item.id !== periodId && item.kind !== "jaar").map((item) => (
+                <label key={item.id} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm">
+                  <input type="checkbox" checked={sources.includes(item.id)} onChange={(event) => setSources((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />
+                  {item.name}
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
+        </div>
+        </>
       ) : null}
       {wipe && periodId ? (
         <form className="mt-3 flex flex-col gap-2 rounded-xl bg-danger-soft p-3" onSubmit={(event) => {
@@ -315,9 +372,11 @@ function Results({ book, onChild }: { book: ScoreBook; onChild: (id: string) => 
                   </p>
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  {subject.noExam ? "Enkel dagelijks werk" : `Dagelijks werk ${subject.dw ?? "—"} · examen ${subject.exam ?? "—"}`}
-                  {subject.provisional ? " · examen nog niet meegeteld" : ""}
-                  {subject.year !== null ? ` · jaar ${subject.year}` : ""}
+                  {book.periodKind === "jaar"
+                    ? `Overgenomen ${subject.dw ?? "—"} · examen ${subject.exam ?? "—"}${subject.provisional ? " · examen nog niet meegeteld" : ""}`
+                    : subject.noExam ? "Permanente evaluatie" : `Dagelijks werk ${subject.dw ?? "—"} · examen ${subject.exam ?? "—"}`}
+                  {book.periodKind === "jaar" ? "" : subject.provisional ? " · examen nog niet meegeteld" : ""}
+                  {book.periodKind === "jaar" ? "" : subject.year !== null ? ` · jaar ${subject.year}` : ""}
                 </p>
                 <ul className="mt-3 flex flex-col gap-1.5">
                   {subject.items.map((item) => (
@@ -379,6 +438,9 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
   useEffect(() => {
     if (!book.columns.some((column) => column.id === columnId)) setColumnId(book.columns[0]?.id ?? "");
   }, [book, columnId]);
+  useEffect(() => {
+    if (book.periodKind === "jaar") setKind("exam");
+  }, [book.periodKind]);
 
   function marksFor(studentId: string) {
     return book.columns.map((column) => {
@@ -514,7 +576,12 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
     return true;
   }
 
-  const outcomes = book.students.map((student) => subjectResult(marksFor(student.id), book.rule));
+  const outcomes = book.students.map((student) => {
+    const marks = marksFor(student.id);
+    if (book.periodKind !== "jaar") return subjectResult(marks, book.rule);
+    const carried = book.carried.find((item) => item.studentId === student.id)?.total ?? null;
+    return yearReport(book.rule, carried, marks);
+  });
   const passed = outcomes.filter((item) => item.total !== null && item.total >= book.rule.reportBase / 2).length;
   const failed = outcomes.filter((item) => item.total !== null && item.total < book.rule.reportBase / 2).length;
   const focusedStudent = book.students.find((student) => student.id === focus?.studentId);
@@ -541,14 +608,9 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <HelpNote>
-            <p>
-              {book.rule.noExam
-                ? `Dit vak heeft geen examen. Alles is dagelijks werk, op ${book.rule.reportBase}.`
-                : `Dagelijks werk telt voor ${book.rule.dwShare}%, het examen voor ${100 - book.rule.dwShare}%. Het rapport staat op ${book.rule.reportBase}.`}
-              {" "}G is 80%, V is 60%, ONV is 40%. WA, OA, VRIJ en NA tellen niet als een nul.
-            </p>
-            <p className="mt-1">Groen is minstens de helft. Enter of pijltje omlaag gaat naar de volgende leerling. Plakken vanuit Excel mag. Het bolletje op een klas toont hoeveel cijfers al ingevuld zijn.</p>
-            <p className="mt-1">Onder elke taak: klasgemiddelde, mediaan, laagste en hoogste. De staafjes zijn 0–50, 50–70, 70–85 en 85–100 procent.{book.ruleScope === "klas" ? " Deze klas heeft een eigen rekenregel." : ""}</p>
+            <p>G is 80%, V is 60%, ONV is 40%. WA, OA, VRIJ en NA tellen niet als een nul. Groen is minstens de helft.</p>
+            <p className="mt-1">Enter of pijltje omlaag gaat naar de volgende leerling. Plakken vanuit Excel mag. Het bolletje op een klas toont hoeveel cijfers al ingevuld zijn.</p>
+            <p className="mt-1">Onder elke taak: klasgemiddelde, mediaan, laagste en hoogste. De staafjes zijn 0–50, 50–70, 70–85 en 85–100 procent.</p>
           </HelpNote>
           <div className="ml-auto flex flex-wrap gap-2">
             <button type="button" className="h-10 rounded-full border border-line bg-surface px-4 text-sm font-semibold" onClick={() => setView((current) => current === "toets" ? "rooster" : "toets")}>{view === "toets" ? "Heel het rooster" : "Eén toets"}</button>
@@ -558,6 +620,17 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
           </div>
         </div>
       </div>
+      <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
+        <span className="font-semibold">{ruleTitle(book.rule)}</span>
+        <span className="text-muted"> · rapport op {book.rule.reportBase}{book.periodWeight !== 1 ? ` · deze periode weegt ${String(book.periodWeight).replace(".", ",")} in het jaar` : ""}{book.ruleScope === "klas" ? " · eigen regel voor deze klas" : ""}</span>
+        <span className="mt-1 block text-muted">{weightHint(book.rule)}{book.ruleScope === "klas" && book.role !== "admin" ? " De klasregel wijzig je bij Administratie, onder Puntenboeken." : ""}</span>
+      </p>
+      {book.periodKind === "jaar" ? (
+        <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
+          <span className="font-semibold">Jaarrapport. </span>
+          <span className="text-muted">{book.carry.length ? `De punten komen uit ${book.carry.map((item) => `${item.name} (gewicht ${String(item.weight).replace(".", ",")})`).join(", ")}. ` : "Er is nog geen periode om over te nemen. "}Hier geef je alleen de examens in. Die tellen erbij volgens de vakregel. Een periode zonder punten telt niet als nul.</span>
+        </p>
+      ) : null}
       {book.frozen ? (
         <p className="rounded-2xl bg-ihh-orange-soft px-4 py-3 text-sm">
           {book.role === "admin" ? "Dit puntenboek is bevroren. Jij kan nog wijzigen, leerkrachten niet." : "Dit puntenboek is bevroren na de deliberatie. Vraag de directie om het te openen."}
@@ -588,8 +661,9 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
         </p>
       ) : null}
       {book.canEdit && book.columns.length > 1 ? (
-        <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-3 sm:flex-row sm:items-center">
-          <p className="text-sm font-medium">Lege cellen vullen</p>
+        <details className="rounded-2xl border border-line bg-surface px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">Lege cellen vullen</summary>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
           <select value={copyFrom} onChange={(event) => setCopyFrom(event.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-2 text-base sm:text-sm">
             <option value="">Van deze toets</option>
             {book.columns.map((column) => <option key={column.id} value={column.id}>{column.title}</option>)}
@@ -599,7 +673,8 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
             {book.columns.map((column) => <option key={column.id} value={column.id}>{column.title}</option>)}
           </select>
           <Button type="button" variant="outline" disabled={!copyFrom || !copyTo || copyFrom === copyTo} onClick={copyEmpty}>Kopiëren</Button>
-        </div>
+          </div>
+        </details>
       ) : null}
       {error ? <p className="text-sm text-ihh-orange">{error}</p> : null}
       {book.canEdit && adding ? (
@@ -609,20 +684,26 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
             .then(() => { setTitle(""); setGoalIds([]); setAdding(false); onChanged(); })
             .catch((caught) => setError(errorText(caught)));
         }}>
+          {book.periodKind === "jaar" && book.rule.noExam ? (
+            <p className="text-sm sm:col-span-2 lg:col-span-6">Dit vak is permanente evaluatie. Het jaarrapport is het gewogen gemiddelde van de gekozen periodes. Een examen telt niet mee.</p>
+          ) : (
+            <>
           <Input label="Titel" value={title} onChange={(event) => setTitle(event.target.value)} required />
           <label className="flex flex-col gap-1.5 text-sm font-medium">Soort
             <select value={kind} onChange={(event) => setKind(event.target.value as ScoreKind)} className="h-11 rounded-xl border border-line bg-surface px-3 font-normal">
-              {kinds.map((item) => <option key={item} value={item}>{kindLabel[item]}{item === "exam" ? " · examen" : " · dagelijks werk"}</option>)}
+              {(book.periodKind === "jaar" ? kinds.filter((item) => item === "exam") : kinds).map((item) => <option key={item} value={item}>{kindLabel[item]}{item === "exam" ? " · examen" : " · dagelijks werk"}</option>)}
             </select>
           </label>
           <Input label="Maximum" value={maxScore} onChange={(event) => setMaxScore(event.target.value)} hint="Op 10, 20, 50 of 100." />
-          <Input label="Gewicht" value={weight} onChange={(event) => setWeight(event.target.value)} hint="Zwaarder telt meer in zijn groep." />
+          <Input label="Gewicht" value={weight} onChange={(event) => setWeight(event.target.value)} hint={book.periodKind === "jaar" ? "Meerdere examens: 2 telt dubbel binnen het examen." : weightHint(book.rule)} />
           <Input label="Datum" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
           <Input label="Zichtbaar vanaf" type="date" value={visibleOn} onChange={(event) => setVisibleOn(event.target.value)} hint="Leeg = meteen." />
           <div className="sm:col-span-2 lg:col-span-6">
             <GoalPicker selected={goalIds} onChange={setGoalIds} subject={book.courses.find((course) => course.classId === book.classId && course.subjectId === book.subjectId)?.subjectName ?? ""} classId={book.classId} subjectId={book.subjectId} />
           </div>
           <div className="flex items-end"><Button type="submit">Toevoegen</Button></div>
+            </>
+          )}
         </form>
       ) : null}
       {view === "toets" && book.columns.length > 0 ? (() => {
@@ -632,17 +713,27 @@ function Matrix({ book, courseKey, onCourse, onChanged }: { book: ScoreBook; cou
         const stat = stats[index];
         return (
           <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
-            <div className="flex gap-1 overflow-x-auto border-b border-line px-2">
-              {book.columns.map((item) => (
-                <button key={item.id} type="button" onClick={() => setColumnId(item.id)} className={`inline-flex h-11 shrink-0 items-center border-b-2 px-3 text-sm font-semibold ${item.id === column.id ? "border-ihh-blue text-ihh-blue" : "border-transparent"}`}>
-                  {item.title}
-                </button>
-              ))}
+            <div className="flex flex-col gap-1 border-b border-line px-2 py-2">
+              {(["daily", "exam"] as const).map((pool) => {
+                const items = book.columns.filter((item) => (pool === "exam") === (item.kind === "exam"));
+                if (items.length === 0) return null;
+                const label = pool === "exam" ? "Examen" : book.rule.noExam ? "Permanente evaluatie" : "Dagelijks werk";
+                return (
+                  <div key={pool} className="flex items-center gap-2 overflow-x-auto">
+                    <span className="shrink-0 text-xs font-semibold text-muted">{label}</span>
+                    {items.map((item) => (
+                      <button key={item.id} type="button" onClick={() => setColumnId(item.id)} className={`inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-semibold ${item.id === column.id ? "bg-ihh-blue text-on-primary" : "bg-chip"}`}>
+                        {item.title} ×{String(item.weight).replace(".", ",")}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
             <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
               <div>
                 <h2 className="text-base font-semibold">{column.title}</h2>
-                <p className="text-sm text-muted">{kindLabel[column.kind]} · op {column.maxScore} · gewicht {String(column.weight).replace(".", ",")}{column.date ? ` · ${nice(column.date)}` : ""}</p>
+                <p className="text-sm text-muted">{kindLabel[column.kind]} · {column.kind === "exam" ? "telt in het examen" : book.rule.noExam ? "telt in de permanente evaluatie" : "telt in dagelijks werk"} · op {column.maxScore} · gewicht {String(column.weight).replace(".", ",")}{column.date ? ` · ${nice(column.date)}` : ""}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {book.canEdit ? (

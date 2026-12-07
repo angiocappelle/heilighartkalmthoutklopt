@@ -3,7 +3,8 @@ import { requireAdmin } from "@/features/admin/access";
 import { assertStaffMfa } from "@/features/mfa/api";
 import { parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
-import { defaultRule, flag, normalizeKind, ruleFrom, subjectResult, yearTotal, type MarkItem, type ScoreKind, type ScoreRule } from "@/features/scores/calc";
+import { defaultRule, flag, normalizeKind, ruleFrom, subjectResult, yearReport, yearTotal, type MarkItem, type ScoreKind, type ScoreRule } from "@/features/scores/calc";
+import { asKind, carriedTotals, sourcesOf } from "@/features/scores/carry";
 import type { ScoreBook, ScoreCell, ScoreColumn, ScoreCourse, ScorePeriod, ScoreStudent, ScoreSubject } from "@/features/scores/types";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -237,8 +238,8 @@ export const getScoreBook = createServerFn({ method: "GET" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const viewer = await readViewer(sql, context.userId);
-    const periodRows = await sql<{ id: string; name: string; starts_on: string | Date; ends_on: string | Date; published: boolean; frozen: unknown; weight: number | string }>`
-      select id, name, starts_on, ends_on, published, frozen, weight from evaluation_periods order by starts_on
+    const periodRows = await sql<{ id: string; name: string; starts_on: string | Date; ends_on: string | Date; published: boolean; frozen: unknown; weight: number | string; report_kind: string | null }>`
+      select id, name, starts_on, ends_on, published, frozen, weight, report_kind from evaluation_periods order by starts_on
     `;
     const periods: ScorePeriod[] = periodRows.map((row) => ({
       id: row.id,
@@ -248,6 +249,7 @@ export const getScoreBook = createServerFn({ method: "GET" })
       published: flag(row.published),
       frozen: flag(row.frozen),
       weight: num(row.weight) || 1,
+      kind: asKind(row.report_kind),
     }));
     const today = todayIso();
     const period = periods.find((item) => item.id === data.periodId)
@@ -275,6 +277,9 @@ export const getScoreBook = createServerFn({ method: "GET" })
       published: period?.published ?? false,
       frozen: period?.frozen ?? false,
       periodWeight: period?.weight ?? 1,
+      periodKind: period?.kind ?? "trimester",
+      carry: [],
+      carried: [],
       hideScores: false,
       canEdit: false,
       rule: defaultRule,
@@ -326,6 +331,8 @@ export const getScoreBook = createServerFn({ method: "GET" })
       where a.class_id = ${course.classId} and a.subject_id = ${course.subjectId} and a.period_id = ${period.id}
     `;
     const found = new Map(entries.map((row) => [`${row.assessment_id}|${row.student_id}`, row]));
+    const pack = await sourcesOf(sql, period.id);
+    const carriedMap = pack.kind === "jaar" ? await carriedTotals(sql, course.classId, course.subjectId, pack.sources, rule) : new Map<string, number | null>();
     const years = await yearsForClass(sql, course.classId, course.subjectId, rule);
     const { stilAlerts } = await import("@/features/care/api");
     const alerts = await stilAlerts(sql, studentRows.map((row) => row.id));
@@ -361,6 +368,9 @@ export const getScoreBook = createServerFn({ method: "GET" })
       published: period.published,
       frozen: period.frozen,
       periodWeight: period.weight,
+      periodKind: pack.kind,
+      carry: pack.sources,
+      carried: [...carriedMap.entries()].map(([studentId, total]) => ({ studentId, total })),
       hideScores: await scoresHidden(sql),
       rule,
       subjectRule: packed.subjectRule,
@@ -370,11 +380,11 @@ export const getScoreBook = createServerFn({ method: "GET" })
 
 async function yearsForClass(sql: Sql, classId: string, subjectId: string, rule: ScoreRule): Promise<Map<string, number | null>> {
   const rows = await sql<{ period_id: string; period_weight: number | string; kind: string; max_score: number | string; weight: number | string; student_id: string; score: number | string | null; status: string | null; letter: string | null }>`
-    select a.period_id, p.weight as period_weight, a.kind, a.max_score, a.weight, e.student_id, e.score, e.status, e.letter
+    select a.period_id, p.weight as period_weight, p.report_kind, a.kind, a.max_score, a.weight, e.student_id, e.score, e.status, e.letter
     from assessments a
     join evaluation_periods p on p.id = a.period_id
     join score_entries e on e.assessment_id = a.id
-    where a.class_id = ${classId} and a.subject_id = ${subjectId}
+    where a.class_id = ${classId} and a.subject_id = ${subjectId} and p.report_kind <> 'jaar'
   `;
   const byStudent = new Map<string, Map<string, { weight: number; marks: MarkItem[] }>>();
   for (const row of rows) {
@@ -413,13 +423,14 @@ function concealed(hideAll: boolean, visibleOn: string): boolean {
 
 async function resultsFor(sql: Sql, studentId: string, classId: string, periodId: string): Promise<ScoreSubject[]> {
   const hideAll = await scoresHidden(sql);
+  const pack = await sourcesOf(sql, periodId);
   const rows = await sql<{
-    period_id: string; period_weight: number | string; subject_id: string; subject: string; id: string; title: string; kind: string;
+    period_id: string; period_weight: number | string; report_kind: string | null; subject_id: string; subject: string; id: string; title: string; kind: string;
     max_score: number | string; weight: number | string; assessed_on: string | Date; visible_on: string | Date | null;
     score: number | string | null; comment: string | null; status: string | null; letter: string | null;
     dw_share: number | string | null; no_exam: unknown; report_base: number | string | null; round_mode: string | null; round_to: string | null;
   }>`
-    select p.id as period_id, p.weight as period_weight, sub.id as subject_id, sub.name as subject,
+    select p.id as period_id, p.weight as period_weight, p.report_kind, sub.id as subject_id, sub.name as subject,
            a.id, a.title, a.kind, a.max_score, a.weight, a.assessed_on, a.visible_on,
            e.score, e.comment, e.status, e.letter,
            coalesce(rc.dw_share, r.dw_share) as dw_share,
@@ -478,9 +489,17 @@ async function resultsFor(sql: Sql, studentId: string, classId: string, periodId
   }
   const subjects: ScoreSubject[] = [];
   for (const group of grouped.values()) {
-    if (group.items.length === 0) continue;
-    const result = subjectResult(group.periods.get(periodId)?.marks ?? [], group.rule);
-    const parts = [...group.periods.values()].map((bucket) => ({ value: subjectResult(bucket.marks, group.rule).total, weight: bucket.weight }));
+    const carried = pack.kind === "jaar" ? yearTotal(pack.sources.map((source) => ({
+      value: subjectResult(group.periods.get(source.id)?.marks ?? [], group.rule).total,
+      weight: source.weight,
+    })), group.rule) : null;
+    if (group.items.length === 0 && carried === null) continue;
+    const result = pack.kind === "jaar"
+      ? yearReport(group.rule, carried, group.periods.get(periodId)?.marks ?? [])
+      : subjectResult(group.periods.get(periodId)?.marks ?? [], group.rule);
+    const parts = [...group.periods.entries()]
+      .filter(([id]) => asKind(rows.find((row) => row.period_id === id)?.report_kind) !== "jaar")
+      .map(([, bucket]) => ({ value: subjectResult(bucket.marks, group.rule).total, weight: bucket.weight }));
     subjects.push({
       subject: group.subject,
       average: result.total,
@@ -499,37 +518,45 @@ async function resultsFor(sql: Sql, studentId: string, classId: string, periodId
 
 export const savePeriod = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { name: string; startsOn: string; endsOn: string }) => {
+  .validator((input: { name: string; startsOn: string; endsOn: string; kind?: string }) => {
     const name = plain(input.name, 80);
     if (name.length < 2) throw new Error("Geef de periode een naam.");
     const startsOn = iso(input.startsOn);
     const endsOn = iso(input.endsOn);
     if (endsOn < startsOn) throw new Error("De einddatum ligt voor de startdatum.");
-    return { name, startsOn, endsOn };
+    return { name, startsOn, endsOn, kind: asKind(input.kind) };
   })
   .handler(async ({ context, data }) => {
     await ensureSchoolSchema();
     const sql = await requireAdmin(context.userId);
     const open = await sql<{ label: string }>`select label from school_years where phase = 'open' limit 1`;
     await sql`
-      insert into evaluation_periods (id, name, starts_on, ends_on, year_label)
-      values (${crypto.randomUUID()}, ${data.name}, ${data.startsOn}, ${data.endsOn}, ${open[0]?.label ?? ""})
+      insert into evaluation_periods (id, name, starts_on, ends_on, year_label, report_kind)
+      values (${crypto.randomUUID()}, ${data.name}, ${data.startsOn}, ${data.endsOn}, ${open[0]?.label ?? ""}, ${data.kind})
     `;
   });
 
 export const savePeriodMeta = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { periodId: string; weight: number; frozen: boolean }) => {
+  .validator((input: { periodId: string; weight: number; frozen: boolean; kind?: string; sourceIds?: string[] }) => {
     const weight = scoreOf(input.weight);
     if (!weight || weight <= 0 || weight > 100) throw new Error("Het gewicht moet tussen 0,1 en 100 liggen.");
     const periodId = typeof input.periodId === "string" ? input.periodId : "";
     if (!periodId) throw new Error("Periode ontbreekt.");
-    return { periodId, weight, frozen: Boolean(input.frozen) };
+    const sourceIds = [...new Set((Array.isArray(input.sourceIds) ? input.sourceIds : []).filter((id) => typeof id === "string" && id && id !== periodId))].slice(0, 12);
+    return { periodId, weight, frozen: Boolean(input.frozen), kind: asKind(input.kind), sourceIds };
   })
   .handler(async ({ context, data }) => {
     await ensureSchoolSchema();
     const sql = await requireAdmin(context.userId);
-    await sql`update evaluation_periods set weight = ${data.weight}, frozen = ${data.frozen} where id = ${data.periodId}`;
+    await sql`update evaluation_periods set weight = ${data.weight}, frozen = ${data.frozen}, report_kind = ${data.kind} where id = ${data.periodId}`;
+    await sql`delete from period_sources where period_id = ${data.periodId}`;
+    if (data.kind === "jaar") {
+      for (const sourceId of data.sourceIds) {
+        const found = await sql<{ id: string }>`select id from evaluation_periods where id = ${sourceId} and report_kind <> 'jaar' limit 1`;
+        if (found[0]) await sql`insert into period_sources (period_id, source_id) values (${data.periodId}, ${sourceId}) on conflict do nothing`;
+      }
+    }
     const { recordAudit } = await import("@/features/audit/log");
     await recordAudit(sql, {
       actorId: context.userId,
@@ -641,6 +668,8 @@ export const saveAssessment = createServerFn({ method: "POST" })
     if (!(await mayEdit(sql, viewer, data.classId, data.subjectId))) throw new Error("Je geeft dit vak niet in deze klas.");
     await assertOpen(sql, data.periodId, viewer.isAdmin);
     const rule = (await ruleFor(sql, data.subjectId, data.classId)).rule;
+    const periodKind = await sql<{ report_kind: string | null }>`select report_kind from evaluation_periods where id = ${data.periodId} limit 1`;
+    if (asKind(periodKind[0]?.report_kind) === "jaar" && data.kind !== "exam") throw new Error("Op een jaarrapport geef je alleen examens in. De andere punten komen uit de gekozen periodes.");
     if (rule.noExam && data.kind === "exam") throw new Error("Dit vak heeft geen examen. Kies een soort dagelijks werk.");
     const id = crypto.randomUUID();
     await sql`

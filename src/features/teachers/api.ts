@@ -331,7 +331,7 @@ async function linkTeacherClass(sql: Sql, teacherId: string, subjectName: string
     await sql`insert into teacher_subjects (id, teacher_id, subject_id) values (${assignmentId}, ${teacherId}, ${subjectId})`;
   }
   if (!className) return;
-  const classes = await sql<{ id: string }>`select id from school_classes where lower(name) = lower(${className}) limit 1`;
+  const classes = await sql<{ id: string }>`select id from school_classes where lower(name) = lower(${className}) and closed_on = '' limit 1`;
   let classId = classes[0]?.id;
   if (!classId) {
     classId = crypto.randomUUID();

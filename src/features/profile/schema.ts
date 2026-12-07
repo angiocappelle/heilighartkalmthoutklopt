@@ -621,6 +621,17 @@ async function apply(): Promise<void> {
   await sql`alter table assessments add column if not exists visible_on date`;
   await sql`alter table evaluation_periods add column if not exists frozen boolean not null default false`;
   await sql`alter table evaluation_periods add column if not exists weight numeric(5, 1) not null default 1`;
+  await sql`alter table evaluation_periods add column if not exists report_kind text not null default 'trimester'`;
+  await sql`alter table year_classes add column if not exists source_class_id text not null default ''`;
+  await sql`drop index if exists school_classes_name_idx`;
+  await sql`alter table students add column if not exists leaves_on date`;
+  await sql`
+    create table if not exists period_sources (
+      period_id text not null references evaluation_periods (id) on delete cascade,
+      source_id text not null references evaluation_periods (id) on delete cascade,
+      primary key (period_id, source_id)
+    )
+  `;
   await sql`alter table score_entries add column if not exists status text not null default ''`;
   await sql`alter table score_entries add column if not exists letter text not null default ''`;
   await sql`

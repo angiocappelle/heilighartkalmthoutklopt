@@ -15,6 +15,7 @@ type StudentRow = {
   class_id: string | null;
   class_name: string | null;
   email: string;
+  leaves_on: string | Date | null;
   absent_days: number | string;
 };
 
@@ -68,7 +69,7 @@ async function readRoster(sql: Sql): Promise<Roster> {
       order by c.name
     `,
     sql<StudentRow>`
-      select s.id, s.first_name, s.last_name, s.student_number, s.class_id, s.email, c.name as class_name,
+      select s.id, s.first_name, s.last_name, s.student_number, s.class_id, s.email, s.leaves_on, c.name as class_name,
         coalesce((
           select count(distinct r.occurs_on)
           from attendance_marks m
@@ -80,6 +81,7 @@ async function readRoster(sql: Sql): Promise<Roster> {
       from students s
       left join school_classes c on c.id = s.class_id
       where coalesce(c.closed_on, '') = ''
+         or (s.leaves_on is not null and s.leaves_on >= current_date)
       order by s.last_name, s.first_name
     `,
     sql<{ student_id: string; slot: number | string; name: string; email: string }>`
@@ -107,6 +109,7 @@ async function readRoster(sql: Sql): Promise<Roster> {
     className: row.class_name,
     email: row.email ?? "",
     absentDays: num(row.absent_days),
+    leavesOn: row.leaves_on ? String(row.leaves_on).slice(0, 10) : "",
     parents: parents.get(row.id) ?? [],
   }));
 
@@ -191,7 +194,8 @@ export const saveStudent = createServerFn({ method: "POST" })
             last_name = ${data.lastName},
             student_number = ${data.studentNumber},
             class_id = ${data.classId},
-            email = ${data.email}
+            email = ${data.email},
+            leaves_on = case when ${data.classId}::text is not null then null else leaves_on end
         where id = ${data.id}
       `;
       return { id: data.id };
@@ -227,7 +231,7 @@ export const assignStudent = createServerFn({ method: "POST" })
       const found = await sql<{ id: string }>`select id from school_classes where id = ${data.classId}`;
       if (!found[0]) throw new Error("Die klas bestaat niet.");
     }
-    await sql`update students set class_id = ${data.classId} where id = ${data.studentId}`;
+    await sql`update students set class_id = ${data.classId}, leaves_on = case when ${data.classId}::text is not null then null else leaves_on end where id = ${data.studentId}`;
   });
 
 export const importStudents = createServerFn({ method: "POST" })

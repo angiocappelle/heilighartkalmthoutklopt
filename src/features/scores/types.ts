@@ -1,6 +1,6 @@
-import type { ScoreKind, ScoreRule } from "@/features/scores/calc";
+import type { ReportKind, ScoreKind, ScoreRule } from "@/features/scores/calc";
 
-export type { ScoreKind, ScoreRule };
+export type { ReportKind, ScoreKind, ScoreRule };
 
 export type ScorePeriod = {
   id: string;
@@ -10,6 +10,7 @@ export type ScorePeriod = {
   published: boolean;
   frozen: boolean;
   weight: number;
+  kind: ReportKind;
 };
 
 export type ScoreCourse = {
@@ -92,6 +93,9 @@ export type ScoreBook = {
   published: boolean;
   frozen: boolean;
   periodWeight: number;
+  periodKind: ReportKind;
+  carry: { id: string; name: string; weight: number }[];
+  carried: { studentId: string; total: number | null }[];
   hideScores: boolean;
   canEdit: boolean;
   rule: ScoreRule;

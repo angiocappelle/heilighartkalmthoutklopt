@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { countedPoints, median, parseMarkInput, roundToRule, subjectResult, yearTotal, defaultRule, type ScoreRule } from "./calc.ts";
+import { countedPoints, median, parseMarkInput, roundToRule, subjectResult, yearReport, yearTotal, defaultRule, type ScoreRule } from "./calc.ts";
 
 const rule: ScoreRule = { ...defaultRule, dwShare: 40 };
 
@@ -55,6 +55,20 @@ describe("puntenboek", () => {
     assert.equal(yearTotal([{ value: 10, weight: 30 }, { value: 10, weight: 30 }, { value: 20, weight: 40 }], defaultRule), 14);
     assert.equal(median([3, 9, 4]), 4);
     assert.equal(median([3, 9]), 6);
+  });
+
+  it("telt op een jaarrapport de overgenomen punten en het examen", () => {
+    const rule = { ...defaultRule, dwShare: 60 };
+    const open = yearReport(rule, 12, []);
+    assert.equal(open.total, 12);
+    assert.equal(open.provisional, true);
+    const withExam = yearReport(rule, 12, [{ kind: "exam", score: 16, max: 20, weight: 1 }]);
+    assert.equal(withExam.dw, 12);
+    assert.equal(withExam.exam, 16);
+    assert.equal(withExam.total, 13.6);
+    assert.equal(withExam.provisional, false);
+    const permanent = yearReport({ ...rule, noExam: true, dwShare: 100 }, 15, [{ kind: "exam", score: 8, max: 20, weight: 1 }]);
+    assert.equal(permanent.total, 15);
   });
 
   it("herkent codes in een cel", () => {

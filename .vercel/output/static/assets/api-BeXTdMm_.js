@@ -1,0 +1,1 @@
+import{d as e,l as t}from"./input-LjbYH_jY.js";var n=t({method:`GET`}).handler(e(`39054c11305478f87a819d7c9f08cfb3cfe0c6a7d35d830f10c1aa1988abd5f9`));export{n as t};

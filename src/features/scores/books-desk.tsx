@@ -559,7 +559,7 @@ function RuleCard({ detail, onDone, onError }: { detail: BookDetail; onDone: (me
         <Input label="Dagelijks werk (%)" value={dwShare} onChange={(event) => setDwShare(event.target.value)} />
         <label className="flex items-center gap-2 pt-6 text-sm">
           <input type="checkbox" checked={noExam} onChange={(event) => setNoExam(event.target.checked)} />
-          Geen examen
+          Geen examen, enkel permanente evaluatie
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-medium">Rapport op
           <select value={reportBase} onChange={(event) => setReportBase(event.target.value === "100" ? 100 : 20)} className={selectClass()}>

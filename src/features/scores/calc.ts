@@ -148,6 +148,23 @@ export function reportFigure(result: SubjectResult, rule: ScoreRule, asPercent: 
   return roundToRule((result.total / rule.reportBase) * 20, { ...rule, reportBase: 20 });
 }
 
+export type ReportKind = "tussentijds" | "trimester" | "jaar";
+
+export function yearReport(rule: ScoreRule, carried: number | null, own: MarkItem[]): SubjectResult {
+  if (carried === null) return subjectResult(own, rule);
+  const examPercent = pool(own.filter((item) => isExamKind(item.kind)));
+  const onBase = (percent: number | null) => (percent === null ? null : roundToRule(percent * rule.reportBase, rule));
+  const dw = roundToRule(carried, rule);
+  const exam = onBase(examPercent);
+  if (rule.noExam || rule.dwShare >= 100 || examPercent === null) {
+    return { dw, exam, total: dw, provisional: !rule.noExam && rule.dwShare > 0 && rule.dwShare < 100 && examPercent === null };
+  }
+  if (rule.dwShare <= 0) return { dw, exam, total: exam, provisional: false };
+  const carriedPercent = rule.reportBase > 0 ? carried / rule.reportBase : 0;
+  const percent = carriedPercent * (rule.dwShare / 100) + examPercent * ((100 - rule.dwShare) / 100);
+  return { dw, exam, total: roundToRule(percent * rule.reportBase, rule), provisional: false };
+}
+
 export function yearTotal(parts: { value: number | null; weight: number }[], rule: ScoreRule): number | null {
   let sum = 0;
   let weight = 0;

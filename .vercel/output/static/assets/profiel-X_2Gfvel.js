@@ -1,0 +1,1 @@
+import{n as e}from"./profiel-page-CV9xH9is.js";var t=e;export{t as component};

@@ -705,6 +705,7 @@ function StudentList({
             </span>
             <span className="block truncate text-xs text-muted">
               {student.className ?? "Geen klas"}
+              {student.leavesOn ? ` · vertrekt ${student.leavesOn.split("-").reverse().join("-")}` : ""}
               {student.studentNumber ? ` · ${student.studentNumber}` : ""}
               {` · ${student.absentDays} ${student.absentDays === 1 ? "dag" : "dagen"} afwezig dit schooljaar`}
             </span>

@@ -34,6 +34,27 @@ export type PlanCell = {
 
 export type PlanHour = { className: string; subject: string; hours: number };
 
+export type TimetableLesson = {
+  day: number;
+  period: number;
+  subject: string;
+  teacher: string;
+  teacherName: string;
+  room: string;
+  className: string;
+};
+
+export type TimetableBoard = {
+  mode: "klas" | "lokaal";
+  title: string;
+  classId: string;
+  room: string;
+  classes: { id: string; name: string }[];
+  rooms: string[];
+  lessons: TimetableLesson[];
+};
+
+
 export type ImportReport = {
   imported: number;
   kept: number;

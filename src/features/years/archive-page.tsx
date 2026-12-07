@@ -42,7 +42,7 @@ function Desk() {
       <div>
         <p className="text-sm font-medium text-ihh-blue">Archief</p>
         <HeadingMark icon={Archive}>Vorig schooljaar</HeadingMark>
-        <p className="mt-1 text-sm text-muted">Eind augustus blijft dit jaar zichtbaar, ook als de administratie het volgende jaar al heeft klaargezet of gestart. Het lopende jaar staat op de gewone pagina's.</p>
+        <p className="mt-1 text-sm text-muted">Een afgesloten jaar blijft staan. Je ziet hier de klas van dat jaar, de rapporten, de punten, de afwezigheden en de agenda van toen. Die gegevens worden niet gewist en niet overschreven door het nieuwe jaar. Documenten van toen blijven bij de oude klas; de leerkracht werkt in het nieuwe jaar met een kopie.</p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {!home ? <div className="h-40 animate-pulse rounded-2xl bg-chip" /> : home.years.length === 0 ? (

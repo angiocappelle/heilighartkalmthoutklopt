@@ -1,54 +1,79 @@
-import { BookOpen, CircleHelp, GraduationCap, Printer, Users } from "lucide-react";
+import { CircleHelp, Printer } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { HeadingMark } from "@/components/ui/heading";
 import { PlatformShell } from "@/features/platform/shell";
-import { audienceIntro, audienceLabel, chapterAnchor, guide, wants, type GuideAudience, type GuideGroup } from "@/features/guide/chapters";
+import { audienceIntro, chapterAnchor, guideAudience, visibleChapters, wants, type GuideAudience } from "@/features/guide/chapters";
+import { getNavBar } from "@/features/platform/nav-api";
 import { getSchoolSwitches } from "@/features/school/switches";
+import { OutlookSignIn } from "@/features/platform/outlook-sign-in";
+import { FullGuide } from "@/features/guide/full-page";
 import { Input } from "@/components/ui/input";
-
-const audiences = ["leerling", "ouder", "leerkracht"] as const;
-const memoryKey = "klopt-guide";
-
-function readAudience(): GuideAudience {
-  if (typeof window === "undefined") return "leerling";
-  const hash = window.location.hash.replace("#", "");
-  const fromHash = audiences.find((item) => hash.startsWith(`${item}-`));
-  if (fromHash) return fromHash;
-  const stored = window.sessionStorage.getItem(memoryKey);
-  if (stored === "leerling" || stored === "ouder" || stored === "leerkracht") return stored;
-  return "leerling";
-}
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 export function GuidePage() {
+  const { user, isPending } = useCurrentUserState();
   const [audience, setAudience] = useState<GuideAudience>("leerling");
+  const [admin, setAdmin] = useState(false);
   const [query, setQuery] = useState("");
   const [ready, setReady] = useState(false);
-
   const [calcOn, setCalcOn] = useState(false);
+  const [full, setFull] = useState(false);
 
   useEffect(() => {
-    setAudience(readAudience());
-    setReady(true);
+    if (isPending) return;
     getSchoolSwitches().then((next) => setCalcOn(next.calculator)).catch(() => setCalcOn(false));
+    if (!user) {
+      setReady(true);
+      return;
+    }
+    getNavBar()
+      .then((bar) => {
+        setAudience(guideAudience(bar));
+        setAdmin(bar.desk);
+      })
+      .catch(() => {
+        setAudience("leerling");
+        setAdmin(false);
+      })
+      .finally(() => setReady(true));
+  }, [user?.id, isPending]);
+
+  useEffect(() => {
+    const sync = () => setFull(window.location.hash === "#uitgebreid");
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
   }, []);
 
-  function choose(next: GuideAudience) {
-    setAudience(next);
-    window.sessionStorage.setItem(memoryKey, next);
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-  }
+  useEffect(() => {
+    if (!ready || audience === "leerkracht" || window.location.hash !== "#uitgebreid") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setFull(false);
+  }, [ready, audience]);
 
   const needle = query.trim().toLowerCase();
   const chapters = useMemo(() => {
-    return guide[audience].filter((chapter) => {
+    return visibleChapters(audience, admin).filter((chapter) => {
       if (!calcOn && chapter.href.startsWith("/rekentoestel")) return false;
       if (!needle) return true;
       return `${chapter.title} ${chapter.lead} ${chapter.where} ${chapter.watch ?? ""} ${chapter.steps.join(" ")}`.toLowerCase().includes(needle);
     });
-  }, [audience, needle, calcOn]);
-  const shortcuts = wants[audience].filter((item) => !needle || item.label.toLowerCase().includes(needle) || chapters.some((chapter) => chapter.id === item.chapter));
+  }, [audience, admin, needle, calcOn]);
+  const shownShortcuts = wants[audience].filter((item) => chapters.some((chapter) => chapter.id === item.chapter) && (!needle || item.label.toLowerCase().includes(needle)));
 
-  let previousGroup: GuideGroup | "" = "";
+  let previousGroup: (typeof chapters)[number]["group"] | "" = "";
+  const who = audience === "leerkracht" ? "leerkrachten" : audience === "ouder" ? "ouders" : "leerlingen";
+  const intro = audience === "leerkracht" && !admin
+    ? { title: audienceIntro.leerkracht.title, text: "Dit is de uitleg voor leerkrachten. Beheer zie je hier niet." }
+    : audienceIntro[audience];
+
+  if (ready && full && audience === "leerkracht") {
+    return (
+      <PlatformShell>
+        <FullGuide admin={admin} />
+      </PlatformShell>
+    );
+  }
 
   return (
     <PlatformShell>
@@ -57,43 +82,47 @@ export function GuidePage() {
           <div>
             <p className="text-sm font-medium text-ihh-blue">Handleiding</p>
             <HeadingMark icon={CircleHelp}>Zo werkt Klopt</HeadingMark>
-            <p className="mt-1 text-sm text-muted">Kies wie je bent. Daarna kies je wat je wilt doen.</p>
+            <p className="mt-1 text-sm text-muted">{user ? `Deze uitleg is voor ${who}.` : "Meld je aan. Je ziet dan alleen de uitleg die bij jou hoort."}</p>
           </div>
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-chip p-1" role="tablist" aria-label="Voor wie">
-            {audiences.map((item) => (
-              <button key={item} type="button" role="tab" aria-selected={audience === item} onClick={() => choose(item)} className={`inline-flex h-11 items-center justify-center gap-1 rounded-lg text-sm font-semibold ${audience === item ? "bg-surface text-ihh-blue shadow-card" : "text-muted"}`}>
-                {item === "leerling" ? <GraduationCap className="size-4" aria-hidden /> : item === "ouder" ? <Users className="size-4" aria-hidden /> : <BookOpen className="size-4" aria-hidden />}
-                {audienceLabel[item]}
-              </button>
-            ))}
-          </div>
-          <Input label="Zoek een woord" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="wachtwoord, punten, toets" />
+          {audience === "leerkracht" && ready ? (
+            <a href="#uitgebreid" className="inline-flex h-11 items-center justify-center rounded-xl bg-ihh-blue px-3 text-sm font-semibold text-on-primary">Uitgebreide handleiding</a>
+          ) : null}
+          {user ? <Input label="Zoek een woord" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="wachtwoord, punten, toets" /> : null}
           <nav className="hidden flex-col gap-1 lg:flex" aria-label="Onderwerpen">
             {chapters.map((chapter) => (
               <a key={chapter.id} href={`#${chapterAnchor(audience, chapter.id)}`} className="rounded-xl px-3 py-2 text-sm hover:bg-ihh-blue-soft">{chapter.title}</a>
             ))}
           </nav>
-          <button type="button" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm font-semibold" onClick={() => window.print()}><Printer className="size-4" aria-hidden />Afdrukken of bewaren als PDF</button>
+          {user ? <button type="button" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm font-semibold" onClick={() => window.print()}><Printer className="size-4" aria-hidden />Afdrukken of bewaren als PDF</button> : null}
         </aside>
         <div className="flex min-w-0 flex-col gap-3">
-          <section className="rounded-2xl bg-ihh-blue p-5 text-on-primary print:bg-white print:text-ink">
-            <p className="text-sm font-medium text-on-primary/80 print:text-ihh-blue">Voor {audience === "leerkracht" ? "leerkrachten" : audience === "ouder" ? "ouders" : "leerlingen"}</p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight">{ready ? audienceIntro[audience].title : "Kies wat je wilt doen"}</h2>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-on-primary/90 print:text-muted">{audienceIntro[audience].text}</p>
-          </section>
-          {needle && chapters.length === 0 ? (
+          {!user && !isPending ? (
+            <section className="rounded-2xl border border-line bg-surface p-5">
+              <h2 className="text-lg font-semibold">Meld je aan</h2>
+              <p className="mt-1 text-sm text-muted">Leerlingen, ouders en leerkrachten krijgen elk hun eigen handleiding.</p>
+              <div className="mt-4"><OutlookSignIn callbackURL="/handleiding" /></div>
+            </section>
+          ) : null}
+          {user && ready ? (
+            <section className="rounded-2xl bg-ihh-blue p-5 text-on-primary print:bg-white print:text-ink">
+              <p className="text-sm font-medium text-on-primary/80 print:text-ihh-blue">Voor {who}</p>
+              <h2 className="mt-1 text-2xl font-semibold tracking-tight">{intro.title}</h2>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-on-primary/90 print:text-muted">{intro.text}</p>
+            </section>
+          ) : null}
+          {user && needle && chapters.length === 0 ? (
             <p className="rounded-2xl border border-line bg-surface p-4 text-sm">Niets gevonden. Probeer een ander woord, bijvoorbeeld wachtwoord, agenda of toets.</p>
           ) : null}
-          {!needle && shortcuts.length > 0 ? (
+          {user && !needle && shownShortcuts.length > 0 ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              {shortcuts.map((item) => (
+              {shownShortcuts.map((item) => (
                 <a key={item.chapter} href={`#${chapterAnchor(audience, item.chapter)}`} className="flex min-h-14 items-center rounded-2xl border border-line bg-surface px-4 py-3 text-sm font-semibold leading-snug hover:border-ihh-blue hover:bg-ihh-blue-soft">
                   {item.label}
                 </a>
               ))}
             </div>
           ) : null}
-          {chapters.map((chapter) => {
+          {user ? chapters.map((chapter) => {
             const showGroup = chapter.group !== previousGroup;
             previousGroup = chapter.group;
             return (
@@ -120,7 +149,7 @@ export function GuidePage() {
                 </section>
               </div>
             );
-          })}
+          }) : null}
         </div>
       </div>
     </PlatformShell>

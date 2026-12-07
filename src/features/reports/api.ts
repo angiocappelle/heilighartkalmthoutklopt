@@ -6,7 +6,8 @@ import { assertStaffMfa } from "@/features/mfa/api";
 import { childrenOfUser, parentFamily, readLens } from "@/features/preview/lens";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import type { Attest, DeliberationSheet, ReportHome, ReportLayout, ReportReleaseYear, ReportStudent, ReportSubject } from "@/features/reports/types";
-import { reportFigure, ruleFrom, subjectResult, type MarkItem } from "@/features/scores/calc";
+import { reportFigure, ruleFrom, subjectResult, yearReport, type MarkItem } from "@/features/scores/calc";
+import { carriedTotals, sourcesOf } from "@/features/scores/carry";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertReportLogo } from "@/lib/safe-file";
 
@@ -265,9 +266,10 @@ async function subjectsOf(sql: any, classId: string, periodId: string, teacherId
     canEdit: editable.has(row.id)
   }));
 }
-function shownScore(items: MarkItem[], ruleRow: Parameters<typeof ruleFrom>[0], asPercent: boolean) {
+function shownScore(items: MarkItem[], ruleRow: Parameters<typeof ruleFrom>[0], asPercent: boolean, carried: number | null, kind: string) {
   const rule = ruleFrom(ruleRow);
-  return reportFigure(subjectResult(items, rule), rule, asPercent);
+  const result = kind === "jaar" ? yearReport(rule, carried, items) : subjectResult(items, rule);
+  return reportFigure(result, rule, asPercent);
 }
 async function studentsOf(sql: any, classId: string, periodId: string, subjects: { id: string; name: string; hours: number; canEdit: boolean }[], asPercent: boolean, onlyStudent: string | null, revealCouncil: boolean) {
   const people = await sql`
@@ -297,7 +299,26 @@ async function studentsOf(sql: any, classId: string, periodId: string, subjects:
     join students s on s.id = m.student_id
     where m.period_id = ${periodId} and s.class_id = ${classId}
   `;
-  const commentOf = new Map(comments.map((row) => [`${row.student_id}|${row.subject_id}`, row.body]));
+  const pack = subjects.length === 0 ? { kind: "trimester", sources: [] } : await sourcesOf(sql, periodId);
+  const ruleRows = subjects.length === 0 ? [] : await sql`
+    select s.id as subject_id,
+           coalesce(rc.dw_share, r.dw_share) as dw_share,
+           coalesce(rc.no_exam, r.no_exam) as no_exam,
+           coalesce(rc.report_base, r.report_base) as report_base,
+           coalesce(rc.round_mode, r.round_mode) as round_mode,
+           coalesce(rc.round_to, r.round_to) as round_to
+    from subjects s
+    left join score_rules r on r.subject_id = s.id
+    left join score_rule_classes rc on rc.subject_id = s.id and rc.class_id = ${classId}
+    where s.id = any(${subjects.map((item) => item.id)}::text[])
+  `;
+  const ruleOf = new Map(ruleRows.map((row) => [row.subject_id, row]));
+  const carry = new Map();
+  if (pack.kind === "jaar") {
+    for (const subject of subjects) {
+      carry.set(subject.id, await carriedTotals(sql, classId, subject.id, pack.sources, ruleFrom(ruleOf.get(subject.id) ?? null)));
+    }
+  }
   const rolls = await sql<{ student_id: string; status: string; n: number | string }>`
     select m.student_id, m.status, count(*) as n
     from attendance_marks m
@@ -319,6 +340,7 @@ async function studentsOf(sql: any, classId: string, periodId: string, subjects:
     absenceOf.set(row.student_id, current);
   }
   const emptyAbsences = { unexcused: 0, excused: 0, late: 0 };
+  const commentOf = new Map(comments.map((row) => [`${row.student_id}|${row.subject_id}`, row.body]));
   return people.map((person) => ({
     id: person.id,
     name: `${person.first_name} ${person.last_name}`,
@@ -339,7 +361,13 @@ async function studentsOf(sql: any, classId: string, periodId: string, subjects:
       }));
       return {
         subjectId: subject.id,
-        value: shownScore(items, sample?.dw_share === null || sample?.dw_share === undefined ? null : sample, asPercent),
+        value: shownScore(
+          items,
+          ruleOf.get(subject.id) ?? (sample?.dw_share === null || sample?.dw_share === undefined ? null : sample),
+          asPercent,
+          carry.get(subject.id)?.get(person.id) ?? null,
+          pack.kind,
+        ),
         comment: commentOf.get(`${person.id}|${subject.id}`) ?? ""
       };
     })

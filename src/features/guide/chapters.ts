@@ -483,7 +483,7 @@ const leerkracht: GuideChapter[] = [
     where: "Agenda",
     lead: "Je week, je lesonderwerp en je afspraken staan op één blad.",
     steps: [
-      "Bovenaan kies je de klas, de week en een filter: Alles, Lessen, Taken of Toetsen.",
+      "Bovenaan kies je Agenda, Klasrooster of Lokaalrooster. Het klasrooster is de week van die klas: vak, leerkracht en lokaal. Het lokaalrooster toont welk vak in dat lokaal zit. Beide komen uit hetzelfde Untis-bestand.",
       "De startpagina toont vandaag groot: volgende les, taken, punten en berichten. Daaronder de weeklijst en de maand. Vorige indeling zet de oude pagina terug.",
       "In de agenda zie je op een groot scherm het rustige weekrooster. Op een iPad of telefoon zie je één grote dag, met Vorige en Volgende.",
       "Op een tablet zie je één dag. Tik een andere dag of veeg. Op een groot scherm zie je de hele week, met begin- en einduur links.",
@@ -575,12 +575,14 @@ const leerkracht: GuideChapter[] = [
     title: "Punten ingeven",
     href: "/punten",
     where: "Punten",
-    lead: "Het puntenboek is een tabel. Enter springt naar de volgende leerling.",
+    lead: "Je geeft één toets tegelijk in. Bovenaan staat hoe dit vak op het rapport telt.",
     steps: [
       "Kies bovenaan de klas en het vak. Maak eerst een periode als die er nog niet is.",
+      "Het balkje zegt of dit vak permanente evaluatie is, of een verdeling dagelijks werk en examen. Een eigen klasregel staat erbij.",
       "Nieuwe evaluatie: titel, soort, maximum en gewicht. Toets, synthese, taak en praktijk zijn dagelijks werk. Examen staat apart.",
+      "Gewicht 2 telt dubbel zo zwaar als gewicht 1, binnen die groep. Het is geen 2% van het rapport.",
       "Typ een cijfer, of V, G, ONV, WA, OA, VRIJ of NA.",
-      "Je mag een kolom uit Excel plakken.",
+      "Je mag een kolom uit Excel plakken. Heel het rooster toont alle toetsen naast elkaar.",
       "Een korte opmerking bij dat cijfer zien ouders meteen.",
       "Laat Zichtbaar vanaf leeg als het cijfer meteen getoond mag worden. Vul een datum in als je het nog wilt verbergen.",
     ],
@@ -632,7 +634,7 @@ const leerkracht: GuideChapter[] = [
       "Jij ziet uur, ouder en leerling.",
       "Ongeveer 24 uur op voorhand staat de afspraak in het belletje.",
     ],
-    watch: "Zelf een half uur dichtdoen kan niet. Je vraagt de pauze aan bij de administratie.",
+    watch: "Zelf een half uur dichtdoen kan niet. Je vraagt de pauze aan bij de administratie. De administratie wist alleen een voorbije avond, mailt ouders als de avond opengaat, en kan de dag voordien herinneren wie nog niet boekte. Per leerkracht en per klas zie je wie komt.",
   },
   {
     id: "reservaties",
@@ -739,10 +741,10 @@ const leerkracht: GuideChapter[] = [
     where: "Administratie, dan Schooljaar",
     lead: "Je zet het volgende jaar klaar zonder het lopende jaar te sluiten.",
     steps: [
-      "Leerlingen en ouders blijven het lopende jaar zien.",
-      "Pas als je het nieuwe jaar start, schuift het oude naar het archief.",
-      "Het archief wordt niet gewist. Iedereen opent het via Vorig schooljaar.",
-      "Het rooster van het nieuwe jaar laad je daarna opnieuw.",
+      "Leerlingen en ouders blijven het lopende jaar zien tot je het nieuwe jaar start.",
+      "Tik Klassen en leerlingen overnemen, of lees een klaslijst in. Iedereen op die lijst komt in de klas uit het bestand. Wie er niet op staat, of op Geen volgende klas staat, blijft nog 3 weken en hoort daarna niet meer bij de actieve school. Die leerling wordt niet gewist.",
+      "Leerkrachten blijven. Vak, titularis en documenten gaan mee met de klas. Taken, toetsen en punten van dit jaar blijven in het archief.",
+      "Pas als je het nieuwe jaar start, wordt het oude een archief. Daarna laad je het Untis-rooster.",
     ],
   },
   {
@@ -787,4 +789,14 @@ export const guide: Record<GuideAudience, GuideChapter[]> = {
 
 export function chapterAnchor(audience: GuideAudience, id: string): string {
   return `${audience}-${id}`;
+}
+
+export function guideAudience(flags: { staff: boolean; contact: boolean }): GuideAudience {
+  if (flags.staff) return "leerkracht";
+  if (flags.contact) return "ouder";
+  return "leerling";
+}
+
+export function visibleChapters(audience: GuideAudience, admin: boolean): GuideChapter[] {
+  return guide[audience].filter((chapter) => admin || chapter.group !== "Alleen beheer");
 }

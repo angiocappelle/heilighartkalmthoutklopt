@@ -19,6 +19,7 @@ export type Student = {
   className: string | null;
   email: string;
   absentDays: number;
+  leavesOn: string;
   parents: StudentParent[];
 };
 

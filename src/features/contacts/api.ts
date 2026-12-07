@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { contactMail, brusselsToday, dayAfter, isPastDay, parentLetters, type ParentSeat } from "@/features/contacts/letters";
+import { publicOrigin, sendSchoolMail } from "@/features/profile/password-server";
 import { requireAdmin } from "@/features/admin/access";
 import { ensureSchoolSchema } from "@/features/profile/schema";
 import { readLens } from "@/features/preview/lens";
@@ -21,6 +23,7 @@ export type ContactBooking = {
   time: string;
   teacher: string;
   child: string;
+  className: string;
   parents: string;
   parentName: string;
   canCancel: boolean;
@@ -45,9 +48,10 @@ export type ContactPause = {
 export type ContactView = {
   role: "admin" | "teacher" | "parent" | "student" | "member";
   teachers: { id: string; name: string }[];
-  evenings: { id: string; title: string; occursOn: string; startsAt: string; endsAt: string; minutes: number; open: boolean; teacherIds: string[] }[];
+  evenings: { id: string; title: string; occursOn: string; startsAt: string; endsAt: string; minutes: number; open: boolean; remind: boolean; teacherIds: string[] }[];
   rows: ContactRow[];
   bookings: ContactBooking[];
+  waiting: { eveningId: string; className: string; count: number }[];
   blocks: ContactBlock[];
   pauses: ContactPause[];
   preview: boolean;
@@ -143,18 +147,26 @@ export const getContactDesk = createServerFn({ method: "GET" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const who = await viewer(sql, context.userId);
+    if (who.role !== "student") {
+      try {
+        await dispatchDueReminders(sql);
+      } catch {
+        // Een mislukte herinnering mag het scherm niet blokkeren.
+      }
+    }
     if (who.role === "student") {
-      return { role: "student", teachers: [], evenings: [], rows: [], bookings: [], blocks: [], pauses: [], preview: false };
+      return { role: "student", teachers: [], evenings: [], rows: [], bookings: [], waiting: [], blocks: [], pauses: [], preview: false };
     }
     const teachers = await sql<{ id: string; first_name: string; last_name: string }>`select id, first_name, last_name from teachers order by last_name, first_name`;
-    const evenings = await sql<{ id: string; title: string; occurs_on: string | Date; starts_at: string; ends_at: string; slot_minutes: number; open: boolean }>`
-      select id, title, occurs_on, starts_at, ends_at, slot_minutes, open from contact_evenings order by occurs_on, starts_at
+    const evenings = await sql<{ id: string; title: string; occurs_on: string | Date; starts_at: string; ends_at: string; slot_minutes: number; open: boolean; remind: boolean }>`
+      select id, title, occurs_on, starts_at, ends_at, slot_minutes, open, remind from contact_evenings order by occurs_on, starts_at
     `;
     const links = await sql<{ evening_id: string; teacher_id: string }>`select evening_id, teacher_id from contact_teachers`;
-    const bookings = await sql<{ id: string; evening_id: string; teacher_id: string; student_id: string; starts_at: string; guardian_user_id: string; parent_name: string; teacher: string; child: string; parents: string; occurs_on: string | Date }>`
+    const bookings = await sql<{ id: string; evening_id: string; teacher_id: string; student_id: string; starts_at: string; guardian_user_id: string; parent_name: string; teacher: string; child: string; class_name: string; parents: string; occurs_on: string | Date }>`
       select b.id, b.evening_id, b.teacher_id, b.student_id, b.starts_at, b.guardian_user_id, b.parent_name,
         t.first_name || ' ' || t.last_name as teacher,
         s.first_name || ' ' || s.last_name as child,
+        coalesce(c.name, '') as class_name,
         coalesce((
           select string_agg(g.name, ' · ' order by g.slot)
           from guardians g
@@ -164,8 +176,9 @@ export const getContactDesk = createServerFn({ method: "GET" })
       from contact_bookings b
       join teachers t on t.id = b.teacher_id
       join students s on s.id = b.student_id
+      left join school_classes c on c.id = s.class_id
       join contact_evenings e on e.id = b.evening_id
-      order by e.occurs_on, b.starts_at
+      order by e.occurs_on, c.name, b.starts_at
     `;
     const blocks = await sql<{ id: string; evening_id: string; teacher_id: string; starts_at: string; ends_at: string; teacher: string }>`
       select b.id, b.evening_id, b.teacher_id, b.starts_at, b.ends_at,
@@ -219,6 +232,31 @@ export const getContactDesk = createServerFn({ method: "GET" })
     const eveningRows = who.role === "teacher"
       ? evenings.filter((row) => links.some((link) => link.evening_id === row.id && link.teacher_id === who.teacherId))
       : evenings;
+    const waiting = who.role === "admin"
+      ? await sql<{ evening_id: string; class_name: string; waiting: number }>`
+          select ct.evening_id, c.name as class_name, count(distinct s.id)::int as waiting
+          from contact_teachers ct
+          join students s on s.class_id is not null
+          join school_classes c on c.id = s.class_id and c.closed_on = ''
+          where not exists (
+            select 1 from contact_bookings b
+            where b.evening_id = ct.evening_id and b.student_id = s.id
+          )
+          and (
+            exists (
+              select 1 from schedule_slots sl
+              where sl.teacher_id = ct.teacher_id and sl.class_id = s.class_id
+            )
+            or exists (
+              select 1 from teacher_subjects ts
+              join teacher_subject_classes tsc on tsc.teacher_subject_id = ts.id
+              where ts.teacher_id = ct.teacher_id and tsc.class_id = s.class_id
+            )
+          )
+          group by ct.evening_id, c.name
+          order by c.name
+        `
+      : [];
     return {
       role: who.role,
       teachers: teachers.map((row) => ({ id: row.id, name: `${row.first_name} ${row.last_name}` })),
@@ -230,6 +268,7 @@ export const getContactDesk = createServerFn({ method: "GET" })
         endsAt: row.ends_at,
         minutes: Number(row.slot_minutes) || 15,
         open: row.open,
+        remind: Boolean(row.remind),
         teacherIds: links.filter((link) => link.evening_id === row.id).map((link) => link.teacher_id),
       })),
       rows,
@@ -240,10 +279,12 @@ export const getContactDesk = createServerFn({ method: "GET" })
         time: row.starts_at,
         teacher: row.teacher,
         child: row.child,
+        className: row.class_name,
         parents: row.parent_name || row.parents,
         parentName: row.parent_name,
         canCancel: who.role === "admin" || row.guardian_user_id === context.userId || (who.role === "teacher" && row.teacher_id === who.teacherId),
       })),
+      waiting: waiting.map((row) => ({ eveningId: row.evening_id, className: row.class_name, count: Number(row.waiting) })),
       blocks: blocks.filter((row) => who.role === "admin" || (who.role === "teacher" && row.teacher_id === who.teacherId)).map((row) => ({
         id: row.id,
         eveningId: row.evening_id,
@@ -314,6 +355,9 @@ export const setEveningOpen = createServerFn({ method: "POST" })
     await ensureSchoolSchema();
     const sql = await requireAdmin(context.userId);
     await sql`update contact_evenings set open = ${data.open} where id = ${data.id}`;
+    if (!data.open) return { sent: 0, queued: 0, skipped: 0, note: "Gesloten voor nieuwe afspraken. Bestaande uren blijven staan." };
+    const result = await sendContactLetters(sql, data.id, "open");
+    return { ...result, note: mailNote(result, "open") };
   });
 
 export const closeBlock = createServerFn({ method: "POST" })
@@ -514,3 +558,144 @@ export const declinePause = createServerFn({ method: "POST" })
     const sql = await requireAdmin(context.userId);
     await sql`update contact_pause_requests set status = 'declined' where id = ${data} and status = 'open'`;
   });
+
+export type ContactMailResult = { sent: number; queued: number; skipped: number };
+
+function mailNote(result: ContactMailResult, kind: "open" | "remind"): string {
+  if (result.sent === 0 && result.queued === 0 && result.skipped === 0) {
+    return kind === "remind" ? "Iedereen die een mailadres heeft, heeft al een uur of kreeg al een herinnering." : "Geen ouders met een mailadres voor deze klassen.";
+  }
+  const sent = result.sent ? `${result.sent} mail${result.sent === 1 ? "" : "s"} vertrokken` : "";
+  const queued = result.queued ? `${result.queued} niet vertrokken, de mailserver ontbreekt of weigerde` : "";
+  const skipped = result.skipped ? `${result.skipped} kregen die mail al` : "";
+  return [sent, queued, skipped].filter(Boolean).join(". ") + ".";
+}
+
+async function parentSeats(sql: Sql, eveningId: string): Promise<ParentSeat[]> {
+  const rows = await sql<{ email: string | null; name: string; student_id: string; child: string; class_name: string; booked: boolean }>`
+    select
+      coalesce(nullif(lower(trim(g.email)), ''), lower(trim(u.email))) as email,
+      g.name,
+      s.id as student_id,
+      s.first_name || ' ' || s.last_name as child,
+      c.name as class_name,
+      exists (
+        select 1 from contact_bookings b
+        where b.evening_id = ${eveningId} and b.student_id = s.id
+      ) as booked
+    from guardians g
+    join students s on s.id = g.student_id
+    join school_classes c on c.id = s.class_id
+    left join "user" u on u.id = g.user_id
+    where c.closed_on = ''
+      and exists (
+        select 1 from contact_teachers ct
+        where ct.evening_id = ${eveningId}
+          and (
+            exists (
+              select 1 from schedule_slots sl
+              where sl.teacher_id = ct.teacher_id and sl.class_id = s.class_id
+            )
+            or exists (
+              select 1 from teacher_subjects ts
+              join teacher_subject_classes tsc on tsc.teacher_subject_id = ts.id
+              where ts.teacher_id = ct.teacher_id and tsc.class_id = s.class_id
+            )
+          )
+      )
+  `;
+  return rows.map((row) => ({
+    email: row.email ?? "",
+    name: row.name,
+    child: row.child,
+    className: row.class_name,
+    studentId: row.student_id,
+    booked: Boolean(row.booked),
+  }));
+}
+
+async function sendContactLetters(sql: Sql, eveningId: string, kind: "open" | "remind"): Promise<ContactMailResult> {
+  const evenings = await sql<{ title: string; occurs_on: string | Date; starts_at: string; ends_at: string; open: boolean }>`
+    select title, occurs_on, starts_at, ends_at, open from contact_evenings where id = ${eveningId} limit 1
+  `;
+  const evening = evenings[0];
+  if (!evening) throw new Error("Die avond bestaat niet.");
+  if (!evening.open) throw new Error("Zet de avond eerst open voor ouders.");
+  const letters = parentLetters(await parentSeats(sql, eveningId));
+  const wanted = kind === "remind" ? letters.filter((letter) => letter.waiting.length > 0) : letters;
+  const seenRows = await sql<{ email: string }>`select email from contact_notices where evening_id = ${eveningId} and kind = ${kind}`;
+  const seen = new Set(seenRows.map((row) => row.email));
+  const pending = wanted.filter((letter) => !seen.has(letter.email)).slice(0, 200);
+  const when = evening.occurs_on instanceof Date ? evening.occurs_on.toISOString().slice(0, 10) : String(evening.occurs_on).slice(0, 10);
+  const link = `${publicOrigin()}/oudercontact`;
+  let sent = 0;
+  let queued = 0;
+  for (const letter of pending) {
+    const copy = contactMail(kind, letter, { title: evening.title, occursOn: when, startsAt: evening.starts_at, endsAt: evening.ends_at }, link);
+    const result = await sendSchoolMail(sql, letter.email, copy);
+    if (result.status === "sent") {
+      await sql`
+        insert into contact_notices (evening_id, email, kind)
+        values (${eveningId}, ${letter.email}, ${kind})
+        on conflict do nothing
+      `;
+      sent += 1;
+    } else {
+      queued += 1;
+    }
+  }
+  return { sent, queued, skipped: wanted.length - pending.length };
+}
+
+export async function dispatchDueReminders(sql: Sql): Promise<void> {
+  const today = brusselsToday();
+  const due = await sql<{ id: string }>`
+    update contact_evenings
+    set reminded_on = ${today}
+    where remind = true and open = true and reminded_on = '' and occurs_on = ${dayAfter(today)}::date
+    returning id
+  `;
+  for (const row of due) {
+    for (let guard = 0; guard < 20; guard += 1) {
+      const result = await sendContactLetters(sql, row.id, "remind");
+      if (result.sent === 0 || result.queued > 0) break;
+    }
+  }
+}
+
+export const removeEvening = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => plain(id, 80))
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const rows = await sql<{ occurs_on: string | Date }>`select occurs_on from contact_evenings where id = ${data} limit 1`;
+    const row = rows[0];
+    if (!row) return;
+    const occurs = row.occurs_on instanceof Date ? row.occurs_on.toISOString().slice(0, 10) : String(row.occurs_on).slice(0, 10);
+    if (!isPastDay(occurs, brusselsToday())) throw new Error("Alleen een oudercontact dat voorbij is, kun je wissen.");
+    await sql`delete from contact_evenings where id = ${data}`;
+  });
+
+export const setEveningRemind = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; remind: boolean }) => ({ id: plain(input.id, 80), remind: Boolean(input.remind) }))
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    await sql`update contact_evenings set remind = ${data.remind} where id = ${data.id}`;
+  });
+
+export const mailEvening = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; kind: "open" | "remind" }) => {
+    if (input.kind !== "open" && input.kind !== "remind") throw new Error("Die mail bestaat niet.");
+    return { id: plain(input.id, 80), kind: input.kind };
+  })
+  .handler(async ({ context, data }) => {
+    await ensureSchoolSchema();
+    const sql = await requireAdmin(context.userId);
+    const result = await sendContactLetters(sql, data.id, data.kind);
+    return { ...result, note: mailNote(result, data.kind) };
+  });
+

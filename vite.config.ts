@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -180,6 +180,18 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            hooks: {
+              // Nitro bundles PGLite into _libs but leaves pglite.data and the
+              // wasm files behind. On Vercel that is /var/task/_libs/pglite.data.
+              compiled(nitro) {
+                const from = join(nitro.options.rootDir, "node_modules/@electric-sql/pglite/dist");
+                const dest = join(nitro.options.output.serverDir, "_libs");
+                mkdirSync(dest, { recursive: true });
+                for (const name of ["pglite.data", "pglite.wasm", "initdb.wasm"]) {
+                  copyFileSync(join(from, name), join(dest, name));
+                }
+              },
+            },
           }),
         ]
       : []),
