@@ -1643,26 +1643,6 @@ var Trash2 = createLucideIcon("trash-2", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var TriangleAlert = createLucideIcon("triangle-alert", [
-	["path", {
-		d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
-		key: "wmoenq"
-	}],
-	["path", {
-		d: "M12 9v4",
-		key: "juzpu7"
-	}],
-	["path", {
-		d: "M12 17h.01",
-		key: "p32p05"
-	}]
-]);
-/**
-* @license lucide-react v0.510.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
 var Upload = createLucideIcon("upload", [
 	["path", {
 		d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
@@ -1777,4 +1757,4 @@ var X = createLucideIcon("x", [["path", {
 	key: "d8bk6v"
 }]]);
 //#endregion
-export { GraduationCap as $, Monitor as A, Lock as B, Printer as C, CalendarClock as Ct, Paperclip as D, Archive as Dt, PenLine as E, Bell as Et, Menu as F, Languages as G, Link2 as H, Megaphone as I, Image as J, KeyRound as K, Mail as L, MessageSquare as M, MessageSquareWarning as N, Palette as O, MessageCircle as P, HeartHandshake as Q, LogOut as R, QrCode as S, CalendarDays as St, Pencil as T, BookOpen as Tt, Leaf as U, LoaderCircle as V, LayoutGrid as W, House as X, ImagePlus as Y, Heart as Z, Send as _, ChevronDown as _t, UserPlus as a, Flag as at, School as b, ChartLine as bt, Trash2 as c, ExternalLink as ct, Star as d, Copy as dt, Globe as et, Sigma as f, ClipboardList as ft, Settings as g, ChevronLeft as gt, ShieldAlert as h, ChevronRight as ht, UserRound as i, FolderOpen as it, MessagesSquare as j, NotebookPen as k, Target as l, Ellipsis as lt, ShieldCheck as m, CircleHelp as mt, Wrench as n, Folder as nt, Upload as o, FileText as ot, Shield as p, ClipboardCheck as pt, Inbox as q, Users as r, FolderPlus as rt, TriangleAlert as s, FilePen as st, X as t, Forward as tt, Table2 as u, Dumbbell as ut, Search as v, Check as vt, Plus as w, Calculator as wt, Reply as x, CalendarRange as xt, ScrollText as y, ChartColumn as yt, LogIn as z };
+export { Globe as $, MessagesSquare as A, LoaderCircle as B, Plus as C, Calculator as Ct, Palette as D, Paperclip as E, Archive as Et, Megaphone as F, KeyRound as G, Leaf as H, Mail as I, ImagePlus as J, Inbox as K, LogOut as L, MessageSquareWarning as M, MessageCircle as N, NotebookPen as O, Menu as P, GraduationCap as Q, LogIn as R, Printer as S, CalendarClock as St, PenLine as T, Bell as Tt, LayoutGrid as U, Link2 as V, Languages as W, Heart as X, House as Y, HeartHandshake as Z, Search as _, Check as _t, UserPlus as a, FileText as at, Reply as b, CalendarRange as bt, Target as c, Ellipsis as ct, Sigma as d, ClipboardList as dt, Forward as et, Shield as f, ClipboardCheck as ft, Send as g, ChevronDown as gt, Settings as h, ChevronLeft as ht, UserRound as i, Flag as it, MessageSquare as j, Monitor as k, Table2 as l, Dumbbell as lt, ShieldAlert as m, ChevronRight as mt, Wrench as n, FolderPlus as nt, Upload as o, FilePen as ot, ShieldCheck as p, CircleHelp as pt, Image as q, Users as r, FolderOpen as rt, Trash2 as s, ExternalLink as st, X as t, Folder as tt, Star as u, Copy as ut, ScrollText as v, ChartColumn as vt, Pencil as w, BookOpen as wt, QrCode as x, CalendarDays as xt, School as y, ChartLine as yt, Lock as z };
